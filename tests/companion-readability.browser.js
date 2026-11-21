@@ -32,6 +32,9 @@ async function runSeleneCompanionReadabilityRegression(setCover) {
   dialog.querySelector('[data-person-current]').click();
   assert(alpha(getComputedStyle(dialog.querySelector('.companion-feature')).backgroundColor)<.6,'a cover that cannot be sampled does not turn the glass opaque');
   close();
+  const back=dialog.querySelector('[data-phone-home]'),next=dialog.querySelector('[data-person-current],[data-group-edit]');
+  assert(back.scrollWidth<=back.clientWidth,'the back button grows to contain both its arrow and message label');
+  assert(back.getBoundingClientRect().right+6<=next.getBoundingClientRect().left,'the navigation pills keep clear space between them');
   const visibleTools=[...dialog.querySelectorAll('.companion-tools>button')].filter(button=>getComputedStyle(button).display!=='none');
   assert(visibleTools.length===3,'the chat toolbar has exactly three visible actions');
   dialog.querySelector('[data-companion-more]').click();
