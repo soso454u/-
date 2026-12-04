@@ -7,7 +7,7 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.114';
+const PLAYER_MODULE_VERSION = '2.10.115';
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
 const extensionAsset = file => {
@@ -32,6 +32,7 @@ const PANEL_ID = 'selene-music-extension-settings';
 const FIRST_RUN_KEY = 'selene-music-extension-first-run-v1';
 const MENU_DEFAULT_KEY = 'selene-music-extension-menu-default-v1';
 let panelObserver;
+let panelMountObserver;
 let panelPlayer;
 const panelOwner = { detach: detachPanel };
 
@@ -98,7 +99,27 @@ function bindSwitch(selector, setter) {
   });
 }
 
+function panelContainer() {
+  return DOC.getElementById('selene_music_container')
+    ?? DOC.getElementById('extensions_settings2')
+    ?? DOC.getElementById('extensions_settings');
+}
+
 function mountPanel() {
+  if (!lifecycleActive || ROOT.__SELENE_EXTENSION_PANEL_OWNER__ !== panelOwner) return;
+  const container = panelContainer();
+  if (!container) {
+    // Older hosts and asynchronously rendered settings may provide this later.
+    if (!panelMountObserver && DOC.body && typeof ROOT.MutationObserver === 'function') {
+      panelMountObserver = new ROOT.MutationObserver(() => {
+        if (panelContainer()) mountPanel();
+      });
+      panelMountObserver.observe(DOC.body, { childList: true, subtree: true });
+    }
+    return;
+  }
+  panelMountObserver?.disconnect();
+  panelMountObserver = undefined;
   const player = DOC.getElementById('safe-music-player');
   const previous = DOC.getElementById(PANEL_ID);
   if (previous && panelPlayer === player) return;
@@ -107,13 +128,7 @@ function mountPanel() {
     previous.remove();
   }
 
-  const getContainer = () => $(
-    DOC.getElementById('selene_music_container')
-    ?? DOC.getElementById('extensions_settings2')
-    ?? DOC.getElementById('extensions_settings'),
-  );
-
-  getContainer().append(`
+  $(container).append(`
     <div id="${PANEL_ID}" class="inline-drawer selene-music-drawer">
       <div class="inline-drawer-toggle inline-drawer-header">
         <b>Selene 音乐播放器</b>
@@ -223,7 +238,7 @@ function mountPanel() {
 
   ROOT.addEventListener('selene-music-player-state', syncPanel);
   panelPlayer = player;
-  if (player) {
+  if (player && typeof ROOT.MutationObserver === 'function') {
     panelObserver = new ROOT.MutationObserver(syncPanel);
     panelObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
   }
@@ -279,6 +294,8 @@ export async function onActivate() {
 }
 
 function detachPanel() {
+  panelMountObserver?.disconnect();
+  panelMountObserver = undefined;
   panelObserver?.disconnect();
   panelObserver = undefined;
   panelPlayer = undefined;
