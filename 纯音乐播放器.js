@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.125';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.126';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter'];
@@ -5632,6 +5632,8 @@ ${latest.slice(-1500)}
     player.querySelector('.lyrics').insertAdjacentHTML('afterend','<span class="selene-winter-sticker winter-trio" aria-hidden="true"></span>');
     DOC.head.insertAdjacentHTML('beforeend',`<style id="${ID}-seasonal-appearance-style">
       #${ID} :is(.selene-open-synced-lyrics,.selene-winter-sticker,.selene-winter-paper,.selene-winter-search,.selene-winter-tab-text){display:none!important}
+      ${velvetPlaying}>.body{scrollbar-width:none!important;scrollbar-gutter:auto!important}
+      ${velvetPlaying}>.body::-webkit-scrollbar{display:none!important}
       @container (max-width:554px) and (height > 345px){
         ${velvetPlaying} .now>.selene-orbit-disc{width:clamp(72px,min(84cqw,42cqh,calc(100cqh - 255px)),310px)}
       }

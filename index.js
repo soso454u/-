@@ -7,9 +7,10 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.125';
+const PLAYER_MODULE_VERSION = '2.10.126';
 // Keep the newest version first, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.126', '隐藏绯夜播放页的粗滚动条，保留滑动。'],
   ['2.10.125', '扩展设置新增快速说明和简短更新日志。'],
   ['2.10.124', '收紧绯夜播放页布局并修正暗夜杂志开关。'],
   ['2.10.123', '移除浏览页重复的播放页入口。'],
@@ -19,7 +20,6 @@ const RELEASE_NOTES = [
   ['2.10.119', '统一绯夜的顶栏、曲库按钮和播放图标。'],
   ['2.10.118', '绯夜适配宽窄窗，加入独立搜索页。'],
   ['2.10.117', '绯夜新增歌单卡片和底部迷你播放栏。'],
-  ['2.10.116', '新增绯夜皮肤。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
