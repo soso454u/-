@@ -7,7 +7,7 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.121';
+const PLAYER_MODULE_VERSION = '2.10.122';
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
 const extensionAsset = file => {
@@ -25,6 +25,7 @@ function configureRuntimeAssets() {
   ROOT.__SELENE_EXTENSION_MODE__ = true;
   ROOT.__SELENE_KEEPALIVE_URL__ = extensionAsset('keepalive.m4a').href;
   ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__ = extensionAsset('keepalive-cover.png').href;
+  ROOT.__SELENE_WINTER_SPRITES_URL__ = extensionAsset('winter-notebook-sprites.jpg').href;
 }
 
 const DOC = ROOT.document;
@@ -315,6 +316,7 @@ export async function onDisable() {
   delete ROOT.__SELENE_EXTENSION_MODE__;
   delete ROOT.__SELENE_KEEPALIVE_URL__;
   delete ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__;
+  delete ROOT.__SELENE_WINTER_SPRITES_URL__;
 }
 
 export function onHotUnload() {
