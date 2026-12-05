@@ -50,6 +50,27 @@
   margin-top: 4px;
 }
 
+#selene-music-extension-settings .selene-quick-guide {
+  padding: 0 12px 6px;
+  overflow-wrap: anywhere;
+}
+
+#selene-music-extension-settings .selene-quick-guide section {
+  padding: 9px 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+#selene-music-extension-settings .selene-quick-guide h4 {
+  margin: 0 0 4px;
+  font-size: 0.95em;
+}
+
+#selene-music-extension-settings .selene-quick-guide p {
+  margin: 0;
+  font-size: 0.9em;
+  line-height: 1.55;
+}
+
 #selene-music-extension-settings .selene-panel-help .selene-release-notes {
   padding-left: 11px;
   list-style: none;
