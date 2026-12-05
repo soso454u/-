@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.131';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.132';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter'];
@@ -1759,8 +1759,21 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const box=DOC.querySelector(`#${ID} .list`),saved=kind==='fav'||kind==='queue';
     reuseLibraryCovers(rows);displayedSongRows=rows;
     const headingActions=saved?`${kind==='fav'?'<button data-heading-action="clear">清空收藏</button><button data-heading-action="queue">收藏入队</button>':'<button data-heading-action="clear">清空队列</button>'}<button data-heading-action="play">一键播放</button>`:'';
+    const winterFavorites=kind==='fav'&&settings.skin==='winter';
+    const headingMarkup=winterFavorites
+      ? `<div class="row batch-heading selene-winter-favorite-heading"><b>我的喜欢 <small>（${rows.length} 首）</small></b><button type="button" data-heading-action="play">▶ 一键播放</button><button type="button" data-heading-action="queue">收藏入队</button></div>`
+      : heading?`<div class="row${saved?' batch-heading':''}"><b>${esc(heading)}</b>${headingActions}</div>`:'';
     box.hidden=false;
-    box.innerHTML=`${heading?`<div class="row${saved?' batch-heading':''}"><b>${esc(heading)}</b>${headingActions}</div>`:''}${rows.map((s,i)=>{
+    box.innerHTML=`${headingMarkup}${rows.map((s,i)=>{
+      if(winterFavorites){
+        const artist=getSongArtist(s),duration=songDuration(s);
+        return `<article class="row selene-winter-favorite-row" data-i="${i}" data-track-id="${esc(s.id)}">
+          <span class="selene-winter-favorite-index" aria-hidden="true">${String(i+1).padStart(2,'0')}</span>
+          <div><b>${esc(getSongTitle(s))}</b>${artist?`<span>${esc(artist)}</span>`:''}</div>
+          <span class="selene-winter-favorite-duration">${duration?clock(duration):''}</span>
+          <span class="row-tools"><button type="button" data-del="${i}" data-row-heart aria-label="取消收藏">♥</button></span>
+        </article>`;
+      }
       const video=isVideoEntry(s);
       const videoResult=video&&kind==='results',title=esc(s.title);
       const subtitle=video?bilibiliVideoInfo(s):s.artist;
@@ -1803,7 +1816,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(e.target.closest('[data-del]')){
         const place=kind==='fav'?'收藏':'播放队列';
         if(!ROOT.confirm?.(`确定从${place}删除“${s.title} · ${s.artist}”吗？`))return;
-        if(kind==='fav'){settings.favorites.splice(i,1);save();}else{queue.splice(i,1);if(i<=queueIndex)queueIndex--;count();}
+        if(kind==='fav'){settings.favorites.splice(i,1);save();updateCurrentFavorite();}else{queue.splice(i,1);if(i<=queueIndex)queueIndex--;count();}
         render(kind==='fav'?settings.favorites:queue,heading,kind,false);setStatus(`已从${place}删除 ${s.title}`);
       }else if(e.target.closest('[data-save]')){saveFavorite(s);setStatus('已加入收藏');
       }else if(e.target.closest('[data-f]'))favorite(s);
@@ -5028,7 +5041,8 @@ ${latest.slice(-1500)}
       if(page==='library')showPlaylists();
       if(page==='favorites'){
         const favorites=favoritePlaylist();
-        if(settings.skin==='magazine')render(favorites.songs,'我的喜欢','fav',false);
+        if(['magazine','winter'].includes(settings.skin))render(favorites.songs,'我的喜欢','fav',false,
+          settings.skin==='winter'?'还没有喜欢的歌曲':'没有歌曲');
         else showPlaylistSongs(favorites);
       }
       if(page==='queue'){render(queue,'播放队列','queue');syncMagazineFeature?.();if(settings.skin==='winter')paintTime();}
@@ -5661,6 +5675,7 @@ ${latest.slice(-1500)}
     const winter=`#${ID}.skin-winter:not(.mini):not(.immersive)`;
     const winterLibrary=`${winter}.velvet-library`;
     const winterPlaying=`${winter}:not(.velvet-library)`;
+    const winterFavorites=`${winterLibrary}[data-velvet-section=favorites]`;
     const velvetPlaying=`#${ID}.skin-velvet:not(.mini):not(.immersive):not(.velvet-library)`;
     const assetBase=new URL(ROOT.__SELENE_WINTER_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/winter-notebook/');
     const winterArt=file=>{
@@ -5917,9 +5932,58 @@ ${latest.slice(-1500)}
         border-radius:999px!important;min-height:24px!important;font-size:11px!important;padding:2px 6px!important;
       }
       ${winterLibrary} .list .row:is([data-i],[data-song-index]){border-bottom-color:var(--winter-rule)!important}
-      ${winterLibrary}[data-velvet-section=favorites] .selene-velvet-heading::after{
-        content:'';grid-column:1/-1;height:clamp(37px,9cqh,64px);
-        background:${winterArt('trio_chill')} center/contain no-repeat;
+      ${winterFavorites}>.body>.selene-velvet-heading{display:none!important}
+      ${winterFavorites}>.body{grid-template-rows:0 0 minmax(32px,1fr) auto auto 58px;row-gap:2px!important}
+      ${winterFavorites}>.body>.list{padding-top:3px!important;border-top:0!important}
+      ${winterFavorites} .list>.selene-winter-favorite-heading{
+        justify-content:flex-start!important;gap:7px!important;padding:9px!important;margin:0 0 7px!important;
+        border:1.5px solid var(--winter-ink)!important;border-radius:9px!important;background:var(--winter-card)!important;
+      }
+      ${winterFavorites} .selene-winter-favorite-heading>b{
+        flex:1 0 100%;margin:0!important;font:700 clamp(16px,5.4cqw,22px)/1.2 var(--winter-font)!important;
+      }
+      ${winterFavorites} .selene-winter-favorite-heading small{color:var(--smp-muted);font-size:.78em}
+      ${winterFavorites} .list>.selene-winter-favorite-heading>button{
+        border:1.3px solid var(--winter-ink)!important;background:var(--winter-card)!important;
+        color:var(--winter-ink)!important;box-shadow:1px 1px 0 var(--winter-rule)!important;
+        min-height:25px!important;padding:2px 8px!important;
+      }
+      ${winterFavorites} .list>.selene-winter-favorite-row{
+        display:grid!important;grid-template-columns:2ch minmax(0,1fr) auto 24px;
+        align-items:center;column-gap:7px!important;min-height:36px!important;padding:3px 5px!important;
+        border-bottom:1px solid var(--winter-rule)!important;border-radius:0 0 6px 6px;
+      }
+      ${winterFavorites} .selene-winter-favorite-row>div,${winterFavorites} .now>div:not(.selene-orbit-disc){
+        display:flex;flex-flow:row nowrap;justify-content:flex-start;align-items:baseline;min-width:0;gap:4px;
+      }
+      ${winterFavorites} .selene-winter-favorite-row>div>b,
+      ${winterFavorites} .selene-winter-favorite-row>div>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      ${winterFavorites} .selene-winter-favorite-row>div>b,${winterFavorites} .now .title{flex:0 1 auto}
+      ${winterFavorites} .selene-winter-favorite-row>div>span,${winterFavorites} .now .artist{flex:0 1 auto;color:var(--smp-muted)!important}
+      ${winterFavorites} .selene-winter-favorite-row>div>span::before,
+      ${winterFavorites} .now .artist:not(:empty)::before{content:'— ';white-space:pre}
+      ${winterFavorites} .selene-winter-favorite-row :is(.selene-winter-favorite-index,.selene-winter-favorite-duration){
+        color:var(--smp-muted)!important;font-variant-numeric:tabular-nums;white-space:nowrap;
+      }
+      ${winterFavorites} .selene-winter-favorite-row .row-tools>button[data-row-heart]{
+        width:24px!important;min-width:24px!important;height:27px!important;min-height:27px!important;
+        padding:0!important;color:#bc5968!important;
+      }
+      ${winterFavorites}>.body>.now{
+        grid-area:6/1/7/3;grid-template-columns:42px minmax(0,1fr);grid-template-rows:17px 26px;
+        column-gap:8px!important;row-gap:0!important;margin-right:9px!important;padding:7px 0 3px!important;
+        min-height:58px!important;height:58px!important;border-top-style:dashed!important;
+      }
+      ${winterFavorites} .now>.selene-orbit-disc{grid-area:1/1/3/2;width:40px;height:40px;border-radius:4px}
+      ${winterFavorites} .now>div:not(.selene-orbit-disc){grid-area:1/2/2/3}
+      ${winterFavorites} .now .artist{font-size:11px!important}
+      ${winterFavorites}>.body>.controls{
+        grid-area:6/1/7/3;align-self:end;justify-self:start;z-index:2;
+        height:28px!important;margin:0 0 5px 50px!important;padding:0!important;border:0!important;
+        grid-template-columns:repeat(3,26px)!important;gap:4px!important;
+      }
+      ${winterFavorites} .controls :is([data-c=prev],[data-c=play],[data-c=next]){
+        width:25px!important;height:25px!important;min-width:25px!important;min-height:25px!important;
       }
       ${winterLibrary}[data-velvet-section=queue]> .body{
         grid-template-rows:auto auto minmax(29px,1fr) auto auto auto auto auto;
