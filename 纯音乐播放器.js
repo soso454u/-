@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.120';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.121';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings;
   const EXTENSION_MODE = ROOT.__SELENE_EXTENSION_MODE__ === true;
@@ -976,6 +976,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     DOC.head.insertAdjacentHTML('beforeend',`<style id="${ID}-feature-style">#${ID} .row .row-tools{display:flex;flex:0 0 auto;gap:4px;align-items:center}#${ID} .row .row-tools button{padding:4px 6px!important}#${ID} .playlist-summary{display:flex;align-items:center;gap:8px;width:100%}#${ID} .playlist-summary>div{min-width:0;flex:1}#${ID} .feature-heading{position:static!important;padding:8px 2px!important;background:transparent!important;backdrop-filter:none!important}#${ID} .feature-heading{flex-wrap:wrap!important;gap:5px!important}#${ID} .feature-heading>b{order:-1;flex:1 0 100%;max-width:100%;white-space:normal;overflow-wrap:anywhere}#${ID} .offline-badge{color:#9fdda9!important}#${ID} .playlist-batch-bar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:7px;border-bottom:1px solid #ffffff24;background:#171923ee;backdrop-filter:blur(14px)}#${ID} .playlist-batch-bar b{margin-right:auto;font-size:12px}#${ID} .playlist-batch-bar button{padding:3px 6px!important;font-size:11px}#${ID} .playlist-batch-bar button:disabled{opacity:.45;cursor:not-allowed}#${ID} .playlist-batch-row.selected{background:#d7bc6f20}#${ID} .playlist-select{position:relative;display:grid;place-items:center;flex:0 0 24px;width:24px;height:32px;cursor:pointer}#${ID} .playlist-select input{position:absolute;opacity:0;pointer-events:none}#${ID} .playlist-select i{display:grid;place-items:center;width:19px;height:19px;border:1px solid #ffffff55;border-radius:6px;background:#0004}#${ID} .playlist-select input:checked+i{border-color:#e8cd7c;background:#d7bc6f;color:#171923}#${ID} .playlist-select input:checked+i:after{content:'✓';font:800 13px/1 system-ui}@media(max-width:390px){#${ID} .row .row-tools{gap:2px}#${ID} .row .row-tools button{padding:3px 4px!important}#${ID} .playlist-batch-bar{gap:3px;padding:6px 2px}#${ID} .playlist-batch-bar button{padding:3px 4px!important}}</style>`);
     DOC.getElementById(`${ID}-feature-style`).textContent+=`#${ID} .playlist-batch-row{position:relative;background:color-mix(in srgb,#11141d 88%,transparent)!important;color:#f3f1ed!important;border-bottom-color:#ffffff1c!important}#${ID} .playlist-batch-row b{color:#f5f3ef!important;-webkit-text-fill-color:#f5f3ef!important}#${ID} .playlist-batch-row span{color:#aaaeba!important;-webkit-text-fill-color:#aaaeba!important}#${ID} .playlist-batch-row.selene-batch-selected,#${ID} .playlist-batch-row:has([data-song-select]:checked){background:linear-gradient(90deg,#3b3324f2,#222531f4 64%,#171923f2)!important;box-shadow:inset 4px 0 #d8b85f,inset 0 1px #ffffff18!important}#${ID} .playlist-batch-row.selene-batch-selected b,#${ID} .playlist-batch-row:has([data-song-select]:checked) b{color:#fff8df!important;-webkit-text-fill-color:#fff8df!important}#${ID} .playlist-batch-row.selene-batch-selected span,#${ID} .playlist-batch-row:has([data-song-select]:checked) span{color:#d2c9b3!important;-webkit-text-fill-color:#d2c9b3!important}#${ID} .actions-toggle{position:relative;display:flex!important;align-items:center!important;gap:8px;width:100%!important;margin:8px 0 5px!important;padding:7px 10px!important;border:1px solid #ffffff24!important;border-radius:10px!important;background:linear-gradient(90deg,#ffffff10,#00000018)!important;color:inherit!important;text-align:left;box-shadow:inset 0 1px #ffffff10!important}#${ID} .actions-toggle span{font-weight:700;letter-spacing:.5px}#${ID} .actions-toggle small{margin-left:auto;color:var(--smp-muted,#bfc0c9)!important;-webkit-text-fill-color:currentColor!important}#${ID} .actions-toggle i{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:#ffffff12;font-style:normal;transition:transform .2s}#${ID}.actions-collapsed .actions{display:none!important}#${ID}.actions-collapsed .actions-toggle i{transform:rotate(180deg)}#${ID}.immersive .actions-toggle{display:none!important}`;
     const el = DOC.getElementById(ID);
+    el.insertAdjacentHTML('afterbegin','<div class="selene-lyrics-backdrop" aria-hidden="true"></div>');
     bindArtworkVisibility(el);
     el.querySelector('.selene-player-head b').textContent='「Selene」Music';
     const quickActions=el.querySelector('.actions');quickActions.insertAdjacentHTML('beforebegin','<button type="button" class="actions-toggle" aria-expanded="true"><span>快捷功能</span><small>点击收起</small><i>⌃</i></button>');const quickToggle=el.querySelector('.actions-toggle'),syncQuickActions=()=>{const collapsed=!!settings.actionsCollapsed;el.classList.toggle('actions-collapsed',collapsed);quickToggle.setAttribute('aria-expanded',String(!collapsed));quickToggle.querySelector('small').textContent=collapsed?'点击展开':'点击收起';quickToggle.title=collapsed?'展开快捷功能按钮':'收起快捷功能按钮';};quickToggle.onclick=()=>{settings.actionsCollapsed=!settings.actionsCollapsed;syncQuickActions();save();};syncQuickActions();
@@ -1069,9 +1070,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       #${ID}.pinned .selene-player-head{cursor:default}
       #${ID} .immersive-view{display:none}
       #${ID}.immersive{width:min(900px,calc(100vw - 28px));height:min(680px,calc(100vh - 28px));max-width:calc(100vw - 12px);max-height:calc(100vh - 12px)}
-      #${ID}.immersive>.body{position:relative;isolation:isolate;display:flex!important;flex-direction:column!important;height:calc(100% - 45px)!important;min-height:0!important;padding:0 clamp(12px,3cqw,28px) 12px!important;gap:0!important;overflow:hidden!important;background:var(--smp-immersive-bg,#151a26)!important;color:#f6f4f1!important}
-      #${ID}.immersive>.body:before{content:'';position:absolute;z-index:-2;inset:-45px;pointer-events:none;background-image:var(--album-cover);background-size:cover;background-position:center;filter:blur(42px) saturate(.8);opacity:.35;transform:scale(1.12)}
-      #${ID}.immersive>.body:after{content:'';position:absolute;z-index:-1;inset:0;pointer-events:none;background:linear-gradient(160deg,#12172655,#111521aa)}
+      #${ID}.immersive>.body{position:relative;isolation:isolate;display:flex!important;flex-direction:column!important;height:calc(100% - 45px)!important;min-height:0!important;padding:0 clamp(12px,3cqw,28px) 12px!important;gap:0!important;overflow:hidden!important}
       #${ID}.immersive .now,#${ID}.immersive form,#${ID}.immersive .actions,#${ID}.immersive .list,#${ID}.immersive .lyrics{display:none!important}
       #${ID}.immersive>.body>.immersive-view{position:relative;isolation:isolate;display:grid!important;flex:1 1 0!important;width:100%;min-width:0;min-height:0!important;margin:0!important;padding:clamp(12px,3cqh,24px) 0 0!important;grid-template-columns:minmax(0,38%) minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;gap:clamp(14px,3cqw,32px)!important;text-align:left!important;align-items:center!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;overflow:hidden!important}
       #${ID}.immersive .immersive-view>.ambient,#${ID}.immersive .immersive-view:after{display:none!important}
@@ -1103,9 +1102,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       #${ID}.immersive .controls button:focus-visible{outline:2px solid #ffffffa0;outline-offset:2px}
       #${ID}.immersive .controls [data-c=prev]{grid-column:2!important}
       #${ID}.immersive .controls [data-c=play]{grid-column:3!important;width:44px!important;height:44px!important;background:#f6f4f1!important;color:#1a202d!important}
-      #${ID}.skin-orbit.immersive>.body{background:var(--smp-immersive-bg,#39313f)!important}
-      #${ID}.skin-orbit.immersive>.body:before{opacity:.58;filter:blur(38px) saturate(1.1)}
-      #${ID}.skin-orbit.immersive>.body:after{background:linear-gradient(160deg,#ffffff0a,#251f3733)}
       #${ID}.skin-orbit.immersive .controls [data-c=play]{background:#ffffff1c!important;color:#fff4ef!important;border:1px solid #ffffff36!important;box-shadow:inset 0 1px #ffffff2a!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
       #${ID}.immersive .controls [data-c=next]{grid-column:4!important}
       #${ID}.immersive .controls [data-c=mode]{grid-column:5!important;justify-self:center!important}
@@ -4701,7 +4697,9 @@ ${latest.slice(-1500)}
     const toggle=player.querySelector('.actions-toggle'),actions=player.querySelector('.actions'),nav=DOC.createElement('nav');
     nav.className='selene-library-nav';nav.setAttribute('aria-label','音乐资料库');
     nav.innerHTML='<button type="button" data-library="favorites" aria-pressed="false">喜欢</button><button type="button" data-library="my-playlists" aria-pressed="true">歌单</button><button type="button" data-library="queue" aria-pressed="false">队列 <i data-library-queue-count hidden></i></button><button type="button" data-library="companion" aria-pressed="false">陪听</button>';
-    toggle.before(nav);nav.append(toggle);toggle.setAttribute('aria-label','更多功能');if(!settings.actionsCollapsed)toggle.click();count();
+    toggle.before(nav);nav.append(toggle);toggle.setAttribute('aria-label','更多功能');
+    actions.id=`${ID}-quick-actions`;toggle.setAttribute('aria-controls',actions.id);
+    if(!settings.actionsCollapsed)toggle.click();count();
     nav.onclick=event=>{
       const button=event.target.closest('[data-library]');if(!button)return;
       const action=button.dataset.library;
@@ -4714,9 +4712,20 @@ ${latest.slice(-1500)}
       if(button.dataset.a!=='companion')syncLibraryNavigation(button.dataset.a);
       if(!settings.actionsCollapsed)toggle.click();
     },true);
-    toggle.addEventListener('click',()=>{const root=player.getBoundingClientRect(),rect=nav.getBoundingClientRect();actions.style.top=`${rect.bottom-root.top+6}px`;});
+    toggle.addEventListener('click',()=>{
+      if(toggle.parentElement!==nav)return;
+      const root=player.getBoundingClientRect(),rect=nav.getBoundingClientRect();
+      actions.style.top=`${rect.bottom-root.top+6}px`;
+    });
     player.addEventListener('click',event=>{if(!event.target.closest('.selene-row-menu,.row-more'))closeLibraryMenu(player);if(!event.target.closest('.actions,.actions-toggle')&&!settings.actionsCollapsed)toggle.click();},true);
-    player.addEventListener('keydown',event=>{if(event.key==='Escape'){closeLibraryMenu(player,{focus:true});if(!settings.actionsCollapsed)toggle.click();}});
+    player.addEventListener('keydown',event=>{
+      if(event.key!=='Escape')return;
+      closeLibraryMenu(player,{focus:true});
+      if(!settings.actionsCollapsed){
+        toggle.click();
+        if(actions.contains(event.target))toggle.focus({preventScroll:true});
+      }
+    });
     const box=player.querySelector('.list');box.addEventListener('scroll',()=>closeLibraryMenu(player),{passive:true});libraryObserver=new ROOT.MutationObserver(()=>polishLibraryRows(player));libraryObserver.observe(box,{childList:true,subtree:true});
     if(box.hidden)showPlaylists();polishLibraryRows(player);
   }
@@ -4796,6 +4805,7 @@ ${latest.slice(-1500)}
     const body=player.querySelector('.body');
     const originalNav=body.querySelector('.selene-library-nav');
     const more=originalNav.querySelector('.actions-toggle');
+    const actions=body.querySelector('.actions');
     const nav=DOC.createElement('nav');
     nav.className='selene-velvet-navigation';
     nav.setAttribute('aria-label','Selene 导航');
@@ -4818,7 +4828,14 @@ ${latest.slice(-1500)}
     body.append(magProgress);
     const heading=DOC.createElement('header');
     heading.className='selene-velvet-heading';
-    heading.innerHTML='<h2>曲库</h2><button type="button" class="selene-velvet-expand" aria-label="打开完整播放页" title="正在播放">↗</button>';
+    heading.innerHTML=`<h2>曲库</h2><div class="selene-velvet-page-tools">
+      <button type="button" class="selene-velvet-expand">${seleneControlIcon('playing')}<span>正在播放</span></button>
+    </div>`;
+    const pageTools=heading.querySelector('.selene-velvet-page-tools');
+    const moreLabel=DOC.createElement('span');
+    moreLabel.className='selene-velvet-more-label';
+    moreLabel.innerHTML=`${seleneControlIcon('more')}更多功能`;
+    more.append(moreLabel);
     const back=DOC.createElement('button');
     back.type='button';
     back.className='selene-velvet-back';
@@ -4945,6 +4962,7 @@ ${latest.slice(-1500)}
 
     function showPage(page){
       if(page==='companion'){openCompanionDialog();return;}
+      if(!settings.actionsCollapsed)more.click();
       const playing=page==='playing';
       if(!playing)section=page;
       player.classList.toggle('velvet-library',!playing);
@@ -4997,8 +5015,10 @@ ${latest.slice(-1500)}
       if(shellSkin===settings.skin)return;
       shellSkin=settings.skin;
       if(!active&&!player.dataset.velvetSection)return;
-      const container=active?heading:originalNav;
-      if(more.parentElement!==container)container.append(more);
+      if(!settings.actionsCollapsed)more.click();
+      (active?pageTools:originalNav).append(more);
+      if(active)heading.append(actions);
+      else originalNav.after(actions);
       if(!settings.windowSize&&!player.matches('.mini,.immersive')){applyPlayerSize(player);fitPlayerWindow(player);}
       if(active){openSection('library');if(settings.skin==='magazine')showPage('playing');}
       else if(player.dataset.velvetSection)showPlaylists();
@@ -5059,10 +5079,6 @@ ${latest.slice(-1500)}
           --velvet-toolbar-ink:#e8eaf6;--velvet-toolbar-accent:#ff8c9e;
           background:#151722!important;border-bottom-color:#ffffff12!important;
         }
-        ${skin}.immersive>.selene-player-head {
-          --velvet-toolbar-ink:var(--smp-immersive-ink);--velvet-toolbar-accent:#c7d6ff;
-          background:var(--smp-immersive-bg)!important;
-        }
       }
       ${view}>.body{
         display:flex!important;flex-direction:column!important;gap:5px!important;
@@ -5114,7 +5130,6 @@ ${latest.slice(-1500)}
       ${view} .controls .progress{grid-row:1!important;height:14px!important;margin:0!important}
       ${view} .time,${view} .volume{color:var(--smp-muted)!important}
       ${libraryView} .list:not([hidden]){display:block!important}
-      ${libraryView} .actions:not(.hidden){max-width:calc(100% - 20px)}
       ${libraryView} .list .row:is([data-i],[data-song-index]){
         min-height:48px!important;padding:5px 3px!important;border-bottom:1px solid #ffffff12!important;
       }
@@ -5144,22 +5159,40 @@ ${latest.slice(-1500)}
       }
       ${libraryView} .selene-library-nav{display:none!important}
       ${libraryView} .selene-velvet-heading{
-        display:flex!important;grid-area:1/1/2/-1;align-items:center;gap:5px;
-        min-width:0;padding:8px 0 4px;
+        display:grid!important;grid-area:1/1/2/-1;gap:5px;
+        min-width:0;padding:12px 2px 5px;
       }
       ${libraryView} .selene-velvet-heading h2{
-        flex:1;min-width:0;margin:0;white-space:nowrap;color:var(--smp-text);font:730 clamp(22px,8cqw,34px)/1.12 system-ui;
+        min-width:0;margin:0;white-space:nowrap;color:var(--smp-text);font:730 clamp(22px,8cqw,34px)/1.12 system-ui;
         letter-spacing:-.045em;
       }
-      ${libraryView} .selene-velvet-heading>button{
-        flex:none;min-width:34px!important;min-height:34px!important;padding:0 6px!important;
-        margin:0!important;border:0!important;border-radius:10px!important;background:var(--smp-control-bg)!important;
+      ${libraryView} .selene-velvet-page-tools{display:flex;flex-wrap:wrap;gap:4px}
+      ${libraryView} .selene-velvet-page-tools>button{
+        display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:5px;
+        width:auto!important;min-width:0!important;min-height:32px!important;margin:0!important;
+        padding:0 8px!important;border:0!important;border-radius:7px!important;
+        background:transparent!important;box-shadow:none!important;color:var(--smp-muted)!important;
+        font:600 12px/1.2 system-ui!important;white-space:nowrap;
       }
-      ${libraryView} .selene-velvet-heading>.actions-toggle{
-        width:34px!important;min-width:34px!important;max-width:34px!important;
+      ${libraryView} .selene-velvet-page-tools>button:is(:hover,:focus-visible,[aria-expanded=true]){
+        background:var(--smp-control-bg)!important;color:var(--smp-text)!important;
       }
-      ${libraryView} .selene-velvet-heading>.actions-toggle>*{display:none!important}
-      ${libraryView} .selene-velvet-heading>.actions-toggle::after{content:'···';font:700 19px/1 system-ui}
+      ${libraryView} .selene-velvet-page-tools>.actions-toggle>:not(.selene-velvet-more-label){display:none!important}
+      #${ID} .selene-velvet-more-label{display:none!important}
+      ${libraryView} .selene-velvet-page-tools .selene-velvet-more-label{
+        display:inline-flex!important;align-items:center;gap:5px;font:inherit;letter-spacing:normal;
+      }
+      ${libraryView} .selene-velvet-heading>.actions{
+        position:static!important;inset:auto!important;width:100%!important;max-width:340px;
+        gap:4px!important;padding:5px!important;border-radius:10px!important;
+        box-shadow:none!important;backdrop-filter:none!important;
+      }
+      ${libraryView} .selene-velvet-heading>.actions>button{
+        padding:4px 6px!important;min-height:31px!important;border:0!important;border-radius:6px!important;
+        background:transparent!important;color:var(--smp-text)!important;box-shadow:none!important;
+        font-size:12px!important;white-space:normal!important;
+      }
+      ${libraryView} .selene-velvet-heading>.actions>button:is(:hover,:focus-visible){background:var(--smp-control-bg)!important}
       ${libraryView} .list>.batch-heading>button {
         border:1px solid #ffffff20!important;border-radius:8px!important;background:transparent!important;
         color:var(--smp-muted)!important;
@@ -5440,7 +5473,6 @@ ${latest.slice(-1500)}
       ${magBrowse}>.body{grid-template-rows:auto auto minmax(0,1fr) auto auto 46px}
       ${magBrowse} .selene-velvet-heading{grid-area:1/2/2/-1;padding:3px var(--mag-inset)!important}
       ${magBrowse} .selene-velvet-heading h2{font-family:var(--mag-serif);font-weight:500;color:var(--smp-text)}
-      ${magBrowse} .selene-velvet-heading button{background:transparent!important}
       ${magBrowse}>.body>form{grid-area:2/2/3/-1;margin:0 var(--mag-inset)!important}
       ${magBrowse}>.body>.list{grid-area:3/2/4/-1;padding:0 var(--mag-inset) 10px!important}
       ${magBrowse}>.body>.selene-video-inline{grid-area:4/2/5/-1}
@@ -5467,7 +5499,7 @@ ${latest.slice(-1500)}
         content:'';display:block;height:clamp(115px,26cqh,195px);margin:0 calc(-1 * var(--mag-inset)) -32px;
         background:var(--mag-rose) center 47%/cover;mask-image:linear-gradient(#000 30%,transparent);
       }
-      ${magBrowse}[data-velvet-section=favorites] .selene-velvet-heading h2{visibility:hidden}
+      ${magBrowse}[data-velvet-section=favorites] .selene-velvet-heading h2{display:none}
       ${magBrowse}[data-velvet-section=favorites] .list>.batch-heading::before{
         content:attr(data-mag-eyebrow);flex:0 0 100%;color:#c9bfab;
         font:500 10px/1.5 system-ui;letter-spacing:.13em;
@@ -5871,10 +5903,13 @@ ${latest.slice(-1500)}
   }
   function seleneControlIcon(name){
     const paths={locked:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',unlocked:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 7.5-2M12 14v3"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="m9 3-.6 2-1.8 1L4.5 6.5 3 9l1.5 1.5v3L3 15l1.5 2.5 2.1.5 1.8 1L9 21h6l.6-2 1.8-1 2.1-.5L21 15l-1.5-1.5v-3L21 9l-1.5-2.5-2.1-.5-1.8-1L15 3z"/>',pin:'<path d="m9 3 6 0-1 6 4 4H6l4-4zM12 13v8"/>',skin:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>'};
+    paths.playing='<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>';
+    paths.more='<path d="M5 12h.5m6.25 0h.5m6.25 0h.5" stroke-width="2.5"/>';
     return `<svg class="selene-control-icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name]||paths.gear}</svg>`;
   }
   function installControlStyleGuard(){
     const scope=`:is(#${ID},[id^="${ID}-"],#selene-music-extension-settings)`;
+    const lyricsPage=`#${ID}:is(.immersive,.skin-moonlight.moonlight-lyrics):not(.mini)`;
     DOC.head.insertAdjacentHTML('afterbegin',`<style id="${ID}-control-guard">
       /* Guard shared button properties before unlayered theme and extension rules. */
       @layer selene-control-guard {
@@ -5887,10 +5922,10 @@ ${latest.slice(-1500)}
           mask:none!important;-webkit-mask:none!important;
         }
         ${scope} button:not(.companion-avatar-button,.companion-roster button,.controls button,.selene-mag-switch,
-          .selene-library-nav button,.selene-velvet-heading>.actions-toggle,
+          .selene-library-nav button,
           [data-heading-action=play],[data-playlist-play-all])::before,
         ${scope} button:not(.companion-avatar-button,.companion-roster button,
-          .selene-library-nav button,.selene-velvet-heading>.actions-toggle)::after {
+          .selene-library-nav button)::after {
           content:none!important;display:none!important;
         }
         ${scope} :is(.selene-control-icon,.selene-velvet-chevron) {
@@ -5937,15 +5972,65 @@ ${latest.slice(-1500)}
           background:radial-gradient(circle closest-side,currentColor 90%,transparent) left center/33.33% 100% repeat-x!important;
         }
       }
-      #${ID}.immersive {--smp-immersive-bg:#151a26;--smp-immersive-ink:#f6f4f1}
-      #${ID}.skin-orbit.immersive {--smp-immersive-bg:#39313f}
-      #${ID}.immersive:not(.mini,.hidden)>.selene-player-head {
-        --smp-head-text:var(--smp-immersive-ink);
-        --smp-control-bg:#ffffff0b;--smp-control-border:#ffffff1a;
-        background:var(--smp-immersive-bg)!important;color:var(--smp-immersive-ink)!important;
-        border-bottom-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;
+      #${ID} .selene-lyrics-backdrop{display:none}
+      ${lyricsPage}{
+        --lyrics-bg:#131722;--lyrics-tint:#394158;--lyrics-ink:#f6f4f1;--lyrics-accent:#d9e5fa;
+        --lyrics-cover-opacity:.33;
+        --lyrics-rail:color-mix(in srgb,var(--lyrics-ink) 20%,transparent);
+        isolation:isolate;
       }
-      #${ID}.immersive:not(.mini,.hidden)>.selene-player-head .lyrics-tools>button {color:inherit!important}
+      ${lyricsPage}.skin-magazine{--lyrics-bg:#101716;--lyrics-tint:#354139;--lyrics-ink:#f3e9d2;--lyrics-accent:#e3cb96}
+      ${lyricsPage}.skin-velvet{--lyrics-bg:#1b111f;--lyrics-tint:#612e43;--lyrics-ink:#fff4f6;--lyrics-accent:#ffb4c1}
+      ${lyricsPage}.skin-orbit{--lyrics-bg:#281623;--lyrics-tint:#663750;--lyrics-accent:#ffd2bb;--lyrics-cover-opacity:.45}
+      ${lyricsPage}.skin-moonlight{--lyrics-bg:#161526;--lyrics-tint:#423d68;--lyrics-ink:#f7efff;--lyrics-accent:var(--moonlight-accent,#decef7)}
+      ${lyricsPage}.skin-film{--lyrics-bg:#211b19;--lyrics-tint:#5b4537;--lyrics-accent:#f6d3a1}
+      ${lyricsPage}.skin-red{--lyrics-bg:#350e17;--lyrics-tint:#841f30;--lyrics-accent:#ffd5ba}
+      ${lyricsPage}.skin-black{--lyrics-bg:#141414;--lyrics-tint:#363636;--lyrics-accent:#e4e4e4}
+      ${lyricsPage}.skin-blue{--lyrics-bg:#112339;--lyrics-tint:#214d70;--lyrics-accent:#bde0ff}
+      ${lyricsPage}.skin-green{--lyrics-bg:#152720;--lyrics-tint:#325742;--lyrics-accent:#c3e6bd}
+      ${lyricsPage}.skin-white{--lyrics-bg:#fafafa;--lyrics-tint:#e2e9ef;--lyrics-ink:#252b32;--lyrics-accent:#315b68;--lyrics-cover-opacity:.14}
+      ${lyricsPage}.skin-cream{--lyrics-bg:#fff7ea;--lyrics-tint:#ead8be;--lyrics-ink:#493124;--lyrics-accent:#7b4528;--lyrics-cover-opacity:.14}
+      ${lyricsPage}::before,${lyricsPage}::after{display:none!important}
+      ${lyricsPage}>.selene-lyrics-backdrop{
+        display:block;position:absolute;inset:0;z-index:0;overflow:hidden;
+        border-radius:inherit;pointer-events:none;
+        background:linear-gradient(155deg,var(--lyrics-tint),var(--lyrics-bg) 80%);
+      }
+      ${lyricsPage}>.selene-lyrics-backdrop::before{
+        content:'';position:absolute;inset:-45px;
+        background:var(--album-cover,none) center/cover;
+        filter:blur(42px) saturate(.85);opacity:var(--lyrics-cover-opacity);
+      }
+      @layer selene-control-guard {
+        ${lyricsPage}>.selene-player-head{
+          --velvet-toolbar-ink:var(--lyrics-ink);--velvet-toolbar-accent:var(--lyrics-accent);
+          --smp-head-text:var(--lyrics-ink);
+          border-bottom:1px solid color-mix(in srgb,var(--lyrics-ink) 13%,transparent)!important;
+          background:transparent!important;color:var(--lyrics-ink)!important;
+          box-shadow:none!important;backdrop-filter:none!important;
+        }
+        ${lyricsPage}>.selene-player-head>:is(button,.lyrics-tools){
+          border:0!important;border-radius:8px!important;background:transparent!important;
+          box-shadow:none!important;color:inherit!important;
+        }
+        ${lyricsPage}>.selene-player-head button:is(:hover,:focus-visible){background:var(--lyrics-rail)!important}
+        ${lyricsPage}>.selene-player-head button:is([aria-pressed=true],.active){color:var(--lyrics-accent)!important}
+      }
+      ${lyricsPage}>.body{background:transparent!important;backdrop-filter:none!important;color:var(--lyrics-ink)!important}
+      ${lyricsPage} :is(.immersive-info,.immersive-info *,.time,.volume,.controls button,.immersive-close){color:var(--lyrics-ink)!important}
+      ${lyricsPage}.skin-magazine .immersive-info h2{font-family:"Songti SC","Noto Serif CJK SC",Georgia,serif!important}
+      ${lyricsPage} .immersive-line.active,${lyricsPage} .controls [data-c=mode].active{color:var(--lyrics-accent)!important}
+      ${lyricsPage} .immersive-close{background:var(--lyrics-rail)!important}
+      ${lyricsPage} .controls [data-c=play]{
+        background:var(--lyrics-accent)!important;color:var(--lyrics-bg)!important;
+        border:0!important;box-shadow:none!important;
+      }
+      ${lyricsPage} input[type=range]::-webkit-slider-runnable-track{
+        background:linear-gradient(to right,var(--lyrics-accent) var(--range-fill,0%),var(--lyrics-rail) var(--range-fill,0%))!important;
+      }
+      ${lyricsPage} input[type=range]::-webkit-slider-thumb{background:var(--lyrics-accent)!important}
+      ${lyricsPage} input[type=range]::-moz-range-track{background:var(--lyrics-rail)!important}
+      ${lyricsPage} input[type=range]::-moz-range-progress,${lyricsPage} input[type=range]::-moz-range-thumb{background:var(--lyrics-accent)!important}
     </style>`);
   }
   function hardenResizeInteractions(el){
