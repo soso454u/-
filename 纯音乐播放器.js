@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.129';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.130';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter'];
@@ -5967,7 +5967,7 @@ ${latest.slice(-1500)}
         display:block!important;grid-area:1/1/2/-1;color:var(--smp-muted);font:700 10px/1.15 system-ui;letter-spacing:.12em;
       }
       ${winterPlaying} .now>.selene-orbit-disc{
-        grid-area:2/1/3/-1;align-self:center;width:min(81%,calc(clamp(76px,36cqh,230px) * var(--cover-scale,1)));
+        grid-area:2/1/3/-1;align-self:center;width:min(81%,calc(clamp(76px,34cqh,230px) * var(--cover-scale,1)));
       }
       ${winterPlaying} .now>.selene-orbit-disc,${winterLibrary}[data-velvet-section=queue] .now>.selene-orbit-disc{
         overflow:visible;isolation:isolate;position:relative;
@@ -6017,7 +6017,7 @@ ${latest.slice(-1500)}
         background:transparent!important;color:var(--winter-ink)!important;font:700 clamp(13px,4.3cqw,19px)/1.4 var(--winter-font)!important;
       }
       ${winterPlaying}>.body>.selene-mag-next:not(:empty){
-        display:block!important;grid-area:3/1/4/3;margin:0 8px 0 0;text-align:center;
+        display:block!important;grid-area:3/1/4/3;min-height:1.35em;margin:0 8px 0 0;text-align:center;
         overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--smp-muted);
         font:700 clamp(12px,3.8cqw,16px)/1.35 var(--winter-font);
       }
@@ -6036,7 +6036,7 @@ ${latest.slice(-1500)}
       ${winter} .winter-rabbit{right:-15%;background:${winterArt('usagi_coffee')} center bottom/contain no-repeat}
       ${winterPlaying}>.body>.winter-trio{
         position:relative;display:block!important;grid-area:4/1/5/3;justify-self:center;width:clamp(89px,40cqw,167px);
-        height:clamp(21px,10cqh,60px);pointer-events:none;background:${winterArt('trio_dance')} center/contain no-repeat;
+        height:clamp(21px,8cqh,52px);pointer-events:none;background:${winterArt('trio_dance')} center/contain no-repeat;
       }
       ${winterPlaying}>.body>.winter-trio::before,${winterPlaying}>.body>.winter-trio::after{
         position:absolute;top:45%;font:700 13px/1 var(--winter-font);color:var(--smp-muted);
