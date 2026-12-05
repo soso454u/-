@@ -7,7 +7,20 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.124';
+const PLAYER_MODULE_VERSION = '2.10.125';
+// Keep the newest version first, with one short sentence per release.
+const RELEASE_NOTES = [
+  ['2.10.125', '扩展设置新增快速说明和简短更新日志。'],
+  ['2.10.124', '收紧绯夜播放页布局并修正暗夜杂志开关。'],
+  ['2.10.123', '移除浏览页重复的播放页入口。'],
+  ['2.10.122', '绯夜支持日夜切换，新增吉伊卡哇冬日手账。'],
+  ['2.10.121', '歌词页随皮肤配色，快捷菜单改为页内展开。'],
+  ['2.10.120', '新增暗夜杂志皮肤。'],
+  ['2.10.119', '统一绯夜的顶栏、曲库按钮和播放图标。'],
+  ['2.10.118', '绯夜适配宽窄窗，加入独立搜索页。'],
+  ['2.10.117', '绯夜新增歌单卡片和底部迷你播放栏。'],
+  ['2.10.116', '新增绯夜皮肤。'],
+];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
 const extensionAsset = file => {
@@ -176,6 +189,24 @@ function mountPanel() {
         </div>
         <small data-selene-status>正在检查播放器…</small>
         <small class="selene-keepalive-note">“回到保活”会让静音媒体手动接管；下次播放歌曲时会自动让位。</small>
+        <div class="selene-panel-help">
+          <details>
+            <summary>快速说明</summary>
+            <ul>
+              <li><b>打开播放器</b> 在上方开启「显示播放器窗口」，也可以从酒馆魔杖菜单打开。</li>
+              <li><b>找歌和导入</b> 搜索歌名或歌手，或在「歌单」里导入 MP3 和平台歌单。</li>
+              <li><b>播放和歌词</b> 点击底部封面可展开播放页。点击歌曲封面进入同步歌词，顶栏「词」可设置悬浮歌词。</li>
+              <li><b>皮肤和陪听</b> 顶栏「✦」切换外观，播放器里的「陪听」打开角色聊天。</li>
+              <li><b>窗口找不到</b> 点击上方「重置播放器位置」或「重置角色陪听位置」。</li>
+            </ul>
+          </details>
+          <details>
+            <summary>更新日志</summary>
+            <ul class="selene-release-notes">
+              ${RELEASE_NOTES.map(([version, note]) => `<li><b>v${version}</b><span>${note}</span></li>`).join('')}
+            </ul>
+          </details>
+        </div>
         <small class="selene-version-footer" data-selene-version>版本加载中</small>
       </div>
     </div>`);

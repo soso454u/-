@@ -14,6 +14,57 @@
   white-space: nowrap;
 }
 
+#selene-music-extension-settings .selene-panel-help {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+
+#selene-music-extension-settings .selene-panel-help details {
+  border: 1px solid color-mix(in srgb, currentColor 17%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+#selene-music-extension-settings .selene-panel-help summary {
+  padding: 8px 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+#selene-music-extension-settings .selene-panel-help summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+  border-radius: 9px;
+}
+
+#selene-music-extension-settings .selene-panel-help ul {
+  margin: 0;
+  padding: 2px 12px 10px 27px;
+  font-size: 0.9em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#selene-music-extension-settings .selene-panel-help li + li {
+  margin-top: 4px;
+}
+
+#selene-music-extension-settings .selene-panel-help .selene-release-notes {
+  padding-left: 11px;
+  list-style: none;
+}
+
+#selene-music-extension-settings .selene-release-notes li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px;
+}
+
+#selene-music-extension-settings .selene-release-notes b {
+  font-variant-numeric: tabular-nums;
+}
+
 #selene-music-extension-settings .selene-setting-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
