@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.118';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.119';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   const EXTENSION_MODE = ROOT.__SELENE_EXTENSION_MODE__ === true;
   const GD_API = 'https://music-api.gdstudio.xyz/api.php';
@@ -1067,7 +1067,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       #${ID}.pinned .selene-player-head{cursor:default}
       #${ID} .immersive-view{display:none}
       #${ID}.immersive{width:min(900px,calc(100vw - 28px));height:min(680px,calc(100vh - 28px));max-width:calc(100vw - 12px);max-height:calc(100vh - 12px)}
-      #${ID}.immersive>.body{position:relative;isolation:isolate;display:flex!important;flex-direction:column!important;height:calc(100% - 45px)!important;min-height:0!important;padding:0 clamp(12px,3cqw,28px) 12px!important;gap:0!important;overflow:hidden!important;background:#151a26!important;color:#f6f4f1!important}
+      #${ID}.immersive>.body{position:relative;isolation:isolate;display:flex!important;flex-direction:column!important;height:calc(100% - 45px)!important;min-height:0!important;padding:0 clamp(12px,3cqw,28px) 12px!important;gap:0!important;overflow:hidden!important;background:var(--smp-immersive-bg,#151a26)!important;color:#f6f4f1!important}
       #${ID}.immersive>.body:before{content:'';position:absolute;z-index:-2;inset:-45px;pointer-events:none;background-image:var(--album-cover);background-size:cover;background-position:center;filter:blur(42px) saturate(.8);opacity:.35;transform:scale(1.12)}
       #${ID}.immersive>.body:after{content:'';position:absolute;z-index:-1;inset:0;pointer-events:none;background:linear-gradient(160deg,#12172655,#111521aa)}
       #${ID}.immersive .now,#${ID}.immersive form,#${ID}.immersive .actions,#${ID}.immersive .list,#${ID}.immersive .lyrics{display:none!important}
@@ -1101,7 +1101,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       #${ID}.immersive .controls button:focus-visible{outline:2px solid #ffffffa0;outline-offset:2px}
       #${ID}.immersive .controls [data-c=prev]{grid-column:2!important}
       #${ID}.immersive .controls [data-c=play]{grid-column:3!important;width:44px!important;height:44px!important;background:#f6f4f1!important;color:#1a202d!important}
-      #${ID}.skin-orbit.immersive>.body{background:#39313f!important}
+      #${ID}.skin-orbit.immersive>.body{background:var(--smp-immersive-bg,#39313f)!important}
       #${ID}.skin-orbit.immersive>.body:before{opacity:.58;filter:blur(38px) saturate(1.1)}
       #${ID}.skin-orbit.immersive>.body:after{background:linear-gradient(160deg,#ffffff0a,#251f3733)}
       #${ID}.skin-orbit.immersive .controls [data-c=play]{background:#ffffff1c!important;color:#fff4ef!important;border:1px solid #ffffff36!important;box-shadow:inset 0 1px #ffffff2a!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
@@ -1135,10 +1135,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         #${ID}.immersive>.body>.controls{grid-template-rows:36px 12px!important;margin-top:2px!important;row-gap:0!important}
         #${ID}.immersive .controls [data-c=play]{width:32px!important;height:32px!important}
       }
-      #${ID}.immersive .controls [data-c=prev]{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M5%205h2v14H5zm14%200v14l-10-7z%22%2F%3E%3C%2Fsvg%3E")}
-      #${ID}.immersive .controls [data-c=next]{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M17%205h2v14h-2zM5%205l10%207-10%207z%22%2F%3E%3C%2Fsvg%3E")}
-      #${ID}.immersive .controls [data-c=play]{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M8%205v14l11-7z%22%2F%3E%3C%2Fsvg%3E")}
-      #${ID}.immersive .controls [data-c=play].is-playing{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M7%205h3v14H7zm7%200h3v14h-3z%22%2F%3E%3C%2Fsvg%3E")}
+      #${ID} .controls [data-c=prev]{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M5%205h2v14H5zm14%200v14l-10-7z%22%2F%3E%3C%2Fsvg%3E")}
+      #${ID} .controls [data-c=next]{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M17%205h2v14h-2zM5%205l10%207-10%207z%22%2F%3E%3C%2Fsvg%3E")}
+      #${ID} .controls [data-c=play]{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M8%205v14l11-7z%22%2F%3E%3C%2Fsvg%3E")}
+      #${ID} .controls [data-c=play].is-playing{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M7%205h3v14H7zm7%200h3v14h-3z%22%2F%3E%3C%2Fsvg%3E")}
       #${ID} .controls [data-c=mode][data-mode=loop]{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M17%202l4%204-4%204M3%2011V9a3%203%200%20013-3h15M7%2022l-4-4%204-4m14-1v2a3%203%200%2001-3%203H3%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E")}
       #${ID} .controls [data-c=mode][data-mode=one]{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M17%203l3%203-3%203M4%2010V9a3%203%200%20013-3h13M7%2021l-3-3%203-3m13-1v1a3%203%200%2001-3%203H4M11%2010l2-1v6%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E")}
       #${ID} .controls [data-c=mode][data-mode=shuffle]{--control-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22white%22%3E%3Cpath%20d%3D%22M3%206h3c5%200%207%2012%2012%2012h3m-4-4l4%204-4%204M3%2018h3c2%200%204-3%205-6s4-6%207-6h3m-4-4l4%204-4%204%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E")}
@@ -4799,7 +4799,8 @@ ${latest.slice(-1500)}
     const back=DOC.createElement('button');
     back.type='button';
     back.className='selene-velvet-back';
-    back.textContent='‹ 返回';
+    back.setAttribute('aria-label','返回浏览');
+    back.innerHTML='<svg class="selene-velvet-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 6 7-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const openPlaying=DOC.createElement('button');
     openPlaying.type='button';
     openPlaying.className='selene-velvet-open-playing';
@@ -4882,7 +4883,43 @@ ${latest.slice(-1500)}
         background:linear-gradient(180deg,#35162943,#1b101edf 78%),var(--album-cover,none) center/cover;
         filter:blur(24px);clip-path:inset(0 round 24px);
       }
-      ${skin}>.selene-player-head{background:#231522b8!important;border-bottom:1px solid #ffeff41f!important;box-shadow:none!important}
+      @layer selene-control-guard {
+        ${skin}>.selene-player-head {
+          --velvet-toolbar-ink:#fcf6ff;--velvet-toolbar-accent:#e4c2fa;
+          --smp-head-text:var(--velvet-toolbar-ink);
+          background:transparent!important;color:var(--velvet-toolbar-ink)!important;
+          border-bottom-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;
+        }
+        ${skin}>.selene-player-head>:is(button,.lyrics-tools) {
+          border:0!important;border-radius:8px!important;background:transparent!important;
+          box-shadow:none!important;color:var(--velvet-toolbar-ink)!important;
+        }
+        ${skin}>.selene-player-head>.selene-player-close {
+          background:color-mix(in srgb,var(--velvet-toolbar-ink) 9%,transparent)!important;
+        }
+        ${skin}>.selene-player-head>.lyrics-tools {
+          overflow:visible!important;gap:3px!important;justify-content:space-between!important;
+        }
+        ${skin}>.selene-player-head>.lyrics-tools>button {
+          border-radius:8px!important;color:var(--velvet-toolbar-ink)!important;
+        }
+        ${skin}>.selene-player-head button:is(:hover,:focus-visible) {
+          background:color-mix(in srgb,var(--velvet-toolbar-ink) 14%,transparent)!important;
+        }
+        ${skin}>.selene-player-head button:is([aria-pressed=true],.active),
+        ${skin}.pinned>.selene-player-head>button.pin {
+          background:color-mix(in srgb,var(--velvet-toolbar-accent) 18%,transparent)!important;
+          color:var(--velvet-toolbar-accent)!important;border:0!important;
+        }
+        ${view}.velvet-library>.selene-player-head {
+          --velvet-toolbar-ink:#e8eaf6;--velvet-toolbar-accent:#ff8c9e;
+          background:#151722!important;border-bottom-color:#ffffff12!important;
+        }
+        ${skin}.immersive>.selene-player-head {
+          --velvet-toolbar-ink:var(--smp-immersive-ink);--velvet-toolbar-accent:#c7d6ff;
+          background:var(--smp-immersive-bg)!important;
+        }
+      }
       ${view}>.body{
         display:flex!important;flex-direction:column!important;gap:5px!important;
         padding:8px clamp(12px,5cqw,24px) 12px!important;overflow:auto!important;
@@ -4945,12 +4982,16 @@ ${latest.slice(-1500)}
         background:#151722!important;border-color:#ffffff22!important;
       }
       ${libraryView}::before,${libraryView}::after{content:none}
-      ${libraryView}>.selene-player-head{background:#1d1f2a!important;border-color:#ffffff13!important}
       ${view} :is(.selene-velvet-back,.selene-velvet-expand):focus-visible,
       ${libraryView} .selene-velvet-navigation button:focus-visible{outline:2px solid var(--smp-switch)!important;outline-offset:-2px}
       ${playingView}>.body>.selene-velvet-back{
-        display:block!important;align-self:flex-start;margin:0!important;padding:5px 10px!important;
-        min-height:33px!important;border:0!important;border-radius:9px!important;background:#ffffff16!important;
+        display:grid!important;place-items:center;align-self:center;
+        width:52px!important;min-width:52px!important;height:30px!important;min-height:30px!important;
+        margin:0!important;padding:0!important;border:0!important;border-radius:999px!important;
+        background:transparent!important;color:var(--smp-muted)!important;
+      }
+      ${playingView}>.body>.selene-velvet-back:hover{background:#ffffff12!important;color:var(--smp-text)!important}
+      ${playingView} .selene-velvet-chevron{width:22px;height:22px
       }
       ${libraryView}>.body{
         display:grid!important;grid-template-columns:minmax(0,1fr) auto;
@@ -4975,6 +5016,17 @@ ${latest.slice(-1500)}
       }
       ${libraryView} .selene-velvet-heading>.actions-toggle>*{display:none!important}
       ${libraryView} .selene-velvet-heading>.actions-toggle::after{content:'···';font:700 19px/1 system-ui}
+      ${libraryView} .list>.batch-heading>button {
+        border:1px solid #ffffff20!important;border-radius:8px!important;background:transparent!important;
+        color:var(--smp-muted)!important;
+      }
+      ${libraryView} .list>.batch-heading>:is([data-new-playlist],[data-playlist-play-all],[data-heading-action=play]) {
+        border-color:transparent!important;background:#ff8c9e1a!important;color:#ffb4c1!important;
+      }
+      ${libraryView} .selene-search-form>button {
+        border:0!important;border-radius:9px!important;background:#ff8c9e!important;color:#261821!important;
+        font-weight:700!important;
+      }
       ${libraryView}>.body>form{display:none!important;grid-area:2/1/3/-1;margin:0!important}
       ${libraryView}[data-velvet-section=search]>.body>form{display:flex!important}
       ${libraryView}>.body>.list{
@@ -5107,7 +5159,7 @@ ${latest.slice(-1500)}
           display:grid!important;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
           grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1fr);gap:9px 24px!important;
         }
-        ${playingView}>.body>.selene-velvet-back{grid-area:1/1/2/-1;justify-self:start}
+        ${playingView}>.body>.selene-velvet-back{grid-area:1/1/2/-1;justify-self:center}
         ${playingView}>.body>.now{display:contents!important}
         ${playingView} .now>.selene-orbit-disc{
           grid-area:2/1/6/2;align-self:center;width:min(100%,60cqh);max-width:360px;
@@ -5275,7 +5327,13 @@ ${latest.slice(-1500)}
         77%{filter:hue-rotate(145deg) saturate(1.6)}
       }
       ${moon}.orbit-playing::before{animation-play-state:running}
-      ${moon}>.selene-player-head{background:transparent!important;border-bottom-color:transparent!important}
+      ${moon}:not(.immersive)>.selene-player-head{background:transparent!important;border-bottom-color:transparent!important}
+      ${moon}:is(.moonlight-library,.moonlight-lyrics):not(.immersive) {
+        --moonlight-action:#e7ddff12;--moonlight-line:#e7ddff20;
+      }
+      ${moon}:is(.moonlight-library,.moonlight-lyrics):not(.immersive)>.selene-player-head {
+        background:#181b2d75!important;border-bottom-color:#e7ddff15!important;
+      }
       ${moon}>.body{padding:4px clamp(14px,5cqw,30px) 12px!important;gap:0!important}
       ${moon}:not(.immersive):not(.moonlight-lyrics)>.body>.selene-moonlight-library{
         display:block!important;order:-5;align-self:flex-end;flex:0 0 auto;
@@ -5447,6 +5505,81 @@ ${latest.slice(-1500)}
   function seleneControlIcon(name){
     const paths={locked:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',unlocked:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 7.5-2M12 14v3"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="m9 3-.6 2-1.8 1L4.5 6.5 3 9l1.5 1.5v3L3 15l1.5 2.5 2.1.5 1.8 1L9 21h6l.6-2 1.8-1 2.1-.5L21 15l-1.5-1.5v-3L21 9l-1.5-2.5-2.1-.5-1.8-1L15 3z"/>',pin:'<path d="m9 3 6 0-1 6 4 4H6l4-4zM12 13v8"/>',skin:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>'};
     return `<svg class="selene-control-icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name]||paths.gear}</svg>`;
+  }
+  function installControlStyleGuard(){
+    const scope=`:is(#${ID},[id^="${ID}-"],#selene-music-extension-settings)`;
+    DOC.head.insertAdjacentHTML('afterbegin',`<style id="${ID}-control-guard">
+      /* Guard shared button properties before unlayered theme and extension rules. */
+      @layer selene-control-guard {
+        ${scope} :is(button,input[type=button],input[type=submit]) {
+          appearance:none!important;-webkit-appearance:none!important;box-sizing:border-box!important;
+          writing-mode:horizontal-tb!important;text-transform:none!important;text-shadow:none!important;
+          -webkit-text-fill-color:currentColor!important;
+          filter:none!important;mix-blend-mode:normal!important;
+          scale:none!important;rotate:none!important;translate:none!important;
+          mask:none!important;-webkit-mask:none!important;
+        }
+        ${scope} button:not(.companion-avatar-button,.companion-roster button,.controls button,
+          .selene-library-nav button,.selene-velvet-heading>.actions-toggle,
+          [data-heading-action=play],[data-playlist-play-all])::before,
+        ${scope} button:not(.companion-avatar-button,.companion-roster button,
+          .selene-library-nav button,.selene-velvet-heading>.actions-toggle)::after {
+          content:none!important;display:none!important;
+        }
+        ${scope} :is(.selene-control-icon,.selene-velvet-chevron) {
+          fill:none!important;stroke:currentColor!important;pointer-events:none!important;
+        }
+        #${ID} .settings-panel button,
+        #${ID}-companion .companion-settings button,
+        #selene-music-extension-settings button {
+          position:relative!important;inset:auto!important;float:none!important;
+          transform:none!important;animation:none!important;max-width:100%!important;
+        }
+        #${ID} .settings-panel button {
+          width:auto!important;min-width:0!important;white-space:normal!important;
+          padding:7px 12px!important;border:1px solid var(--smp-control-border)!important;
+          border-radius:9px!important;color:var(--smp-text)!important;
+          background:var(--smp-control-bg)!important;box-shadow:none!important;
+          font:600 calc(12px * var(--button-scale,1))/1.3 system-ui,sans-serif!important;
+        }
+        #${ID} .settings-panel button:hover {
+          background:color-mix(in srgb,var(--smp-text) 14%,transparent)!important;
+        }
+        #${ID} .settings-panel button:focus-visible {
+          outline:2px solid var(--smp-switch)!important;outline-offset:2px!important;
+        }
+        #${ID} .settings-panel .scale-row button {min-width:31px!important;padding:3px!important}
+        #${ID} .settings-panel [data-x] {width:30px!important;padding:0!important;border:0!important}
+        #${ID}.skin-moonlight .settings-panel button {
+          background:var(--moonlight-action)!important;color:var(--moonlight-action-text)!important;
+        }
+        #${ID}.skin-moonlight .settings-panel button:hover {background:var(--moonlight-hover)!important}
+        #${ID} .controls [data-c=play],
+        #${ID}.skin-velvet .controls :is([data-c=prev],[data-c=next]) {font-size:0!important}
+        #${ID} .controls [data-c=play]::before,
+        #${ID}.skin-velvet .controls :is([data-c=prev],[data-c=next])::before {
+          content:''!important;display:block!important;position:static!important;inset:auto!important;
+          width:20px!important;height:20px!important;margin:auto!important;padding:0!important;
+          border:0!important;box-shadow:none!important;transform:none!important;
+          background:currentColor!important;pointer-events:none!important;
+          mask:var(--control-icon) center/contain no-repeat!important;
+          -webkit-mask:var(--control-icon) center/contain no-repeat!important;
+        }
+        #${ID} .controls [data-c=play][aria-busy=true]::before {
+          mask:none!important;-webkit-mask:none!important;width:16px!important;height:4px!important;
+          background:radial-gradient(circle closest-side,currentColor 90%,transparent) left center/33.33% 100% repeat-x!important;
+        }
+      }
+      #${ID}.immersive {--smp-immersive-bg:#151a26;--smp-immersive-ink:#f6f4f1}
+      #${ID}.skin-orbit.immersive {--smp-immersive-bg:#39313f}
+      #${ID}.immersive:not(.mini,.hidden)>.selene-player-head {
+        --smp-head-text:var(--smp-immersive-ink);
+        --smp-control-bg:#ffffff0b;--smp-control-border:#ffffff1a;
+        background:var(--smp-immersive-bg)!important;color:var(--smp-immersive-ink)!important;
+        border-bottom-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;
+      }
+      #${ID}.immersive:not(.mini,.hidden)>.selene-player-head .lyrics-tools>button {color:inherit!important}
+    </style>`);
   }
   function hardenResizeInteractions(el){
     if(!el||el.dataset.resizeHardened)return;
@@ -5743,6 +5876,7 @@ ${latest.slice(-1500)}
     for(const event of ['playing','pause','waiting','ended','emptied','error'])audio.addEventListener(event,syncOrbitMotion);
     bindMoonlightStyle(player);
     bindVelvetStyle(player);
+    installControlStyleGuard();
     audio.addEventListener('play',handleAudioPlay);audio.addEventListener('pause',handleUnexpectedPause);audio.addEventListener('timeupdate',()=>{if(!audioPriming){paintTime();trackCompanionListeningTime();checkpointPlayback();}});audio.addEventListener('loadedmetadata',()=>{if(!audioPriming){paintTime();updateMediaPosition(true);}});audio.addEventListener('durationchange',()=>updateMediaPosition(true));audio.addEventListener('seeked',()=>{updateMediaPosition(true);checkpointPlayback(true);});audio.addEventListener('ratechange',()=>updateMediaPosition(true));
     audio.addEventListener('ended',()=>{if(bilibiliPlayer.isOpen()||audioPriming||!audio.ended)return;trackCompanionListeningTime({stop:true,saveNow:true});checkpointPlayback(true);updatePlayButton();paintTime();if(current)createCompanionTicket({automatic:true});if(settings.playMode==='one'&&current){const memories=companionMemoryList(),entry=memories[offlineKey(current)];if(entry){entry.loops=(Number(entry.loops)||0)+1;save();}audio.currentTime=0;playbackWanted=true;void resumeMainAudioFromMediaSession();return;}if(!switchMediaTrack(1))playbackWanted=false;});
     audioSession?.addEventListener?.('statechange',handleAudioSessionState);
