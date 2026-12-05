@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.128';
+const PLAYER_MODULE_VERSION = '2.10.129';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.129', '冬日手账换上透明贴纸、拍立得和角色波浪滑条，新增三款手账配色。'],
   ['2.10.128', '角色陪听恢复原有 iMessage 样式。'],
-  ['2.10.127', '陪听按钮跟随播放器换色，扩充说明书并精简更新日志。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -30,7 +30,7 @@ function configureRuntimeAssets() {
   ROOT.__SELENE_EXTENSION_MODE__ = true;
   ROOT.__SELENE_KEEPALIVE_URL__ = extensionAsset('keepalive.m4a').href;
   ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__ = extensionAsset('keepalive-cover.png').href;
-  ROOT.__SELENE_WINTER_SPRITES_URL__ = extensionAsset('winter-notebook-sprites.jpg').href;
+  ROOT.__SELENE_WINTER_ASSET_BASE__ = extensionAsset('winter-notebook/').href;
 }
 
 const DOC = ROOT.document;
