@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.122';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.123';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter'];
@@ -4840,9 +4840,7 @@ ${latest.slice(-1500)}
     body.append(magProgress);
     const heading=DOC.createElement('header');
     heading.className='selene-velvet-heading';
-    heading.innerHTML=`<button type="button" class="selene-winter-search">${seleneControlIcon('search')}<span>搜索歌名、歌手</span></button><h2>曲库</h2><div class="selene-velvet-page-tools">
-      <button type="button" class="selene-velvet-expand">${seleneControlIcon('playing')}<span>正在播放</span></button>
-    </div>`;
+    heading.innerHTML=`<button type="button" class="selene-winter-search">${seleneControlIcon('search')}<span>搜索歌名、歌手</span></button><h2>曲库</h2><div class="selene-velvet-page-tools"></div>`;
     const pageTools=heading.querySelector('.selene-velvet-page-tools');
     const moreLabel=DOC.createElement('span');
     moreLabel.className='selene-velvet-more-label';
@@ -5013,7 +5011,7 @@ ${latest.slice(-1500)}
       if(page)openSection(page);
     };
     heading.querySelector('.selene-winter-search').onclick=()=>openSection('search');
-    heading.querySelector('.selene-velvet-expand').onclick=openPlaying.onclick=()=>{
+    openPlaying.onclick=()=>{
       showPage('playing');
       (settings.skin==='velvet'?back:nav.querySelector('[data-velvet-page=playing]')).focus({preventScroll:true});
     };
@@ -5161,7 +5159,7 @@ ${latest.slice(-1500)}
         background:#151722!important;border-color:#ffffff22!important;
       }
       ${libraryView}::before,${libraryView}::after{content:none}
-      ${view} :is(.selene-velvet-back,.selene-velvet-expand):focus-visible,
+      ${view} .selene-velvet-back:focus-visible,
       ${libraryView} .selene-velvet-navigation button:focus-visible{outline:2px solid var(--smp-switch)!important;outline-offset:-2px}
       ${playingView}>.body>.selene-velvet-back{
         display:grid!important;place-items:center;align-self:center;
@@ -5776,7 +5774,6 @@ ${latest.slice(-1500)}
       }
       ${winterLibrary} .selene-velvet-heading h2{font-family:"Kaiti SC",KaiTi,Georgia,serif;letter-spacing:0;font-size:clamp(22px,6cqw,34px)}
       ${winterLibrary} .selene-velvet-page-tools{justify-content:end}
-      ${winterLibrary} .selene-velvet-page-tools .selene-velvet-expand{display:none!important}
       ${winterLibrary} .selene-velvet-heading>.actions{grid-column:1/-1}
       ${winterLibrary}>.body>form{grid-area:2/1/3/3;margin:0!important}
       ${winterLibrary}>.body>.list{grid-area:3/1/4/3;padding:0 10px 7px 1px!important}
@@ -6227,7 +6224,6 @@ ${latest.slice(-1500)}
   }
   function seleneControlIcon(name){
     const paths={locked:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',unlocked:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 7.5-2M12 14v3"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="m9 3-.6 2-1.8 1L4.5 6.5 3 9l1.5 1.5v3L3 15l1.5 2.5 2.1.5 1.8 1L9 21h6l.6-2 1.8-1 2.1-.5L21 15l-1.5-1.5v-3L21 9l-1.5-2.5-2.1-.5-1.8-1L15 3z"/>',pin:'<path d="m9 3 6 0-1 6 4 4H6l4-4zM12 13v8"/>',skin:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>'};
-    paths.playing='<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>';
     paths.more='<path d="M5 12h.5m6.25 0h.5m6.25 0h.5" stroke-width="2.5"/>';
     paths.lyrics='<path d="M5 5h14v11h-7l-4 3v-3H5zM8 9h8m-8 3h5"/>';
     paths.search='<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>';
