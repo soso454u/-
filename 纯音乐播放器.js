@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.123';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.124';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter'];
@@ -4869,8 +4869,8 @@ ${latest.slice(-1500)}
         <button type="button" data-mag-skin="moonlight"><i aria-hidden="true"></i>月晕唱片</button>
       </div><button type="button" data-mag-action="skins">全部外观</button></div>
       <div class="selene-mag-setting"><div><h3>系统媒体保活</h3><small data-mag-keep-state></small></div><button type="button" class="selene-mag-switch" role="switch" aria-label="系统媒体保活" data-mag-action="keep"></button></div>
-      <label class="selene-mag-setting"><span>自动读取本层推荐</span><input type="checkbox" name="autoLoad"></label>
-      <div class="selene-mag-setting"><div><label for="${ID}-mag-floating">悬浮桌面歌词</label><div class="selene-mag-colors"><input name="lyricColor" type="color" aria-label="歌词主色"><input name="lyricGradientColor" type="color" aria-label="歌词副色"><button type="button" data-mag-action="reset-lyrics">重置位置</button></div></div><input id="${ID}-mag-floating" name="floatingLyrics" type="checkbox"></div>
+      <div class="selene-mag-setting"><label for="${ID}-mag-auto-load">自动读取本层推荐</label><input id="${ID}-mag-auto-load" type="checkbox" role="switch" name="autoLoad"></div>
+      <div class="selene-mag-setting"><div><label for="${ID}-mag-floating">悬浮桌面歌词</label><div class="selene-mag-colors"><input name="lyricColor" type="color" aria-label="歌词主色"><input name="lyricGradientColor" type="color" aria-label="歌词副色"><button type="button" data-mag-action="reset-lyrics">重置位置</button></div></div><input id="${ID}-mag-floating" name="floatingLyrics" type="checkbox" role="switch"></div>
       <div class="selene-mag-setting"><span>窗口规格</span><div class="selene-mag-sizes">
         <button type="button" data-mag-size="s">小</button><button type="button" data-mag-size="m">标</button><button type="button" data-mag-size="l">大</button>
       </div></div>
@@ -5584,6 +5584,10 @@ ${latest.slice(-1500)}
       ${magBrowse} .selene-mag-setting input[type=checkbox]:checked{
         background:radial-gradient(circle at 24px center,#ece5d2 6px,transparent 7px),#877a58!important;
       }
+      @layer selene-control-guard {
+        ${magBrowse} .selene-mag-setting input[role=switch]::before,
+        ${magBrowse} .selene-mag-setting input[role=switch]::after{content:none!important;display:none!important}
+      }
       ${magBrowse} .selene-mag-setting input[type=checkbox]:focus-visible{outline:2px solid #dac498;outline-offset:2px}
       ${magBrowse} .selene-mag-settings :is(.selene-mag-switch[data-mag-action=keep]) {
         width:33px!important;height:18px!important;min-height:0!important;padding:2px!important;
@@ -5616,7 +5620,6 @@ ${latest.slice(-1500)}
     const winter=`#${ID}.skin-winter:not(.mini):not(.immersive)`;
     const winterLibrary=`${winter}.velvet-library`;
     const winterPlaying=`${winter}:not(.velvet-library)`;
-    const fullPlaying=`#${ID}:is(.skin-velvet,.skin-winter):not(.mini,.immersive,.velvet-library)`;
     const velvetPlaying=`#${ID}.skin-velvet:not(.mini):not(.immersive):not(.velvet-library)`;
     const winterSprites=ROOT.__SELENE_WINTER_SPRITES_URL__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/winter-notebook-sprites.jpg';
     // Crop the supplied 1200 × 896 sheet inside each responsive sticker box.
@@ -5629,16 +5632,13 @@ ${latest.slice(-1500)}
     player.querySelector('.lyrics').insertAdjacentHTML('afterend','<span class="selene-winter-sticker winter-trio" aria-hidden="true"></span>');
     DOC.head.insertAdjacentHTML('beforeend',`<style id="${ID}-seasonal-appearance-style">
       #${ID} :is(.selene-open-synced-lyrics,.selene-winter-sticker,.selene-winter-paper,.selene-winter-search,.selene-winter-tab-text){display:none!important}
-      ${fullPlaying} .now{grid-template-columns:minmax(0,1fr) auto auto}
-      ${fullPlaying} .selene-open-synced-lyrics{
-        display:grid!important;place-items:center;width:34px!important;height:34px!important;min-width:34px!important;
-        padding:0!important;margin:0!important;border:0!important;border-radius:9px!important;
-        background:var(--smp-control-bg)!important;color:var(--smp-text)!important;
+      @container (max-width:554px) and (height > 345px){
+        ${velvetPlaying} .now>.selene-orbit-disc{width:clamp(72px,min(84cqw,42cqh,calc(100cqh - 255px)),310px)}
       }
-      ${fullPlaying} .selene-open-synced-lyrics:focus-visible{outline:2px solid var(--smp-switch);outline-offset:2px}
-      @container(min-width:555px){
-        ${velvetPlaying} .selene-open-synced-lyrics{grid-area:3/2/4/3;align-self:center;justify-self:end;z-index:1}
-        ${velvetPlaying}>.body>.lyrics{padding-right:42px!important;min-height:34px!important}
+      @container (max-width:554px) and (max-height:430px){
+        ${velvetPlaying} .now{grid-template-columns:64px minmax(0,1fr) auto}
+        ${velvetPlaying} .now>.selene-orbit-disc{grid-column:1;width:64px;border-radius:9px}
+        ${velvetPlaying} .selene-orbit-placeholder{font-size:24px!important}
       }
       ${day},${day}.velvet-library{
         --smp-text:#28232b;--smp-muted:#665e6c;--smp-head-text:#28232b;
@@ -5842,7 +5842,7 @@ ${latest.slice(-1500)}
       ${winterLibrary}[data-velvet-section=queue]>.body>.controls{grid-area:6/1/7/3;justify-content:center}
       ${winterPlaying}>.body>.selene-velvet-back{display:none!important}
       ${winterPlaying}>.body>.now{
-        grid-area:1/1/2/3;align-self:center;display:grid!important;align-content:center;
+        grid-area:1/1/2/3;align-self:center;display:grid!important;align-content:center;grid-template-columns:minmax(0,1fr) auto auto;
         gap:5px!important;padding:0 3px!important;
       }
       ${winterPlaying} .now>.selene-orbit-disc{
@@ -5862,7 +5862,12 @@ ${latest.slice(-1500)}
       }
       ${winterPlaying} .now>div:not(.selene-orbit-disc){grid-area:2/1/3/2;align-self:center}
       ${winterPlaying} .now .current-favorite{grid-area:2/2/3/3;align-self:center;color:#973d4d!important}
-      ${winterPlaying} .now .selene-open-synced-lyrics{grid-area:2/3/3/4}
+      ${winterPlaying} .now .selene-open-synced-lyrics{
+        grid-area:2/3/3/4;display:grid!important;place-items:center;width:34px!important;height:34px!important;min-width:34px!important;
+        padding:0!important;margin:0!important;border:0!important;border-radius:9px!important;
+        background:var(--smp-control-bg)!important;color:var(--smp-text)!important;
+      }
+      ${winterPlaying} .selene-open-synced-lyrics:focus-visible{outline:2px solid var(--smp-switch);outline-offset:2px}
       ${winterPlaying}>.body>.lyrics{grid-area:2/1/3/3;padding:4px!important}
       ${winterPlaying}>.body>.selene-video-inline{grid-area:4/1/5/3}
       ${winterPlaying}>.body>.selene-playback-notice{grid-area:5/1/6/3}
