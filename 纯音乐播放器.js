@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.132';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.133';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter'];
@@ -5986,7 +5986,7 @@ ${latest.slice(-1500)}
         width:25px!important;height:25px!important;min-width:25px!important;min-height:25px!important;
       }
       ${winterLibrary}[data-velvet-section=queue]> .body{
-        grid-template-rows:auto auto minmax(29px,1fr) auto auto auto auto auto;
+        grid-template-rows:auto auto minmax(0,1fr) auto auto max-content max-content;
       }
       ${winterLibrary}[data-velvet-section=queue]>.body>.selene-velvet-heading h2{display:none}
       ${winterLibrary}[data-velvet-section=queue]>.body>.selene-velvet-heading .selene-velvet-page-tools{grid-column:1/-1}
@@ -6022,10 +6022,11 @@ ${latest.slice(-1500)}
       ${winter} .now>.selene-orbit-disc>.selene-orbit-placeholder{visibility:hidden!important}
       ${winterPlaying}>.body>.selene-velvet-back{display:none!important}
       ${winterPlaying}>.body{
-        grid-template-rows:minmax(min-content,1fr) auto auto auto auto auto auto auto auto;
+        grid-template-rows:minmax(0,1fr) repeat(5,auto) max-content max-content;
       }
       ${winterPlaying}>.body>.now{
-        grid-area:1/1/2/3;align-self:center;display:grid!important;align-content:center;
+        grid-area:1/1/2/3;align-self:stretch;display:grid!important;
+        min-height:0!important;grid-template-rows:auto minmax(0,1fr) auto;
         grid-template-columns:32px minmax(0,1fr) 32px;gap:8px 3px!important;padding:10px 9px 1px 1px!important;
         text-align:center;
       }
@@ -6033,7 +6034,8 @@ ${latest.slice(-1500)}
         display:block!important;grid-area:1/1/2/-1;color:var(--smp-muted);font:700 10px/1.15 system-ui;letter-spacing:.12em;
       }
       ${winterPlaying} .now>.selene-orbit-disc{
-        grid-area:2/1/3/-1;align-self:center;width:min(81%,calc(clamp(76px,34cqh,230px) * var(--cover-scale,1)));
+        grid-area:2/1/3/-1;align-self:center;width:auto;height:100%;min-height:0;
+        max-width:81%;max-height:calc(min(34cqh,230px) * var(--cover-scale,1));
       }
       ${winterPlaying} .now>.selene-orbit-disc,${winterLibrary}[data-velvet-section=queue] .now>.selene-orbit-disc{
         overflow:visible;isolation:isolate;position:relative;
@@ -6221,9 +6223,10 @@ ${latest.slice(-1500)}
       @container(max-height:485px){
         ${winterPlaying}>.body>.now{
           grid-template-columns:clamp(62px,19cqh,90px) 32px minmax(0,1fr) 32px;
+          grid-template-rows:auto minmax(0,1fr);align-items:center;
           gap:4px 3px!important;padding:6px 9px 3px 9px!important;
         }
-        ${winterPlaying} .now>.selene-orbit-disc{grid-area:2/1/3/2;width:84%}
+        ${winterPlaying} .now>.selene-orbit-disc{grid-area:2/1/3/2}
         ${winterPlaying} .now>div:not(.selene-orbit-disc){grid-area:2/3/3/4}
         ${winterPlaying} .now>.current-favorite{grid-area:2/2/3/3}
         ${winterPlaying} .now>.selene-open-synced-lyrics{grid-area:2/4/3/5}
@@ -6232,6 +6235,30 @@ ${latest.slice(-1500)}
         ${winterPlaying}>.body>.winter-trio{height:22px}
         ${winter} .now>.selene-orbit-disc{max-width:105px}
         ${winter} .volume::after{display:none}
+      }
+      @container(max-height:350px){
+        ${winterPlaying}>.body,${winterLibrary}[data-velvet-section=queue]>.body{row-gap:2px!important}
+        ${winterPlaying}>.body>.now{overflow:hidden;grid-template-rows:minmax(0,1fr);padding-top:0!important}
+        ${winterPlaying} .selene-winter-caption{display:none!important}
+        ${winterPlaying} .now>.selene-orbit-disc{grid-row:1;max-width:93%;max-height:55px}
+        ${winterPlaying} .now>.current-favorite,${winterPlaying} .now>div:not(.selene-orbit-disc),
+        ${winterPlaying} .now>.selene-open-synced-lyrics{grid-row:1}
+        ${winterPlaying} .now .title{font-size:calc(17px * var(--text-scale,1))!important}
+        ${winterPlaying} .now .artist{font-size:12px!important}
+        ${winterPlaying}>.body>.controls,${winterLibrary}[data-velvet-section=queue]>.body>.controls{
+          grid-template-rows:16px 12px 34px!important;
+        }
+        ${winterPlaying} .controls [data-c=play],${winterLibrary}[data-velvet-section=queue] .controls [data-c=play]{
+          width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;
+        }
+        ${winter} .selene-winter-time{margin-top:16px!important}
+        ${winter}>.body>.volume{min-height:23px}
+      }
+      @container(max-height:300px){
+        ${winterPlaying}>.body>:is(.selene-mag-next:not(:empty),.winter-trio){display:none!important}
+      }
+      @container(max-height:255px){
+        ${winterPlaying}>.body>.lyrics{display:none!important}
       }
     </style>`);
     refreshVelvetAppearance();
