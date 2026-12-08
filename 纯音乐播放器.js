@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.144';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.145';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -5823,6 +5823,9 @@ ${latest.slice(-1500)}
     };
     const svgBackground=svg=>`url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
     const wave=(path,color)=>svgBackground(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 18" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>`);
+    // Pixel-aligned silhouette mask: remove only the opaque white matte outside the trio's ink outlines.
+    // Preserve the original sticker pixels, face highlights, and white hands/feet.
+    const winterTrioMask=svgBackground("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"433\" height=\"205\" viewBox=\"0 0 433 205\"><path fill=\"white\" fill-rule=\"evenodd\" d=\"M82 4h6v1h1v1h1v7h-1v5h-1v2h1v-1h1v-1h1v-1h1v-2h1v-1h1v-1h2v-1h1v-1h2v-1h3v-1h5v1h2v2h1v7h-1v3h-1v2h-1v2h-1v2h-1v2h-1v2h-1v2h-1v1h-1v2h-1v2h-1v2h-1v2h-1v1h-1v2h-1v2h-1v2h-1v2h-1v1h-1v1h-1v2h-2v1h3v1h2v-1h5v1h2v1h2v1h2v1h2v1h2v1h1v1h2v1h1v1h2v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v2h1v1h1v2h1v2h1v2h1v2h1v3h1v3h1v4h1v6h1v13h-1v4h-1v4h-1v3h-1v2h-1v2h-1v1h-1v2h-1v1h-1v1h-1v2h-1v1h-2v1h-2v4h1v2h1v11h-1v3h-1v2h-1v2h-1v2h-1v1h-1v2h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-2v1h-1v1h-1v1h-2v1h-2v1h-2v1h-3v1h-3v1h-3v1h-5v1h-1v3h-1v2h-1v1h-1v1h-1v1h-1v1h-2v1h-6v-1h-1v-1h-1v-2h-1v-3h1v-3h-7v-1h-4v-1h-1v-1h-1v1h-1v2h-1v1h-3v1h-3v-1h-2v-1h-2v-2h-1v-2h-1v-5h-1v-1h-1v-1h-2v-1h-1v-2h-1v-1h-1v-1h-1v-2h-1v-2h-1v-2h-1v-5h-1v-5h1v-3h-1v1h-5v-1h-1v-1h-1v-1h-1v-3h-1v-4h1v-1h-1v-1h-2v-1h-1v-2h-1v-1h-1v-1h-1v-1h-1v-1h-1v-2h-1v-2h-1v-2h-1v-2h-1v-2h-1v-4h-1v-4h-1v-17h1v-6h1v-3h1v-3h1v-2h1v-2h1v-2h1v-2h1v-2h1v-1h1v-1h1v-2h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h2v-1h1v-1h1v-1h1v-1h2v-1h2v-1h2v-1h2v-1h2v-1h2v-1h3v-1h3v-1h4v-1h7v-11h1v-6h1v-4h1v-3h1v-3h1v-2h1v-2h1v-1h1v-2h1v-2h1v-2h1v-1h1v-2h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h2v-1h1v-1h2zM333 40h8v1h1v1h1v1h1v1h1v1h1v1h1v2h1v1h1v2h1v2h1v1h11v1h6v1h5v-1h2v-1h2v-1h2v-1h2v-1h2v-1h3v-1h5v-1h4v1h3v1h2v1h1v2h1v1h1v2h1v2h1v7h1v8h-1v5h1v1h1v1h1v1h1v2h1v1h1v2h1v1h1v2h1v1h1v2h1v3h1v3h1v3h1v9h1v6h-1v7h-1v4h-1v3h-1v3h-1v2h-1v1h-1v2h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v2h-1v1h1v1h1v2h-1v3h-1v4h-1v3h-1v2h-1v2h-1v1h2v-1h11v1h2v1h1v1h1v2h1v4h-1v2h-1v1h-1v1h-1v1h-2v1h-3v1h-6v1h-5v-1h-6v-1h-3v-1h-2v1h-1v1h-2v1h-2v1h-2v1h-2v1h-2v1h-3v1h-1v1h-1v3h-1v2h-1v2h-1v1h-1v1h-1v1h-2v1h-3v-1h-2v-1h-2v-2h-2v-1h-4v-1h-4v1h-6v-1h-2v-1h-1v-2h-1v-1h-1v-3h-1v-3h-4v-1h-3v-1h-1v-1h-2v-1h-2v-1h-1v-1h-1v-1h-2v-1h-1v-1h-1v-1h-1v-1h-1v-1h-1v-1h-1v-1h-1v-1h-1v-2h-1v-2h-1v-1h-1v-2h-1v-2h-1v-1h-1v-3h-1v-6h-1v-1h-5v-1h-1v-1h-1v-2h-1v-7h1v-2h-1v-1h-2v-1h-1v-2h-1v-1h-1v-3h-1v-2h-1v-5h-1v-18h1v-5h1v-3h1v-2h1v-3h1v-2h1v-2h1v-1h1v-2h1v-1h1v-2h1v-1h1v-2h1v-1h1v-1h1v-1h2v-1h1v-1h1v-1h2v-1h1v-1h1v-1h3v-1h1v-5h1v-2h1v-2h1v-1h1v-2h1v-1h1v-2h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h2v-1h1v-1h2zM185 48h2v1h5v1h1v1h1v1h1v2h1v2h-1v2h1v-1h3v-1h24v1h6v1h4v-2h1v-1h1v-1h2v-1h3v-1h7v1h2v1h1v1h1v1h1v2h1v7h-1v1h-1v1h-1v2h1v1h1v1h3v1h1v1h2v1h2v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v2h1v1h1v2h1v2h1v1h1v2h1v3h1v4h1v12h1v1h-1v11h-1v4h-1v3h-1v2h-1v3h-1v2h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-2v1h-1v1h-1v1h1v2h-1v4h-1v3h-1v2h-1v2h-1v2h-1v2h-1v2h-1v1h-1v1h-1v1h1v1h1v2h1v5h-1v2h-1v1h-2v1h-6v-1h-1v-1h-1v-1h-1v1h-2v1h-3v1h-2v1h-4v1h-2v1h-1v3h-1v3h-1v1h-1v2h-1v1h-1v1h-2v1h-3v1h-3v-1h-1v-1h-1v-2h-1v-2h-1v-1h-1v-1h-1v-1h-1v-1h-4v-1h-2v-1h-4v3h-1v2h-1v1h-1v1h-6v-1h-2v-1h-1v-1h-1v-1h-1v-1h-1v-2h-1v-7h-1v-1h-2v-1h-1v-1h-2v-1h-1v-1h-1v-1h-1v-1h-1v-1h-1v-1h-1v-1h-1v-2h-1v-2h-1v-2h-1v-2h-1v-2h-1v-3h-1v-1h-1v-1h-6v-1h-2v-1h-1v-1h-1v-2h-1v-3h-1v-2h1v-4h1v-4h-1v-1h-1v-2h-1v-2h-1v-2h-1v-3h-1v-3h-1v-22h1v-5h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-1h1v-1h1v-1h1v-2h1v-1h1v-1h1v-1h1v-1h1v-1h2v-1h1v-1h1v-1h2v-1h2v-1h2v-1h3v-1h1v-2h-1v-6h1v-2h1v-2h1v-1h1v-1h1v-1h2v-1h3zM130 63h3v1h1v1h1v1h1v2h1v5h-2v-1h-1v-4h-1v-1h-1v-1h-1v-1h-1zM275 64h4v1h1v1h1v2h1v3h1v2h-1v1h-2v-1h-1v-4h-1v-2h-1v-1h-2zM126 66h3v1h1v1h1v1h1v3h1v3h-1v1h-1v-1h-1v-2h-1v-3h-1v-1h-2v-1h-1v-1h1zM271 66h3v1h1v1h1v2h1v1h1v3h1v2h-1v1h-2v-2h-1v-3h-1v-2h-1v-1h-1v-1h-1zM421 74h3v1h1v1h1v2h1v2h1v3h1v4h-1v1h-1v-1h-1v-3h-1v-3h-1v-3h-1v-1h-1v-1h-1zM416 76h3v1h1v1h1v1h1v2h1v3h1v4h-1v1h-2v-3h-1v-4h-1v-2h-1v-1h-1v-1h-1zM128 153h6v1h1v2h-5v1h-3v1h-3v-3h2v-1h2zM129 163h4v1h1v2h1v2h-2v-1h-2v-1h-1v-1h-1zM125 171h4v1h1v2h1v4h-2v-1h-1v-1h-1v-2h-1v-1h-1zM15 172h2v5h1v2h1v1h1v1h1v1h2v2h-4v-1h-1v-1h-1v-1h-1v-2h-1v-3h-1v-1h1zM21 172h1v1h1v2h-1v1h1v1h1v1h1v1h1v2h-4v-1h-1v-1h-1v-2h-1v-3h1v-1h1zM164 177h2v1h1v2h1v1h1v1h2v1h1v1h-1v1h-3v-1h-1v-1h-1v-1h-1v-2h-1zM307 177h2v2h1v2h1v1h2v1h1v1h1v2h-3v-1h-2v-1h-1v-1h-1v-2h-1v-2h-1v-1h1zM120 178h3v1h1v8h-2v-1h-1v-4h-1zM159 178h2v2h1v2h1v1h1v1h1v1h1v1h2v3h-3v-1h-2v-1h-1v-1h-1v-2h-1v-1h-1zM302 178h2v2h1v2h1v2h1v1h1v1h2v1h2v2h-1v1h-2v-1h-2v-1h-1v-1h-1v-1h-1v-1h-1v-2h-1zM109 182h4v2h-1v1h-2v1h-1v1h-1v1h-2v-2h1v-2h1v-1h1zM114 182h3v1h1v2h-1v3h-1v2h-2z\"/></svg>");
     // The coffee sticker has a transparent interior inside the drawn steam outline.
     const coffeeSteam=svgBackground('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 309"><path fill="#fff1d5" d="M215 212c8-3 10-8 15-13-9-3-11-8-7-14 6-9 21-14 34-17 10-2 22 5 23 13 2 9-13 13-24 14 4 4 8 8 6 12-3 5-15 6-22 5-3 7-17 5-25 0Z"/></svg>');
     const coffeeSticker=position=>`${winterArt('usagi_coffee')} ${position} no-repeat,${coffeeSteam} ${position} no-repeat`;
@@ -5836,16 +5839,7 @@ ${latest.slice(-1500)}
     now.querySelector('.selene-now-meta').insertAdjacentHTML('beforeend',
       '<small class="selene-winter-source"></small><small class="selene-winter-queue-lyric"></small>');
     player.querySelector('.lyrics').insertAdjacentHTML('afterend',
-      `<i class="selene-winter-sticker winter-trio" aria-hidden="true"><span></span></i>
-      <svg class="selene-winter-filter" width="0" height="0" aria-hidden="true">
-        <filter id="${ID}-winter-sticker-edge" color-interpolation-filters="sRGB">
-          <feMorphology in="SourceAlpha" operator="erode" radius="1" result="inner"/>
-          <feFlood flood-color="#241e27" result="ink"/>
-          <feComposite in="ink" in2="SourceAlpha" operator="in" result="outline"/>
-          <feComposite in="SourceGraphic" in2="inner" operator="in" result="sticker"/>
-          <feMerge><feMergeNode in="outline"/><feMergeNode in="sticker"/></feMerge>
-        </filter>
-      </svg>`);
+      '<i class="selene-winter-sticker winter-trio" aria-hidden="true"><span></span></i>');
     player.querySelector('.volume input').setAttribute('aria-label','音量');
     player.querySelector('.time').insertAdjacentHTML('afterend','<div class="selene-winter-time" aria-hidden="true"><span>00:00</span><span>00:00</span></div>');
     DOC.head.insertAdjacentHTML('beforeend',`<style id="${ID}-seasonal-appearance-style">
@@ -5932,7 +5926,6 @@ ${latest.slice(-1500)}
         --winter-progress-wave:${progressWave('#d3b18e')};--winter-volume-wave:${volumeWave('#ecadc2')};
         color-scheme:dark!important;
       }
-      #${ID} .selene-winter-filter{position:absolute;width:0;height:0;pointer-events:none}
       ${winter}::before,${winter}::after{display:none!important}
       ${winter}>.selene-winter-paper{
         display:block!important;position:absolute;z-index:0;inset:6px calc(var(--winter-rail) + 6px) 8px 7px;
@@ -6264,7 +6257,7 @@ ${latest.slice(-1500)}
       ${winterPlaying}>.body>.winter-trio>span{
         display:block;width:100%;height:100%;background:${winterArt('trio_dance')} center/contain no-repeat;
       }
-      ${winterPlaying}[data-winter-theme=night] .winter-trio>span{filter:url(#${ID}-winter-sticker-edge)}
+      ${winterPlaying}[data-winter-theme=night] .winter-trio>span{mask:${winterTrioMask} center/contain no-repeat;-webkit-mask:${winterTrioMask} center/contain no-repeat}
       @media(prefers-reduced-motion:no-preference){
         ${winterPlaying}.selene-mini-playing>.body>.winter-trio>span{animation:selene-winter-trio-bounce 1.8s ease-in-out infinite}
       }

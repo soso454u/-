@@ -257,7 +257,7 @@ test('syncStorybookLayout reparents and restores controls cleanly across skins a
 });
 
 test('full player runtime boots cleanly across mint, musicbox, and default skins without ReferenceError', () => {
-  for (const skin of ['mint', 'musicbox', 'albumglass']) {
+  for (const skin of ['mint', 'musicbox', 'albumglass', 'winter']) {
     const insertedHead = [];
     function makeEl(tag = 'div', id = '') {
       const classes = new Set();
@@ -360,7 +360,7 @@ test('full player runtime boots cleanly across mint, musicbox, and default skins
     vm.runInNewContext(source, win, { filename: '纯音乐播放器.js' });
     const state = win.__SELENE_MUSIC_PLAYER__?.getState?.();
     assert.equal(state?.loaded, true, `runtime failed to boot for skin ${skin}`);
-    assert.equal(state?.version, '2.10.144');
+    assert.equal(state?.version, '2.10.145');
     const storybookStyle = insertedHead.find(html => html.includes('id="safe-music-player-storybook-style"'));
     assert.ok(storybookStyle, `missing #safe-music-player-storybook-style for skin ${skin}`);
     assert.match(
@@ -441,4 +441,12 @@ test('custom mini mascots never reveal Selene while changing play or docking sta
   const binding=section('  function bindMiniMascot(player){','  let miniTapTimer=0;');
   assert.ok(binding.includes("if(image.getAttribute('src')!==url.href)image.setAttribute('src',url.href)"));
   assert.ok(!binding.includes('setArtworkSource(image,url.href)'));
+});
+
+test('winter night trio uses a precise silhouette mask without changing the sticker or animation', () => {
+  assert.match(source, /const winterTrioMask=svgBackground\("<svg[^\n]+viewBox=\\"0 0 433 205\\"/);
+  assert.ok(source.includes(`\${winterPlaying}[data-winter-theme=night] .winter-trio>span{mask:\${winterTrioMask} center/contain no-repeat;-webkit-mask:\${winterTrioMask} center/contain no-repeat}`));
+  assert.ok(source.includes("background:\${winterArt('trio_dance')} center/contain no-repeat"));
+  assert.ok(source.includes('animation:selene-winter-trio-bounce 1.8s ease-in-out infinite'));
+  assert.ok(!source.includes('winter-sticker-edge'));
 });
