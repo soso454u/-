@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.142';
+const PLAYER_MODULE_VERSION = '2.10.143';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.143', '新增两款低占用悬浮窗形象，恢复八音盒两侧动图，并修复外观卡片高度。'],
   ['2.10.142', '修复放大歌词页多余白块、两套皮肤的更多功能展开排版及外观卡片文字溢出。'],
-  ['2.10.141', '修复薄荷 CD 歌名与按钮重叠、八音盒唱片封面混叠及两套皮肤歌词行距。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -33,6 +33,7 @@ function configureRuntimeAssets() {
   ROOT.__SELENE_WINTER_ASSET_BASE__ = extensionAsset('winter-notebook/').href;
   ROOT.__SELENE_MUSICBOX_ASSET_BASE__ = extensionAsset('musicbox/').href;
   ROOT.__SELENE_MINT_ASSET_BASE__ = extensionAsset('mint-keys/').href;
+  ROOT.__SELENE_MINI_MASCOT_ASSET_BASE__ = extensionAsset('mini-mascots/').href;
 }
 
 const DOC = ROOT.document;
@@ -380,6 +381,7 @@ export async function onDisable() {
   delete ROOT.__SELENE_WINTER_ASSET_BASE__;
   delete ROOT.__SELENE_MUSICBOX_ASSET_BASE__;
   delete ROOT.__SELENE_MINT_ASSET_BASE__;
+  delete ROOT.__SELENE_MINI_MASCOT_ASSET_BASE__;
 }
 
 export function onHotUnload() {

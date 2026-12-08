@@ -360,7 +360,7 @@ test('full player runtime boots cleanly across mint, musicbox, and default skins
     vm.runInNewContext(source, win, { filename: '纯音乐播放器.js' });
     const state = win.__SELENE_MUSIC_PLAYER__?.getState?.();
     assert.equal(state?.loaded, true, `runtime failed to boot for skin ${skin}`);
-    assert.equal(state?.version, '2.10.142');
+    assert.equal(state?.version, '2.10.143');
     const storybookStyle = insertedHead.find(html => html.includes('id="safe-music-player-storybook-style"'));
     assert.ok(storybookStyle, `missing #safe-music-player-storybook-style for skin ${skin}`);
     assert.match(
@@ -410,4 +410,27 @@ test('immersive lyrics hide mint-only seek controls and skin cards wrap long tex
     assert.ok(rule?.includes('overflow-wrap:anywhere!important'));
     assert.ok(rule?.includes('max-width:100%!important'));
   }
+});
+
+test('skin cards grow to fit wrapped names and descriptions', () => {
+  assert.match(source, /\.selene-skin-options\{[^\n]*grid-auto-rows:max-content!important/);
+  assert.match(source, /\.selene-skin-options>button\{[^\n]*grid-template-rows:36px max-content max-content;[^\n]*min-height:120px!important/);
+});
+test('musicbox decoration images have independent loading and dimensions', () => {
+  assert.ok(source.includes(".now .selene-player-artwork:is(:not([data-artwork-ready])"));
+  assert.ok(!source.includes(".now img:is(:not([data-artwork-ready])"));
+  for (const name of ['tail','bubble']) assert.ok(source.includes("asset(musicboxBase,'"+name+".webp')"));
+  assert.match(source, /\.selene-musicbox-tail\{display:block!important;position:absolute!important;/);
+  assert.match(source, /\.selene-musicbox-bubble-buddy\{display:block!important;position:absolute!important;/);
+});
+test('mini mascot uses a single static or animated asset only in its selected state', () => {
+  const code = section('  function miniMascotFile(', '  function bindMiniMascot(');
+  const choose = new Function(code+'\nreturn miniMascotFile;')();
+  assert.equal(choose('round',true,''),'');
+  assert.equal(choose('dog',true,''),'dog-play.webp');
+  assert.equal(choose('dog',false,'edge'),'dog-edge-idle.webp');
+  assert.equal(choose('chiikawa',true,'edge'),'chiikawa-edge-play.webp');
+  assert.equal(choose('chiikawa',true,'edge',true),'chiikawa-edge-idle.webp');
+  assert.match(source, /attributeFilter:\['class','data-mini-shape','data-mini-dock','hidden'\]/);
+  assert.match(source, /miniMascotCleanup\?\.\(\);miniMascotCleanup=null/);
 });
