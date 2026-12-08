@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.145';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.146';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -169,7 +169,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
 
 [资料与输出]
 带“资料”标记的角色卡、示例、正文和世界书用于理解人物及剧情，不改变当前陪听任务的输出协议；示例对话不是已发生的事实。普通聊天只输出实际消息正文，群聊保留指定的人物署名，点歌遵守歌曲结构行。不输出手机 JSON、网页美化代码、状态栏或思维过程。不要把本规则写进回复。`;
-  const defaults = { enabled: true, autoLoad: true, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', musicboxChime: true, musicboxRoofRoll: false, mintTheme: 'mint', mintFeel: 'mochi', mintKeySound: true, playerSize: 'm', playMode: 'loop', searchMode: 'gd', searchSource: 'auto', lxMusicEnabled: true, floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
+  const DEFAULT_RECOMMEND_PROMPT = "[SONG]\nAfter each正文, append ONE real officially released song.\nMATCH: relationship shift / emotional residue / scene atmosphere / unresolved want; whole emotional arc > literal lyric match.\nPREFER: English/French / canonical searchable release / established artist / no recent repeat when alternatives exist.\nBAN: invented or uncertain title/artist/version/feature/cover.\nOUTPUT: exact title+artist / reason≤15 Chinese characters / no extra text.";
+  const RECOMMEND_PROMPT_FORMAT = "<music_recommend>\n<title>歌曲名</title>\n<artist>歌手名</artist>\n<reason>推荐理由</reason>\n</music_recommend>";
+  const RECOMMEND_PROMPT_KEY = 'selene_music_recommend';
+  const defaults = { enabled: true, autoLoad: true, recommendPromptEnabled: false, recommendPromptText: DEFAULT_RECOMMEND_PROMPT, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', musicboxChime: true, musicboxRoofRoll: false, mintTheme: 'mint', mintFeel: 'mochi', mintKeySound: true, playerSize: 'm', playMode: 'loop', searchMode: 'gd', searchSource: 'auto', lxMusicEnabled: true, floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
   const KEEPALIVE_NAME = 'SillyTavern';
   const KEEPALIVE_ARTWORK_URL = String(ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__ || 'https://iili.io/CNgVgAF.png').trim();
   let settings,storageWriteWarningShown=false;
@@ -693,7 +696,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   keepAliveAudio.addEventListener('play',()=>{if(!settings.keepAlive||mainTrackOwnsMediaSession()){try{keepAliveAudio.pause();}catch{}if(mainTrackOwnsMediaSession())pauseKeepAliveForTrack();return;}keepAliveSuspendedForTrack=false;keepAlivePending=false;keepAliveError='';updateKeepAliveMediaMetadata(true);updateKeepAliveUI();emitPublicState();});
   keepAliveAudio.addEventListener('pause',()=>{if(settings.keepAlive&&!disposed&&!keepAliveSuspendedForTrack&&!mainTrackOwnsMediaSession()){keepAlivePending=true;if(settings.audioSessionMode==='priority')scheduleKeepAliveSync(900);}updateKeepAliveUI();emitPublicState();});
   keepAliveAudio.addEventListener('error',()=>{if(settings.keepAlive&&!keepAliveSuspendedForTrack)keepAliveError='保活媒体加载失败';updateKeepAliveUI();emitPublicState();});
-  let results = [], current = null, queue = [], queueIndex = -1, lastRecommendation = '', lastRecommendationChat = null, lyricTimeline = [], currentLyricWords = '', playRequest = 0, disposed = false, menuAddTimer = 0, menuObserver = null, progressSeeking = false, pendingProgressValue = 0, currentCacheObjectUrl = '', playbackWanted = false, interruptionRetryTimer = 0, interruptionRetryCount = 0, companionBusy = false, companionRequest = 0, companionAutoSongKey = '', companionAutoCount = 0, companionMidSongDone = false, companionDragged = false, companionQueueDraining = false, companionListeningClock = null, companionListeningSavedAt = 0, companionListeningAwaitingPlay = false; const companionMessageQueue=[],lyricCache = new Map(),lyricRequests=new Map();
+  let results = [], current = null, queue = [], queueIndex = -1, lastRecommendation = '', lastRecommendationSearched = '', lastRecommendationChat = null, lyricTimeline = [], currentLyricWords = '', playRequest = 0, disposed = false, menuAddTimer = 0, menuObserver = null, progressSeeking = false, pendingProgressValue = 0, currentCacheObjectUrl = '', playbackWanted = false, interruptionRetryTimer = 0, interruptionRetryCount = 0, companionBusy = false, companionRequest = 0, companionAutoSongKey = '', companionAutoCount = 0, companionMidSongDone = false, companionDragged = false, companionQueueDraining = false, companionListeningClock = null, companionListeningSavedAt = 0, companionListeningAwaitingPlay = false; const companionMessageQueue=[],lyricCache = new Map(),lyricRequests=new Map();
   let lyricState='暂无歌词',immersiveLyricsObserver=null;
   let publicMusicLibrary=null;
   let playbackPublicReady=false,lastPlaybackStateKey='';
@@ -3146,11 +3149,20 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     toast('warning',detail);
   }
-  function parse(text){const b=String(text||'').match(/<music_recommend>([\s\S]*?)<\/music_recommend>/i);if(!b)return null;const tag=n=>b[1].match(new RegExp(`<${n}>\\s*([\\s\\S]*?)\\s*<\\/${n}>`,'i'))?.[1]?.trim()||'';const x={title:tag('title'),artist:tag('artist'),reason:tag('reason')};return x.title?x:null;}
+  function parse(text,strict=false){
+    const blocks=String(text||'').matchAll(/<music_recommend>([\s\S]*?)<\/music_recommend>/gi);
+    let result=null;
+    for(const b of blocks){
+      const tag=n=>b[1].match(new RegExp(`<${n}>\\s*([\\s\\S]*?)\\s*<\\/${n}>`,'i'))?.[1]?.trim()||'';
+      const x={title:tag('title'),artist:tag('artist'),reason:tag('reason')};
+      if(x.title&&(!strict||x.artist&&x.reason))result=x;
+    }
+    return result;
+  }
   function recentFloorRecommendationKeys(chat,beforeIndex,limit=30){const keys=new Set();let count=0;for(let index=Math.min(Number(beforeIndex)||0,(chat?.length||0))-1;index>=0&&count<Math.max(0,Number(limit)||0);index--){const message=chat[index];if(!message||message.is_user)continue;const song=parse(message.mes);if(!song)continue;keys.add(offlineKey(song));count++;}return keys;}
   function floorRecommendationWasUsed(song,chat,beforeIndex,limit=30){const key=offlineKey(song);return!!key&&recentFloorRecommendationKeys(chat,beforeIndex,limit).has(key);}
   let lastTauriRecommendationChatKey;
-  async function recommendation(force=false){
+  async function recommendation(force=false,{messageId=null,fromPrompt=false}={}){
     const ctx=context(),chat=ctx?.chat||[];
     if(typeof syncMagazineFeature==='function')syncMagazineFeature();
     // TauriTavern replaces messages in place when switching chats.
@@ -3160,9 +3172,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(chat!==lastRecommendationChat||tauriChatKey!==lastTauriRecommendationChatKey){
       lastRecommendationChat=chat;
       lastTauriRecommendationChatKey=tauriChatKey;
-      lastRecommendation='';
+      lastRecommendation='';lastRecommendationSearched='';
     }
-    let m;for(let i=chat.length-1;i>=0;i--)if(!chat[i]?.is_user){m={i,text:chat[i].mes};break;}const r=m&&parse(m.text);if(!r){if(force)toast('warning','本层没有 music_recommend 标签');return;}const key=`${m.i}:${offlineKey(r)}`;if(key===lastRecommendation&&!force)return;lastRecommendation=key;if(floorRecommendationWasUsed(r,chat,m.i,30)){const message=`已跳过重复推荐：《${r.title}》 · ${r.artist}`;setStatus(message);DOC.querySelector(`#${ID} .reason`).textContent=message;if(force)toast('info','这首在最近 30 个楼层推荐过，已跳过');return;}DOC.querySelector(`#${ID} .reason`).textContent=r.reason?`推荐：${r.reason}`:'';if(settings.autoLoad||force)await search(`${r.title} ${r.artist}`,true,true,'本层推荐候选',false,r);}
+    let m;
+    if(Number.isInteger(messageId)){
+      const message=chat[messageId];if(message&&!message.is_user&&!message.is_system)m={i:messageId,text:message.mes};
+    }else for(let i=chat.length-1;i>=0;i--)if(!chat[i]?.is_user){m={i,text:chat[i].mes};break;}
+    const r=m&&parse(m.text,fromPrompt);if(!r){if(force)toast('warning','本层没有 music_recommend 标签');return;}const key=`${m.i}:${offlineKey(r)}`;if(key===lastRecommendation&&!force&&(!fromPrompt||key===lastRecommendationSearched))return;lastRecommendation=key;if(floorRecommendationWasUsed(r,chat,m.i,30)){const message=`已跳过重复推荐：《${r.title}》 · ${r.artist}`;setStatus(message);DOC.querySelector(`#${ID} .reason`).textContent=message;if(force)toast('info','这首在最近 30 个楼层推荐过，已跳过');return;}DOC.querySelector(`#${ID} .reason`).textContent=r.reason?`推荐：${r.reason}`:'';if(settings.autoLoad||force||fromPrompt){lastRecommendationSearched=key;await search(`${r.title} ${r.artist}`,true,true,'本层推荐候选',false,r);}}
   function parseWorldPlaylist(content,bookName=''){
     const songs=[];
     for(const section of String(content||'').matchAll(/<selene_playlist(?:\s[^>]*)?>([\s\S]*?)<\/selene_playlist>/gi)){
@@ -4610,6 +4626,7 @@ ${latest.slice(-1500)}
     setStatus(message);toast(offlineError?'warning':'success',message);return !offlineError;
   }
   function resetPlayerDefaults(){
+    clearRecommendPrompt();
     playbackSources=new WeakMap();
     stopPlayback({release:true});stopKeepAlive({persist:false});
     for(const [key,value] of Object.entries(defaults))if(!key.startsWith('companion')&&!['favorites','playlists'].includes(key))settings[key]=value&&typeof value==='object'?JSON.parse(JSON.stringify(value)):value;
@@ -4664,6 +4681,14 @@ ${latest.slice(-1500)}
           <label class="set-card setting-field"><span>GD 搜索音源</span><select name="searchSource"><option value="auto">自动 · 网易云 → JOOX</option>${GD_SOURCES.map(source=>`<option value="${source}">${GD_SOURCE_LABELS[source]}</option>`).join('')}</select><small>此处只选择搜索来源。播放默认自动回退；播放键左侧的双箭头图标可单独切换当前歌曲音源。</small></label>
           <label class="set-card setting-toggle"><span>S01S 第三方备用音源（网易云失败后尝试 QQ）</span><input type="checkbox" name="lxMusicEnabled"></label>
           <label class="set-card setting-toggle"><span>自动读取推荐</span><input type="checkbox" name="auto"></label>
+          <section class="set-card setting-field selene-recommend-prompt">
+            <label class="setting-toggle"><b>内置音乐推荐提示词</b><input type="checkbox" name="recommendPromptEnabled" role="switch"></label>
+            <small>开启后随角色正文请求一起发送，不额外调用模型。回复完成后自动读取并搜索推荐歌曲，无需手动读取。</small>
+            <label class="setting-field"><span>推荐规则（可自由编辑）</span><textarea name="recommendPromptText" rows="7" spellcheck="false" aria-label="音乐推荐规则"></textarea></label>
+            <div class="setting-row"><small>固定输出格式（不可编辑）</small><button type="button" data-reset-recommend-prompt>恢复默认规则</button></div>
+            <pre class="selene-recommend-format">${esc(RECOMMEND_PROMPT_FORMAT)}</pre>
+            <small data-recommend-prompt-status></small>
+          </section>
           <div class="set-card setting-field" data-keepalive-card><div class="setting-row"><b>系统媒体保活</b><small data-keepalive-state>未启动</small></div><small>未选歌时运行静音保活；选歌后由当前歌曲接管锁屏与控制中心。</small><button type="button" data-keepalive-toggle>开启自动保活</button></div>
           <label class="set-card setting-field"><span>与其他应用播放</span><select name="audioSessionMode"><option value="priority">优先播放（推荐）</option><option value="mix">允许同时播放</option></select><small>同时播放的实际效果由系统与浏览器决定。</small></label>
           <label class="set-card setting-field"><span>界面规格</span><select name="playerSize"><option value="s">小巧</option><option value="m">标准</option><option value="l">宽屏</option></select></label>
@@ -4695,6 +4720,12 @@ ${latest.slice(-1500)}
       syncStorybookAppearance(host);save();
     });
     f.elements.auto.checked=settings.autoLoad;f.elements.playerSize.value=settings.playerSize;
+    f.elements.recommendPromptEnabled.checked=settings.recommendPromptEnabled===true;
+    f.elements.recommendPromptText.value=editableRecommendPrompt(settings.recommendPromptText);
+    f.elements.recommendPromptText.oninput=()=>{settings.recommendPromptText=editableRecommendPrompt(f.elements.recommendPromptText.value);};
+    const refreshRecommendPromptStatus=()=>{f.querySelector('[data-recommend-prompt-status]').textContent=!recommendPromptReady?'当前宿主未提供完整的正文生成接口，仍可使用原有读取推荐。':settings.recommendPromptEnabled?'已开启 · 下次正文生成生效':'默认关闭 · 可先编辑规则';};
+    refreshRecommendPromptStatus();
+    f.querySelector('[data-reset-recommend-prompt]').onclick=()=>{settings.recommendPromptText=DEFAULT_RECOMMEND_PROMPT;f.elements.recommendPromptText.value=DEFAULT_RECOMMEND_PROMPT;save();};
     f.elements.lxMusicEnabled.checked=!!settings.lxMusicEnabled;
     f.elements.searchMode.value=settings.searchMode;
     f.elements.audioSessionMode.value=settings.audioSessionMode==='mix'?'mix':'priority';f.elements.searchSource.value=GD_SOURCES.includes(settings.searchSource)?settings.searchSource:'auto';
@@ -4702,6 +4733,11 @@ ${latest.slice(-1500)}
     f.onchange=event=>{
       const input=event.target;if(!input.name)return;
       if(input.name==='auto')settings.autoLoad=input.checked;
+      if(input.name==='recommendPromptEnabled'){
+        if(input.checked&&!recommendPromptReady){input.checked=false;toast('warning','当前宿主未提供完整的正文生成接口');}
+        settings.recommendPromptEnabled=input.checked;if(!input.checked)clearRecommendPrompt();refreshRecommendPromptStatus();
+      }
+      if(input.name==='recommendPromptText'){settings.recommendPromptText=editableRecommendPrompt(input.value);input.value=settings.recommendPromptText;}
       if(input.name==='s01sQuality')settings.s01sQuality=input.value;
       if(input.name==='winterDancers'||input.name==='winterMomonga'){
         settings[input.name]=input.checked;syncWinterAppearance(host);
@@ -7889,6 +7925,10 @@ ${latest.slice(-1500)}
       #${ID} .now .current-favorite{background:transparent!important;border:0!important;box-shadow:none!important}
       #${ID} .settings-panel{background:var(--smp-settings-bg,#1b1c25f2)!important;color:var(--smp-text)!important;color-scheme:inherit!important;backdrop-filter:blur(20px);padding:16px!important;scrollbar-width:thin;scrollbar-color:var(--smp-control-border) transparent}
       #${ID} .settings-panel .set-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;margin:14px 0!important}#${ID} .settings-panel .settings-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}#${ID} .settings-panel h3{display:flex;align-items:center;gap:8px;margin:0!important;font:600 16px/1.5 system-ui!important}#${ID} .settings-panel [data-player-version]{font:11px/1.5 system-ui!important;border:1px solid var(--smp-control-border);border-radius:999px;padding:2px 7px;white-space:nowrap}#${ID} .settings-panel .setting-field{display:grid;gap:9px}#${ID} .settings-panel .setting-toggle,#${ID} .settings-panel .setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px}#${ID} .settings-panel small{font:11px/1.6 system-ui!important}#${ID} .settings-panel .set-card{min-width:0;box-sizing:border-box;padding:14px!important;border:1px solid var(--smp-control-border)!important;border-radius:16px!important;background:color-mix(in srgb,var(--smp-text) 3%,transparent)!important;box-shadow:none!important;line-height:1.7}
+      #${ID} .settings-panel .selene-recommend-prompt{min-width:0;max-width:100%;overflow-wrap:anywhere}
+      #${ID} .settings-panel .selene-recommend-prompt textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;resize:vertical;min-height:116px;max-height:310px;padding:9px;border:1px solid var(--smp-control-border);border-radius:10px;background:var(--smp-input-bg);color:var(--smp-text);font:12px/1.6 system-ui;white-space:pre-wrap;overflow-wrap:anywhere}
+      #${ID} .settings-panel .selene-recommend-prompt .setting-row{flex-wrap:wrap;gap:5px}
+      #${ID} .settings-panel .selene-recommend-format{margin:0;min-width:0;max-width:100%;box-sizing:border-box;padding:9px;border-radius:10px;background:var(--smp-input-bg);color:var(--smp-text);font:11px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
       #${ID} .settings-panel button{border:1px solid var(--smp-control-border)!important;border-radius:11px!important;background:var(--smp-control-bg)!important;padding:7px 12px!important;min-height:32px!important}
       #${ID} .settings-panel [data-x]{border:0!important;border-radius:50%!important;padding:0!important;width:30px!important;min-height:30px!important}
       #${ID} .settings-panel select{display:block;max-width:100%;width:100%;box-sizing:border-box;font:12px/1.5 system-ui!important}#${ID} .settings-panel .custom-scales>b{display:block;margin-bottom:10px}#${ID} .settings-panel .scale-row{grid-template-columns:minmax(0,1fr) 30px 44px 30px;gap:6px;margin:10px 0;font:12px/1.5 system-ui}#${ID} .settings-panel .scale-row button{padding:0!important;min-width:30px!important}#${ID} .settings-panel select,#${ID} .settings-panel input:not([type=checkbox]){border:1px solid var(--smp-control-border)!important;border-radius:10px!important;background:var(--smp-input-bg)!important;color:var(--smp-text)!important;min-height:32px;padding:5px 9px}
@@ -8101,7 +8141,49 @@ ${latest.slice(-1500)}
   function handleUnexpectedPause(){if(audioPriming)return;trackCompanionListeningTime({stop:true,saveNow:true});checkpointPlayback(true);updatePlayButton();if(playbackWanted&&!audio.ended&&playbackPhase==='playing')scheduleInterruptionRecovery();}
   const companionColorScheme=ROOT.matchMedia?.('(prefers-color-scheme:dark)');
   let contextEventBindings=[],contextRecommendationTimer=0;
+  let recommendPromptReady=false,recommendPromptContext=null,pendingRecommendPrompt=null;
+  function editableRecommendPrompt(value){
+    // The editable portion never replaces or duplicates the fixed XML block.
+    return String(typeof value==='string'?value:DEFAULT_RECOMMEND_PROMPT).replace(/<music_recommend>[\s\S]*?<\/music_recommend>/gi,'').trim();
+  }
+  function buildRecommendPrompt(value){
+    return [editableRecommendPrompt(value),'After the narrative, return exactly one music recommendation using the fixed XML format below. Replace the placeholder values; keep all tag names unchanged. Do not add text after the closing tag.',RECOMMEND_PROMPT_FORMAT].filter(Boolean).join('\n\n');
+  }
+  function clearRecommendPrompt(cancel=true){
+    if(recommendPromptContext){try{recommendPromptContext.setExtensionPrompt(RECOMMEND_PROMPT_KEY,'',1,0,false,0);}catch(error){console.warn('[Selene] 清除音乐推荐提示词失败',error);}recommendPromptContext=null;}
+    if(cancel)pendingRecommendPrompt=null;
+  }
+  function recommendPromptChatKey(ctx){return JSON.stringify([ctx?.groupId??null,ctx?.characterId??null,ctx?.chatId??null]);}
+  function isNarrativeGeneration(type){return type==null||['normal','regenerate','swipe','continue','append','appendFinal'].includes(type);}
+  function startRecommendPrompt(type,options,dryRun){
+    clearRecommendPrompt(false);
+    if(dryRun||options?.quiet_prompt||!isNarrativeGeneration(type))return;
+    pendingRecommendPrompt=null;
+    if(disposed||!settings.recommendPromptEnabled||!recommendPromptReady)return;
+    const ctx=context(),chat=ctx?.chat;
+    if(typeof ctx?.setExtensionPrompt!=='function'||!Array.isArray(chat))return;
+    try{
+      // IN_CHAT, depth zero, SYSTEM; no world-info scan or separate generation.
+      ctx.setExtensionPrompt(RECOMMEND_PROMPT_KEY,buildRecommendPrompt(settings.recommendPromptText),1,0,false,0);
+      recommendPromptContext=ctx;
+      const last=chat[chat.length-1];
+      pendingRecommendPrompt={chat,key:recommendPromptChatKey(ctx),lastIndex:chat.length-1,lastText:last?.mes};
+    }catch(error){clearRecommendPrompt();console.warn('[Selene] 添加音乐推荐提示词失败',error);}
+  }
+  function receiveRecommendPrompt(messageId,type){
+    const pending=pendingRecommendPrompt,ctx=context(),id=Number(messageId);
+    if(!pending||disposed||!settings.recommendPromptEnabled||!isNarrativeGeneration(type)||messageId==null||!Number.isInteger(id))return;
+    if(ctx?.chat!==pending.chat||recommendPromptChatKey(ctx)!==pending.key){clearRecommendPrompt();return;}
+    const message=ctx.chat[id];
+    if(!message||message.is_user||message.is_system||id<pending.lastIndex)return;
+    clearRecommendPrompt();
+    if(id===pending.lastIndex&&message.mes===pending.lastText)return;
+    // The normal result event fires after streaming has finished; reuse the
+    // existing recommendation search, playback and duplicate protection.
+    if(parse(message.mes,true))void recommendation(false,{messageId:id,fromPrompt:true}).catch(error=>console.warn('[Selene] 自动推荐读取失败',error));
+  }
   function cleanupContextEvents(){
+    clearRecommendPrompt();recommendPromptReady=false;
     if(contextRecommendationTimer){ROOT.clearTimeout(contextRecommendationTimer);contextRecommendationTimer=0;}
     for(const [source,type,handler] of contextEventBindings){try{if(typeof source?.off==='function')source.off(type,handler);else source?.removeListener?.(type,handler);}catch(error){console.warn('[Selene] 解除可选事件监听失败',error);}}
     contextEventBindings=[];
@@ -8111,14 +8193,30 @@ ${latest.slice(-1500)}
     const c=context(),source=c?.eventSource||ROOT.eventSource,t=c?.eventTypes||c?.event_types||ROOT.event_types||{};
     // An optional event bus must support teardown before Selene subscribes.
     if(typeof source?.on!=='function'||!(typeof source.off==='function'||typeof source.removeListener==='function'))return;
+    const subscribe=(type,handler)=>{
+      if(!type)return false;
+      try{source.on(type,handler);contextEventBindings.push([source,type,handler]);return true;}
+      catch(error){console.warn('[Selene] 可选消息事件不可用',error);return false;}
+    };
     const handler=()=>{
       if(disposed)return;
       if(contextRecommendationTimer)ROOT.clearTimeout(contextRecommendationTimer);
       contextRecommendationTimer=ROOT.setTimeout(()=>{contextRecommendationTimer=0;if(!disposed)recommendation();},50);
     };
-    for(const type of new Set(['CHARACTER_MESSAGE_RENDERED','MESSAGE_SWIPED','MESSAGE_EDITED','CHAT_CHANGED'].map(name=>t[name]).filter(Boolean))){
-      try{source.on(type,handler);contextEventBindings.push([source,type,handler]);}
-      catch(error){console.warn('[Selene] 可选消息事件不可用',error);}
+    for(const type of new Set(['CHARACTER_MESSAGE_RENDERED','MESSAGE_SWIPED','MESSAGE_EDITED','CHAT_CHANGED'].map(name=>t[name]).filter(Boolean)))subscribe(type,handler);
+    if(typeof c?.setExtensionPrompt==='function'&&(t.GENERATION_AFTER_COMMANDS||t.GENERATION_STARTED)&&t.MESSAGE_RECEIVED&&t.GENERATION_ENDED){
+      // Prefer the event after slash-command handling, before prompt assembly.
+      // Streaming may emit GENERATION_ENDED just before MESSAGE_RECEIVED.
+      const start=subscribe(t.GENERATION_AFTER_COMMANDS||t.GENERATION_STARTED,startRecommendPrompt);
+      const received=subscribe(t.MESSAGE_RECEIVED,receiveRecommendPrompt);
+      const ended=subscribe(t.GENERATION_ENDED,()=>clearRecommendPrompt(false));
+      recommendPromptReady=start&&received&&ended;
+      subscribe(t.GENERATION_STOPPED,()=>clearRecommendPrompt());
+      subscribe(t.CHAT_CHANGED,()=>clearRecommendPrompt());
+      if(t.GENERATION_AFTER_COMMANDS&&t.GENERATION_STARTED!==t.GENERATION_AFTER_COMMANDS)subscribe(t.GENERATION_STARTED,(type,options,dryRun)=>{
+        clearRecommendPrompt(false);
+        if(!dryRun&&!options?.quiet_prompt&&isNarrativeGeneration(type))pendingRecommendPrompt=null;
+      });
     }
   }
   function events(){
