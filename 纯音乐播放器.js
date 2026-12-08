@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.139';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.140';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -6644,16 +6644,17 @@ ${latest.slice(-1500)}
 
     const musicbox=`#${ID}.skin-musicbox:not(.mini):not(.immersive)`;
     const musicboxPlay=`${musicbox}:not(.velvet-library)`,musicboxLibrary=`${musicbox}.velvet-library`;
-    const musicboxAll=`${musicboxPlay},${musicboxLibrary}`;
+    // Group the playing/library selectors before appending any descendant or pseudo-class.
+    const musicboxAll=`:is(${musicboxPlay},${musicboxLibrary})`;
     const mint=`#${ID}.skin-mint:not(.mini):not(.immersive)`;
     const mintPlay=`${mint}:not(.velvet-library)`,mintLibrary=`${mint}.velvet-library`;
-    const mintAll=`${mintPlay},${mintLibrary}`;
+    const mintAll=`:is(${mintPlay},${mintLibrary})`;
     const storybook=`#${ID}:is(.skin-musicbox,.skin-mint):not(.mini):not(.immersive)`;
     const storybookPlay=`${storybook}:not(.velvet-library)`,storybookLibrary=`${storybook}.velvet-library`;
-    const storybookAll=`${storybookPlay},${storybookLibrary}`;
+    const storybookAll=`:is(${storybookPlay},${storybookLibrary})`;
     const mintSettingsOpen=`${mintAll}:is([data-storybook-settings-open],:has(>.settings-panel[style*="display: block"]))`;
     const musicboxSettingsOpen=`${musicboxAll}:is([data-storybook-settings-open],:has(>.settings-panel[style*="display: block"]))`;
-    const storybookSettingsOpen=`${mintSettingsOpen},${musicboxSettingsOpen}`;
+    const storybookSettingsOpen=`:is(${mintSettingsOpen},${musicboxSettingsOpen})`;
     DOC.head.insertAdjacentHTML('beforeend',`<style id="${ID}-storybook-style">
       #${ID} :is(.selene-storybook-banner,.selene-storybook-banner-copy,.selene-storybook-search-mascot,.selene-mint-screw,.selene-musicbox-roof,.selene-musicbox-edge-peek,.selene-storybook-default,.selene-mint-clover,.selene-mint-peek,.selene-storybook-progress-buddy,.selene-mint-volume-art,.selene-storybook-options,.selene-mint-bubble,.selene-mint-deck,.selene-mint-meta-ops,.selene-mint-knob-wrap,.selene-mint-seek,.selene-musicbox-bubble-stage,.selene-musicbox-source,.selene-musicbox-lyrics-card,.selene-musicbox-progress-wrap,.selene-musicbox-controls-card,.selene-musicbox-windup-box){display:none!important}
       ${storybookAll}{
@@ -6681,7 +6682,7 @@ ${latest.slice(-1500)}
       ${storybookAll} .now .artist{font-family:var(--storybook-font)!important;color:var(--storybook-sub)!important}
       ${storybookAll} .now :is(.reason,.status){color:var(--storybook-sub)!important}
       ${storybookAll} .controls button{font-family:var(--storybook-font)!important;color:var(--storybook-ink)!important}
-      ${storybookAll} .controls input,.volume input{accent-color:var(--storybook-accent)!important}
+      ${storybookAll} .controls input,${storybookAll} .volume input{accent-color:var(--storybook-accent)!important}
 
       /* ===== 多行同步滚动歌词（两套皮肤共用核心容器） ===== */
       ${storybookAll} .selene-storybook-lyrics{

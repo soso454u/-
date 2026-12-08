@@ -89,8 +89,8 @@ test('splitStorybookLyricLines splits inline translations and multi-line lyrics 
 
 test('storybook styles unify shell, navigation, and settings across playing and library modes', () => {
   const styleBlock = section('  function installStorybookSkins(player){', '  function bindMoonlightStyle(player){');
-  assert.match(styleBlock, /const musicboxAll=`\$\{musicboxPlay\},\$\{musicboxLibrary\}`/);
-  assert.match(styleBlock, /const mintAll=`\$\{mintPlay\},\$\{mintLibrary\}`/);
+  assert.match(styleBlock, /const musicboxAll=`:is\(\$\{musicboxPlay\},\$\{musicboxLibrary\}\)`/);
+  assert.match(styleBlock, /const mintAll=`:is\(\$\{mintPlay\},\$\{mintLibrary\}\)`/);
   assert.match(styleBlock, /overflow:visible!important;contain:layout style!important/);
   assert.match(styleBlock, /\$\{mintAll\}>\.body>\.selene-velvet-navigation/);
   assert.match(styleBlock, /\$\{musicboxAll\}>\.body>\.selene-velvet-navigation/);
@@ -345,13 +345,20 @@ test('full player runtime boots cleanly across mint, musicbox, and default skins
     vm.runInNewContext(source, win, { filename: '纯音乐播放器.js' });
     const state = win.__SELENE_MUSIC_PLAYER__?.getState?.();
     assert.equal(state?.loaded, true, `runtime failed to boot for skin ${skin}`);
-    assert.equal(state?.version, '2.10.139');
+    assert.equal(state?.version, '2.10.140');
     const storybookStyle = insertedHead.find(html => html.includes('id="safe-music-player-storybook-style"'));
     assert.ok(storybookStyle, `missing #safe-music-player-storybook-style for skin ${skin}`);
     assert.match(
       storybookStyle,
       /#safe-music-player:is\(\.skin-musicbox,\.skin-mint\):not\(\.mini\):not\(\.immersive\):not\(\.velvet-library\)>\.body>:is\(\.selene-video-inline,\.selene-playback-notice\)/,
     );
+    // A comma-separated root followed by a child selector must never apply
+    // the child's fixed height, width, display or position to the player itself.
+    const shared = '#safe-music-player:is(.skin-musicbox,.skin-mint):not(.mini):not(.immersive)';
+    const grouped = ':is(' + shared + ':not(.velvet-library),' + shared + '.velvet-library)';
+    assert.ok(storybookStyle.includes(grouped + ' .selene-storybook-set-head img{width:42px!important;height:42px!important;'));
+    assert.ok(storybookStyle.includes(grouped + ' .controls input,' + grouped + ' .volume input{'));
+    assert.ok(!storybookStyle.includes(shared + ':not(.velvet-library),' + shared + '.velvet-library .selene-storybook-set-head img'));
     assert.doesNotThrow(() => win.__SAFE_MUSIC_CLEANUP__?.());
   }
 });
