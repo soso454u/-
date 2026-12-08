@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.141';
+const PLAYER_MODULE_VERSION = '2.10.142';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.142', '修复放大歌词页多余白块、两套皮肤的更多功能展开排版及外观卡片文字溢出。'],
   ['2.10.141', '修复薄荷 CD 歌名与按钮重叠、八音盒唱片封面混叠及两套皮肤歌词行距。'],
-  ['2.10.140', '修复薄荷 CD 与晚安云朵八音盒选择器作用域错误导致窗口只剩顶栏的问题。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');

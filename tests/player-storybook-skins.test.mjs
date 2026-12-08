@@ -360,7 +360,7 @@ test('full player runtime boots cleanly across mint, musicbox, and default skins
     vm.runInNewContext(source, win, { filename: '纯音乐播放器.js' });
     const state = win.__SELENE_MUSIC_PLAYER__?.getState?.();
     assert.equal(state?.loaded, true, `runtime failed to boot for skin ${skin}`);
-    assert.equal(state?.version, '2.10.141');
+    assert.equal(state?.version, '2.10.142');
     const storybookStyle = insertedHead.find(html => html.includes('id="safe-music-player-storybook-style"'));
     assert.ok(storybookStyle, `missing #safe-music-player-storybook-style for skin ${skin}`);
     assert.match(
@@ -390,4 +390,24 @@ test('storybook artwork and metadata use explicit, stable targets', () => {
   assert.ok(source.includes("const img=e.querySelector('.now .selene-player-artwork')"));
   assert.ok(source.includes("const meta=now.querySelector('.selene-now-meta')"));
   assert.ok(source.includes("meta=now.querySelector('.selene-now-meta'),controls"));
+});
+
+test('storybook more actions use independent full-width rows and collapse safely', () => {
+  const styles = section('  function installStorybookSkins(player){', '  function bindMoonlightStyle(player){');
+  assert.ok(styles.includes('${storybookLibrary}>.body>.selene-velvet-heading{\n        display:flex!important;flex:0 0 auto!important;flex-direction:column!important;'));
+  assert.match(styles, /\.selene-velvet-heading>\.selene-storybook-banner-copy\{order:0!important/);
+  assert.match(styles, /\.selene-velvet-heading>\.selene-velvet-page-tools\{order:1!important/);
+  assert.match(styles, /\.selene-velvet-heading>\.actions\{order:2!important;[^\n]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)!important/);
+  assert.match(styles, /\.actions-collapsed \.selene-velvet-heading>\.actions\{display:none!important\}/);
+});
+
+test('immersive lyrics hide mint-only seek controls and skin cards wrap long text', () => {
+  assert.ok(source.includes('.immersive .controls button.selene-mint-seek{display:none!important}'));
+  assert.ok(!source.includes('.immersive .controls button:before,'));
+  for (const tag of ['span', 'small']) {
+    const rule = source.match(new RegExp('\\.selene-skin-options>button>'+tag+'\\{[^}]+\\}'))?.[0];
+    assert.ok(rule?.includes('white-space:normal!important'));
+    assert.ok(rule?.includes('overflow-wrap:anywhere!important'));
+    assert.ok(rule?.includes('max-width:100%!important'));
+  }
 });

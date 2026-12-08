@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.141';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.142';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -1105,7 +1105,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       #${ID} .immersive-return{display:none!important}
       #${ID}.immersive>.body>.controls{position:relative;z-index:2;display:grid!important;flex:0 0 auto!important;grid-template-columns:minmax(0,1fr) 40px 48px 40px minmax(0,1fr)!important;grid-template-rows:48px 16px!important;align-items:center!important;column-gap:12px!important;row-gap:3px!important;width:100%;margin:6px 0 0!important;padding:0!important;background:none!important}
       #${ID}.immersive .controls button{display:flex!important;align-items:center!important;justify-content:center!important;grid-row:1!important;justify-self:center;width:36px!important;height:36px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;color:#f6f4f1!important;box-shadow:none!important;font-size:0!important;line-height:0!important;transform:none!important}
-      #${ID}.immersive .controls button:before,#${ID} .controls [data-c=mode]:before{content:'';display:block;width:22px;height:22px;background:currentColor;mask:var(--control-icon) center/contain no-repeat;-webkit-mask:var(--control-icon) center/contain no-repeat;pointer-events:none}
+      /* Only the controls with dedicated icon masks may generate masked icons. */
+      #${ID}.immersive .controls button.selene-mint-seek{display:none!important}
+      #${ID}.immersive .controls :is([data-c=prev],[data-c=play],[data-c=next],[data-c=mode]):before,#${ID} .controls [data-c=mode]:before{content:'';display:block;width:22px;height:22px;background:currentColor;mask:var(--control-icon) center/contain no-repeat;-webkit-mask:var(--control-icon) center/contain no-repeat;pointer-events:none}
       #${ID}.immersive .controls button:hover{background:#ffffff12!important}
       #${ID}.immersive .controls button:focus-visible{outline:2px solid #ffffffa0;outline-offset:2px}
       #${ID}.immersive .controls [data-c=prev]{grid-column:2!important}
@@ -7040,11 +7042,12 @@ ${latest.slice(-1500)}
       ${musicboxLibrary}>.body>:is(.now,.controls,.lyrics,.selene-mag-next,.time,.volume,.selene-musicbox-lyrics-card,.selene-musicbox-progress-wrap,.selene-musicbox-controls-card,.selene-velvet-back,.selene-library-nav){display:none!important}
       ${musicboxLibrary}>.body>.selene-velvet-heading{
         order:0!important;position:relative!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;
-        min-height:76px!important;padding:10px 68px 10px 14px!important;margin:4px 0 8px!important;
+        min-height:76px!important;padding:10px 14px!important;margin:4px 0 8px!important;
         border:1px solid var(--storybook-border)!important;border-radius:18px!important;background:var(--storybook-card)!important;overflow:hidden!important;
       }
       ${musicboxLibrary} .selene-velvet-heading>h2,${musicboxLibrary} .selene-velvet-heading>.selene-winter-search{display:none!important}
-      ${musicboxLibrary} .selene-storybook-banner-copy{display:flex!important;flex-direction:column!important;gap:2px!important;min-width:0!important;position:relative;z-index:2}
+      ${musicboxLibrary} .selene-storybook-banner-copy{display:flex!important;flex-direction:column!important;gap:2px!important;min-width:0!important;min-height:44px!important;padding-right:56px!important;position:relative;z-index:2}
+      ${musicboxLibrary}[data-velvet-section=library] .selene-storybook-banner-copy{padding-right:0!important}
       ${musicboxLibrary} .selene-storybook-banner-copy h3{margin:0!important;font:750 15px/1.25 var(--storybook-font)!important;color:var(--storybook-ink)!important}
       ${musicboxLibrary} .selene-storybook-banner-copy p{margin:0!important;font-size:11px!important;color:var(--storybook-sub)!important}
       ${musicboxLibrary} .selene-velvet-page-tools{position:relative;z-index:2;flex:none!important}
@@ -7280,11 +7283,11 @@ ${latest.slice(-1500)}
       ${mintLibrary}>.body>:is(.now,.controls,.lyrics,.selene-mag-next,.time,.volume,.selene-mint-bubble,.selene-mint-deck,.selene-velvet-back,.selene-library-nav){display:none!important}
       ${mintLibrary}>.body>.selene-velvet-heading{
         order:0!important;position:relative!important;display:flex!important;align-items:center!important;gap:10px!important;
-        min-height:66px!important;padding:9px 12px 9px 66px!important;margin:10px 14px 8px!important;
+        min-height:66px!important;padding:9px 12px!important;margin:10px 14px 8px!important;
         border:1.5px solid var(--storybook-border)!important;border-radius:16px!important;background:var(--storybook-card)!important;
       }
       ${mintLibrary} .selene-velvet-heading>h2,${mintLibrary} .selene-velvet-heading>.selene-winter-search{display:none!important}
-      ${mintLibrary} .selene-storybook-banner-copy{display:flex!important;flex:1 1 auto!important;flex-direction:column!important;gap:2px!important;min-width:0!important}
+      ${mintLibrary} .selene-storybook-banner-copy{display:flex!important;flex:0 0 auto!important;flex-direction:column!important;gap:2px!important;min-width:0!important;min-height:44px!important;padding-left:54px!important}
       ${mintLibrary} .selene-storybook-banner-copy h3{margin:0!important;font:800 14px/1.25 var(--storybook-font)!important;color:var(--storybook-ink)!important}
       ${mintLibrary} .selene-storybook-banner-copy p{margin:0!important;font-size:11px!important;color:var(--storybook-sub)!important}
       ${mintLibrary} .selene-velvet-page-tools{flex:none!important}
@@ -7292,7 +7295,7 @@ ${latest.slice(-1500)}
         background:var(--storybook-soft)!important;color:var(--storybook-ink)!important;
         border:1px solid var(--storybook-border)!important;border-radius:10px!important;min-height:26px!important;padding:0 8px!important;font-size:11px!important;
       }
-      ${mintLibrary} .selene-storybook-banner{display:block!important;position:absolute!important;left:12px!important;top:50%!important;transform:translateY(-50%)!important;width:44px!important;height:44px!important;pointer-events:none!important}
+      ${mintLibrary} .selene-storybook-banner{display:block!important;position:absolute!important;left:12px!important;top:9px!important;transform:none!important;width:44px!important;height:44px!important;pointer-events:none!important}
       ${mintLibrary} .selene-storybook-banner-art{display:none!important;width:100%!important;height:100%!important;object-fit:contain!important}
       ${mintLibrary}[data-velvet-section=favorites] .selene-mint-art[data-storybook-page=favorites],
       ${mintLibrary}[data-velvet-section=library] .selene-mint-art[data-storybook-page=library],
@@ -7334,6 +7337,18 @@ ${latest.slice(-1500)}
       }
 
       /* 陪听等子层与播放提示在双皮肤底部之上正常排布 */
+      /* Storybook library headings have three vertical rows: banner copy, toolbar, quick actions. */
+      ${storybookLibrary}>.body>.selene-velvet-heading{
+        display:flex!important;flex:0 0 auto!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:6px!important;min-width:0!important;height:auto!important;box-sizing:border-box!important;
+      }
+      ${storybookLibrary} .selene-velvet-heading>.selene-storybook-banner-copy{order:0!important;flex:0 0 auto!important;width:100%!important;box-sizing:border-box!important;min-width:0!important}
+      ${storybookLibrary} .selene-storybook-banner-copy>:is(h3,p){min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
+      ${storybookLibrary} .selene-velvet-heading>.selene-velvet-page-tools{order:1!important;align-self:flex-start!important;flex:0 0 auto!important;max-width:100%!important;min-width:0!important;flex-wrap:wrap!important}
+      ${storybookLibrary} .selene-velvet-page-tools:empty{display:none!important}
+      ${storybookLibrary} .selene-velvet-heading>.actions{order:2!important;align-self:stretch!important;flex:0 0 auto!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;margin:0!important}
+      ${storybookLibrary}:not(.actions-collapsed) .selene-velvet-heading>.actions{display:grid!important}
+      ${storybookLibrary}.actions-collapsed .selene-velvet-heading>.actions{display:none!important}
+      ${storybookLibrary} .selene-velvet-heading>.actions>button{min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important}
       ${storybookLibrary}>.body>.selene-video-inline{order:3!important;margin:2px 14px!important}
       ${storybookLibrary}>.body>.selene-playback-notice{order:4!important;margin:2px 14px!important}
       ${storybookPlay}>.body>:is(.selene-video-inline,.selene-playback-notice){order:4!important;margin:2px 14px!important}
@@ -8459,11 +8474,11 @@ ${latest.slice(-1500)}
       #${ID}-skin-float.hidden{display:none!important}
       #${ID}-skin-float .selene-skin-heading{flex:none;padding:10px 12px 6px;font:600 13px/1.5 system-ui!important;color:var(--picker-text)!important}
       #${ID}-skin-float .selene-skin-options{display:grid;flex:1 1 0;min-height:0;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:4px 10px 10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
-      #${ID}-skin-float .selene-skin-options>button{position:relative;display:flex!important;flex-direction:column;align-items:stretch;gap:4px;width:100%!important;min-width:0!important;max-width:none!important;height:auto!important;min-height:90px!important;max-height:none!important;margin:0!important;padding:8px!important;border:1px solid var(--picker-line)!important;border-radius:12px!important;background:transparent!important;color:var(--picker-text)!important;text-align:left!important;box-shadow:none!important;transform:none!important;cursor:pointer}
+      #${ID}-skin-float .selene-skin-options>button{position:relative;box-sizing:border-box!important;display:flex!important;flex-direction:column;align-items:stretch;white-space:normal!important;gap:4px;width:100%!important;min-width:0!important;max-width:none!important;height:auto!important;min-height:90px!important;max-height:none!important;margin:0!important;padding:8px!important;border:1px solid var(--picker-line)!important;border-radius:12px!important;background:transparent!important;color:var(--picker-text)!important;text-align:left!important;box-shadow:none!important;transform:none!important;cursor:pointer}
       #${ID}-skin-float .selene-skin-options>button:hover{background:color-mix(in srgb,var(--picker-text) 5%,transparent)!important;border-color:var(--picker-accent)!important}
       #${ID}-skin-float .selene-skin-options>[aria-pressed=true]{border-color:var(--picker-accent)!important;background:color-mix(in srgb,var(--picker-accent) 12%,transparent)!important}
-      #${ID}-skin-float .selene-skin-options>button>span{font:600 11px/1.4 system-ui!important;color:var(--picker-text)!important}
-      #${ID}-skin-float .selene-skin-options>button>small{font:9px/1.4 system-ui!important;color:var(--picker-muted)!important;white-space:normal}
+      #${ID}-skin-float .selene-skin-options>button>span{display:block!important;flex:none!important;min-width:0!important;max-width:100%!important;font:600 11px/1.4 system-ui!important;color:var(--picker-text)!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
+      #${ID}-skin-float .selene-skin-options>button>small{display:block!important;flex:none!important;min-width:0!important;max-width:100%!important;font:9px/1.4 system-ui!important;color:var(--picker-muted)!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
       #${ID}-skin-float .selene-skin-swatch{display:block;position:relative;overflow:hidden;height:36px;flex:0 0 36px;width:100%;border-radius:8px;background:linear-gradient(120deg,#363846,#171b23)}
       #${ID}-skin-float .selene-skin-swatch:after{content:'';position:absolute;inset:8px 36% 8px 8px;border-radius:4px;border-top:3px solid #ffffff82;border-bottom:2px solid #ffffff33}
       #${ID}-skin-float [data-skin=albumglass] .selene-skin-swatch{background-image:linear-gradient(120deg,#527a8d66,#172133aa),var(--skin-preview-cover);background-position:center;background-size:cover;background-color:#4d6972}
@@ -8490,7 +8505,7 @@ ${latest.slice(-1500)}
       #${ID}-skin-float [data-skin=blue] .selene-skin-swatch{background:linear-gradient(120deg,#419ec2,#123c73)}
       #${ID}-skin-float [data-skin=cream] .selene-skin-swatch{background:linear-gradient(120deg,#fff4df,#d7b58b)}
       #${ID}-skin-float [data-skin=green] .selene-skin-swatch{background:linear-gradient(120deg,#91b391,#2c5f4f)}
-      #${ID}-skin-float .selene-skin-check{position:absolute;right:9px;top:50px;display:none;font:700 11px/1 system-ui;color:var(--picker-accent)}
+      #${ID}-skin-float .selene-skin-check{position:absolute;right:12px;top:12px;z-index:1;display:none;padding:2px;border-radius:50%;background:var(--picker-bg);font:700 11px/1 system-ui;color:var(--picker-accent)}
       #${ID}-skin-float [aria-pressed=true] .selene-skin-check{display:block}
     </style>`);
   }
