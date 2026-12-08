@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.143';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.144';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -1160,7 +1160,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       #${ID}.mini:is([data-mini-shape=dog],[data-mini-shape=chiikawa]) .mini-cover-shell::before,#${ID}.mini:is([data-mini-shape=dog],[data-mini-shape=chiikawa]) .mini-cover-shell::after{display:none!important}
       #${ID}.mini:is([data-mini-shape=dog],[data-mini-shape=chiikawa]) .selene-mini-mascot{display:block!important;width:100%!important;height:100%!important;object-fit:contain!important;border:0!important;background:transparent!important;pointer-events:none!important;filter:drop-shadow(0 1px 1px #120d2426)}
       #${ID}.mini[data-mini-shape=dog][data-mini-edge=left] .selene-mini-mascot{transform:scaleX(-1)}
-      #${ID}.mini:is([data-mini-shape=dog],[data-mini-shape=chiikawa]) .mini-cover-shell:has(.selene-mini-mascot:not([data-artwork-ready])) .selene-mini-art{display:block;width:100%;height:100%;pointer-events:none}
+      #${ID}.mini:is([data-mini-shape=dog],[data-mini-shape=chiikawa]) .selene-mini-art{display:none!important}
       #${ID}.mini>.mini-cover-shell{touch-action:none!important;-webkit-user-drag:none}
       #${ID}.mini[data-mini-shape=selene]{padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
       #${ID}.mini[data-mini-shape=selene]::before,#${ID}.mini[data-mini-shape=selene]::after{display:none!important}
@@ -8592,7 +8592,9 @@ ${latest.slice(-1500)}
       if(!file){if(image.getAttribute('src'))setArtworkSource(image,'');return;}
       const base=new URL(ROOT.__SELENE_MINI_MASCOT_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/mini-mascots/');
       const url=new URL(file,base);url.search=base.search;
-      setArtworkSource(image,url.href);
+      // Retain the currently decoded mascot while its next small asset loads.
+      // A new play/pause or docking state must never reveal another character.
+      if(image.getAttribute('src')!==url.href)image.setAttribute('src',url.href);
     };
     const observer=new ROOT.MutationObserver(sync);
     observer.observe(player,{attributes:true,attributeFilter:['class','data-mini-shape','data-mini-dock','hidden']});

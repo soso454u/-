@@ -360,7 +360,7 @@ test('full player runtime boots cleanly across mint, musicbox, and default skins
     vm.runInNewContext(source, win, { filename: '纯音乐播放器.js' });
     const state = win.__SELENE_MUSIC_PLAYER__?.getState?.();
     assert.equal(state?.loaded, true, `runtime failed to boot for skin ${skin}`);
-    assert.equal(state?.version, '2.10.143');
+    assert.equal(state?.version, '2.10.144');
     const storybookStyle = insertedHead.find(html => html.includes('id="safe-music-player-storybook-style"'));
     assert.ok(storybookStyle, `missing #safe-music-player-storybook-style for skin ${skin}`);
     assert.match(
@@ -433,4 +433,12 @@ test('mini mascot uses a single static or animated asset only in its selected st
   assert.equal(choose('chiikawa',true,'edge',true),'chiikawa-edge-idle.webp');
   assert.match(source, /attributeFilter:\['class','data-mini-shape','data-mini-dock','hidden'\]/);
   assert.match(source, /miniMascotCleanup\?\.\(\);miniMascotCleanup=null/);
+});
+
+test('custom mini mascots never reveal Selene while changing play or docking states', () => {
+  assert.match(source, /\.mini:is\(\[data-mini-shape=dog\],\[data-mini-shape=chiikawa\]\) \.selene-mini-art\{display:none!important\}/);
+  assert.ok(!source.includes('.mini-cover-shell:has(.selene-mini-mascot:not([data-artwork-ready])) .selene-mini-art'));
+  const binding=section('  function bindMiniMascot(player){','  let miniTapTimer=0;');
+  assert.ok(binding.includes("if(image.getAttribute('src')!==url.href)image.setAttribute('src',url.href)"));
+  assert.ok(!binding.includes('setArtworkSource(image,url.href)'));
 });

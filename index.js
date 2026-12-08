@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.143';
+const PLAYER_MODULE_VERSION = '2.10.144';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.144', '防止小狗和吉伊卡哇悬浮窗在切换播放状态时短暂显示 Selene。'],
   ['2.10.143', '新增两款低占用悬浮窗形象，恢复八音盒两侧动图，并修复外观卡片高度。'],
-  ['2.10.142', '修复放大歌词页多余白块、两套皮肤的更多功能展开排版及外观卡片文字溢出。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
