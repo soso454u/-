@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.135';
+const PLAYER_MODULE_VERSION = '2.10.136';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.136', '新增晚安云朵八音盒与薄荷 CD 双风格键帽两套动态皮肤。'],
   ['2.10.135', '恢复深夜星空的咖啡雾气填充，保留原色角色滑块和完整伴舞描边。'],
-  ['2.10.134', '修正深夜星空的角色滑块、伴舞贴纸边缘和咖啡蒸汽。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -31,6 +31,8 @@ function configureRuntimeAssets() {
   ROOT.__SELENE_KEEPALIVE_URL__ = extensionAsset('keepalive.m4a').href;
   ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__ = extensionAsset('keepalive-cover.png').href;
   ROOT.__SELENE_WINTER_ASSET_BASE__ = extensionAsset('winter-notebook/').href;
+  ROOT.__SELENE_MUSICBOX_ASSET_BASE__ = extensionAsset('musicbox/').href;
+  ROOT.__SELENE_MINT_ASSET_BASE__ = extensionAsset('mint-keys/').href;
 }
 
 const DOC = ROOT.document;
