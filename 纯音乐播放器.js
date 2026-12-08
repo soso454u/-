@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.133';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.135';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter'];
@@ -5683,9 +5683,13 @@ ${latest.slice(-1500)}
       url.search=assetBase.search;
       return `url("${esc(url.href)}")`;
     };
-    const wave=(path,color)=>`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 18" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>`)}")`;
-    const progressWave=wave('M2 10 Q18 2 34 10 T66 10 T98 10 T130 10 T162 10 T194 10 T226 10 T258 10 T290 10 T318 10','#543d35');
-    const volumeWave=wave('M2 10 Q9 4 18 10 T34 10 T50 10 T66 10 T82 10 T98 10 T114 10 T130 10 T146 10 T162 10 T178 10 T194 10 T210 10 T226 10 T242 10 T258 10 T274 10 T290 10 T306 10 T318 10','#935557');
+    const svgBackground=svg=>`url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    const wave=(path,color)=>svgBackground(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 18" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>`);
+    // The coffee sticker has a transparent interior inside the drawn steam outline.
+    const coffeeSteam=svgBackground('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 309"><path fill="#fff1d5" d="M215 212c8-3 10-8 15-13-9-3-11-8-7-14 6-9 21-14 34-17 10-2 22 5 23 13 2 9-13 13-24 14 4 4 8 8 6 12-3 5-15 6-22 5-3 7-17 5-25 0Z"/></svg>');
+    const coffeeSticker=position=>`${winterArt('usagi_coffee')} ${position} no-repeat,${coffeeSteam} ${position} no-repeat`;
+    const progressWave=color=>wave('M2 10 Q18 2 34 10 T66 10 T98 10 T130 10 T162 10 T194 10 T226 10 T258 10 T290 10 T318 10',color);
+    const volumeWave=color=>wave('M2 10 Q9 4 18 10 T34 10 T50 10 T66 10 T82 10 T98 10 T114 10 T130 10 T146 10 T162 10 T178 10 T194 10 T210 10 T226 10 T242 10 T258 10 T274 10 T290 10 T306 10 T318 10',color);
     player.insertAdjacentHTML('beforeend','<div class="selene-winter-paper" aria-hidden="true"><i></i><i></i><i></i><i></i></div>');
     player.querySelector('.now>.selene-orbit-disc').insertAdjacentHTML('beforeend',
       '<i class="selene-winter-sticker winter-santa" aria-hidden="true"></i><i class="selene-winter-sticker winter-rabbit" aria-hidden="true"></i>');
@@ -5693,7 +5697,17 @@ ${latest.slice(-1500)}
     now.insertAdjacentHTML('afterbegin','<small class="selene-winter-caption" aria-hidden="true">NOW PLAYING</small>');
     now.querySelector('div:not(.selene-orbit-disc)').insertAdjacentHTML('beforeend',
       '<small class="selene-winter-source"></small><small class="selene-winter-queue-lyric"></small>');
-    player.querySelector('.lyrics').insertAdjacentHTML('afterend','<i class="selene-winter-sticker winter-trio" aria-hidden="true"><span></span></i>');
+    player.querySelector('.lyrics').insertAdjacentHTML('afterend',
+      `<i class="selene-winter-sticker winter-trio" aria-hidden="true"><span></span></i>
+      <svg class="selene-winter-filter" width="0" height="0" aria-hidden="true">
+        <filter id="${ID}-winter-sticker-edge" color-interpolation-filters="sRGB">
+          <feMorphology in="SourceAlpha" operator="erode" radius="1" result="inner"/>
+          <feFlood flood-color="#241e27" result="ink"/>
+          <feComposite in="ink" in2="SourceAlpha" operator="in" result="outline"/>
+          <feComposite in="SourceGraphic" in2="inner" operator="in" result="sticker"/>
+          <feMerge><feMergeNode in="outline"/><feMergeNode in="sticker"/></feMerge>
+        </filter>
+      </svg>`);
     player.querySelector('.volume input').setAttribute('aria-label','音量');
     player.querySelector('.time').insertAdjacentHTML('afterend','<div class="selene-winter-time" aria-hidden="true"><span>00:00</span><span>00:00</span></div>');
     DOC.head.insertAdjacentHTML('beforeend',`<style id="${ID}-seasonal-appearance-style">
@@ -5757,6 +5771,7 @@ ${latest.slice(-1500)}
       ${winter},${winterLibrary}{
         --winter-paper:#faf6eb;--winter-card:#fffdf7;--winter-tab:#f1e5cf;
         --winter-paper-shade:#966c3814;
+        --winter-progress-wave:${progressWave('#543d35')};--winter-volume-wave:${volumeWave('#935557')};
         --winter-ink:#2b221a;--winter-hole:#d1bb98;--winter-accent:#ffe087;--winter-tape:#e9dabb;
         --winter-rule:color-mix(in srgb,var(--winter-ink) 33%,transparent);
         --winter-rail:clamp(27px,8cqw,38px);
@@ -5776,8 +5791,10 @@ ${latest.slice(-1500)}
       ${winter}[data-winter-theme=night]{
         --winter-paper:#252a39;--winter-card:#30374a;--winter-tab:#343a4c;--winter-ink:#f3e9d1;
         --winter-hole:#141822;--winter-accent:#eac979;--winter-tape:#555b70;--smp-switch:#eca7ae;
+        --winter-progress-wave:${progressWave('#d3b18e')};--winter-volume-wave:${volumeWave('#ecadc2')};
         color-scheme:dark!important;
       }
+      #${ID} .selene-winter-filter{position:absolute;width:0;height:0;pointer-events:none}
       ${winter}::before,${winter}::after{display:none!important}
       ${winter}>.selene-winter-paper{
         display:block!important;position:absolute;z-index:0;inset:6px calc(var(--winter-rail) + 6px) 8px 7px;
@@ -5902,7 +5919,7 @@ ${latest.slice(-1500)}
       ${winterLibrary} .list>[data-playlist-index]:nth-of-type(3n) .selene-velvet-tile{background:linear-gradient(145deg,#667da3,#b4c7df)}
       ${winterLibrary} .selene-velvet-tile:has(img[data-artwork-ready]) .selene-winter-card-art{display:none}
       ${winterLibrary} .selene-velvet-tile>i{display:none}
-      ${winterLibrary} .selene-winter-card-art{display:block;width:100%;height:100%;background:${winterArt('usagi_coffee')} center/auto 91% no-repeat}
+      ${winterLibrary} .selene-winter-card-art{display:block;width:100%;height:100%;background:${coffeeSticker('center/auto 91%')}}
       ${winterLibrary} [data-playlist-index]:nth-of-type(3n) .selene-winter-card-art{background-image:${winterArt('hachi_stand')}}
       ${winterLibrary} [data-playlist-index="0"] .selene-winter-card-art{
         width:min(64%,180px);background:${winterArt('chii_winter_scene')} center 25%/auto 127% no-repeat;
@@ -6101,7 +6118,7 @@ ${latest.slice(-1500)}
         pointer-events:none;filter:drop-shadow(0 2px 1px #36261a48);
       }
       ${winter} .winter-santa{left:-16%;background:${winterArt('chii_lay')} center bottom/contain no-repeat}
-      ${winter} .winter-rabbit{right:-15%;background:${winterArt('usagi_coffee')} center bottom/contain no-repeat}
+      ${winter} .winter-rabbit{right:-15%;background:${coffeeSticker('center bottom/contain')}}
       ${winterPlaying}>.body>.winter-trio{
         position:relative;display:block!important;grid-area:4/1/5/3;justify-self:center;width:clamp(89px,40cqw,167px);
         height:clamp(21px,8cqh,52px);pointer-events:none;
@@ -6109,6 +6126,7 @@ ${latest.slice(-1500)}
       ${winterPlaying}>.body>.winter-trio>span{
         display:block;width:100%;height:100%;background:${winterArt('trio_dance')} center/contain no-repeat;
       }
+      ${winterPlaying}[data-winter-theme=night] .winter-trio>span{filter:url(#${ID}-winter-sticker-edge)}
       @media(prefers-reduced-motion:no-preference){
         ${winterPlaying}.selene-mini-playing>.body>.winter-trio>span{animation:selene-winter-trio-bounce 1.8s ease-in-out infinite}
       }
@@ -6168,9 +6186,9 @@ ${latest.slice(-1500)}
       }
       ${winterLibrary}[data-velvet-section=queue]>.body>.volume{grid-area:7/1/8/3}
       ${winter} :is(.controls,.volume) input[type=range]{
-        height:21px!important;--winter-slider-wave:${progressWave};--winter-slider-thumb:${winterArt('hachi_lay')};
+        height:21px!important;--winter-slider-wave:var(--winter-progress-wave);--winter-slider-thumb:${winterArt('hachi_lay')};
       }
-      ${winter} .volume input[type=range]{--winter-slider-wave:${volumeWave};--winter-slider-thumb:${winterArt('usagi_lay')}}
+      ${winter} .volume input[type=range]{--winter-slider-wave:var(--winter-volume-wave);--winter-slider-thumb:${winterArt('usagi_lay')}}
       ${winter} :is(.controls,.volume) input[type=range]::-webkit-slider-runnable-track{
         height:16px!important;border-radius:0!important;background:var(--winter-slider-wave) center/100% 100% no-repeat!important;
       }
@@ -6178,8 +6196,6 @@ ${latest.slice(-1500)}
         height:16px!important;background:var(--winter-slider-wave) center/100% 100% no-repeat!important;
       }
       ${winter} .controls .progress::-moz-range-progress{background:none!important}
-      ${winter}[data-winter-theme=night] :is(.controls,.volume) input[type=range]::-webkit-slider-runnable-track{filter:brightness(2.25)}
-      ${winter}[data-winter-theme=night] :is(.controls,.volume) input[type=range]::-moz-range-track{filter:brightness(2.25)}
       ${winter} :is(.controls,.volume) input[type=range]::-webkit-slider-thumb{
         width:28px!important;height:23px!important;margin-top:-3.5px!important;opacity:1!important;
         background:var(--winter-slider-thumb) center/contain no-repeat!important;
@@ -6209,7 +6225,7 @@ ${latest.slice(-1500)}
       ${winter} .selene-winter-options legend{font:700 16px/1.25 var(--winter-font);padding-inline:4px}
       ${winter} .selene-winter-options legend::after{
         content:'';display:inline-block;vertical-align:middle;width:45px;height:45px;margin:-20px 0 -6px 4px;
-        background:${winterArt('usagi_coffee')} center/contain no-repeat;pointer-events:none;
+        background:${coffeeSticker('center/contain')};pointer-events:none;
       }
       ${winter} .selene-winter-themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
       ${winter} .settings-panel .selene-winter-themes button{
