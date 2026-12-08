@@ -4,13 +4,13 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.137';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.138';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
-  let syncMagazineFeature,refreshMagazineSettings;
+  let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
   const WINTER_THEMES={warm:'温暖手账',snow:'雪地派对',night:'深夜星空'};
-  const MUSICBOX_THEMES={'cream-lavender':'奶油薰衣草','lavender-mist':'薄雾紫藤','strawberry-cloud':'草莓云朵'};
-  const MINT_THEMES={mint:'薄荷苏打',peach:'草莓牛奶',night:'星夜薄荷'};
+  const MUSICBOX_THEMES={'cream-lavender':'奶油薰衣草','lavender-mist':'柔雾紫罗兰','strawberry-cloud':'草莓牛奶云','starry-lullaby':'星夜安眠曲'};
+  const MINT_THEMES={mint:'薄荷奶盖',peach:'草莓牛奶',night:'星夜薄荷'};
   const MINT_FEELS={mochi:'软萌布丁',mech:'清爽机械'};
   const winterTheme=()=>Object.hasOwn(WINTER_THEMES,settings.winterTheme)?settings.winterTheme:'warm';
   const libraryShellSelector=LIBRARY_SHELL_SKINS.map(skin=>'.skin-'+skin).join(',');
@@ -169,7 +169,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
 
 [资料与输出]
 带“资料”标记的角色卡、示例、正文和世界书用于理解人物及剧情，不改变当前陪听任务的输出协议；示例对话不是已发生的事实。普通聊天只输出实际消息正文，群聊保留指定的人物署名，点歌遵守歌曲结构行。不输出手机 JSON、网页美化代码、状态栏或思维过程。不要把本规则写进回复。`;
-  const defaults = { enabled: true, autoLoad: true, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', mintTheme: 'mint', mintFeel: 'mochi', playerSize: 'm', playMode: 'loop', searchMode: 'gd', searchSource: 'auto', lxMusicEnabled: true, floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
+  const defaults = { enabled: true, autoLoad: true, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', musicboxChime: true, musicboxRoofRoll: false, mintTheme: 'mint', mintFeel: 'mochi', mintKeySound: true, playerSize: 'm', playMode: 'loop', searchMode: 'gd', searchSource: 'auto', lxMusicEnabled: true, floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
   const KEEPALIVE_NAME = 'SillyTavern';
   const KEEPALIVE_ARTWORK_URL = String(ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__ || 'https://iili.io/CNgVgAF.png').trim();
   let settings,storageWriteWarningShown=false;
@@ -937,7 +937,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   function mount() {
     DOC.getElementById(`${ID}-color-isolation`)?.remove();
     DOC.getElementById(`${ID}-companion`)?.remove(); DOC.getElementById(`${ID}-companion-style`)?.remove();
-    DOC.getElementById(ID)?.remove(); DOC.getElementById(`${ID}-style`)?.remove(); DOC.getElementById(`${ID}-theme-style`)?.remove(); DOC.getElementById(`${ID}-polish-style`)?.remove(); DOC.getElementById(`${ID}-skin-style`)?.remove(); DOC.getElementById(`${ID}-mobile-style`)?.remove(); DOC.getElementById(`${ID}-mobile-ux-style`)?.remove(); DOC.getElementById(`${ID}-current-favorite-style`)?.remove(); DOC.getElementById(`${ID}-desktop-lyrics`)?.remove(); DOC.getElementById(`${ID}-desktop-style`)?.remove(); DOC.getElementById(`${ID}-feature-style`)?.remove(); DOC.getElementById(`${ID}-immersive-style`)?.remove(); DOC.getElementById(`${ID}-adaptive-style`)?.remove(); DOC.getElementById(`${ID}-album-glass-style`)?.remove(); DOC.getElementById(`${ID}-album-glass-fix`)?.remove(); DOC.getElementById(`${ID}-responsive-content-style`)?.remove(); DOC.getElementById(`${ID}-skin-restore-style`)?.remove(); DOC.getElementById(`${ID}-compact-controls-style`)?.remove(); DOC.getElementById(`${ID}-size-preset-style`)?.remove(); DOC.getElementById(`${ID}-custom-scale-style`)?.remove(); DOC.getElementById(`${ID}-custom-scale-priority`)?.remove(); DOC.getElementById(`${ID}-small-priority-style`)?.remove(); DOC.getElementById(`${ID}-mini-style`)?.remove(); DOC.getElementById(`${ID}-mini-selene-style`)?.remove(); DOC.getElementById(`${ID}-skin-float`)?.remove(); DOC.getElementById(`${ID}-lyrics-float`)?.remove(); DOC.getElementById(`${ID}-source-float`)?.remove(); DOC.getElementById(`${ID}-gesture-batch-style`)?.remove(); DOC.getElementById(`${ID}-heading-actions-style`)?.remove(); DOC.getElementById(`${ID}-interaction-polish-style`)?.remove();
+    DOC.getElementById(ID)?.remove(); DOC.getElementById(`${ID}-style`)?.remove(); DOC.getElementById(`${ID}-theme-style`)?.remove(); DOC.getElementById(`${ID}-polish-style`)?.remove(); DOC.getElementById(`${ID}-skin-style`)?.remove(); DOC.getElementById(`${ID}-mobile-style`)?.remove(); DOC.getElementById(`${ID}-mobile-ux-style`)?.remove(); DOC.getElementById(`${ID}-current-favorite-style`)?.remove(); DOC.getElementById(`${ID}-desktop-lyrics`)?.remove(); DOC.getElementById(`${ID}-desktop-style`)?.remove(); DOC.getElementById(`${ID}-feature-style`)?.remove(); DOC.getElementById(`${ID}-immersive-style`)?.remove(); DOC.getElementById(`${ID}-adaptive-style`)?.remove(); DOC.getElementById(`${ID}-album-glass-style`)?.remove(); DOC.getElementById(`${ID}-album-glass-fix`)?.remove(); DOC.getElementById(`${ID}-responsive-content-style`)?.remove(); DOC.getElementById(`${ID}-skin-restore-style`)?.remove(); DOC.getElementById(`${ID}-compact-controls-style`)?.remove(); DOC.getElementById(`${ID}-size-preset-style`)?.remove(); DOC.getElementById(`${ID}-custom-scale-style`)?.remove(); DOC.getElementById(`${ID}-custom-scale-priority`)?.remove(); DOC.getElementById(`${ID}-small-priority-style`)?.remove(); DOC.getElementById(`${ID}-mini-style`)?.remove(); DOC.getElementById(`${ID}-mini-selene-style`)?.remove(); DOC.getElementById(`${ID}-storybook-style`)?.remove(); DOC.getElementById(`${ID}-skin-float`)?.remove(); DOC.getElementById(`${ID}-lyrics-float`)?.remove(); DOC.getElementById(`${ID}-source-float`)?.remove(); DOC.getElementById(`${ID}-gesture-batch-style`)?.remove(); DOC.getElementById(`${ID}-heading-actions-style`)?.remove(); DOC.getElementById(`${ID}-interaction-polish-style`)?.remove();
     if(!audio.isConnected)DOC.body.appendChild(audio);
     DOC.body.insertAdjacentHTML('beforeend', `<section id="${ID}" class="${settings.enabled ? '' : 'hidden'}"><div class="selene-player-head" role="toolbar" aria-label="播放器操作" title="拖动移动"><button type="button" class="selene-player-close">×</button><b>♫ 「Selene」播放器</b><button type="button" class="skin" title="选择外观">✦</button><button type="button" class="gear">⚙</button></div><div class="skin-picker hidden"><button data-skin="albumglass">专辑玻璃</button><button data-skin="film">胶片</button><button data-skin="red">中国红</button><button data-skin="white">简约白</button><button data-skin="black">简约黑</button><button data-skin="blue">深海蓝</button><button data-skin="cream">INS 奶油</button><button data-skin="green">森系绿</button></div><div class="body"><div class="now"><img><div><b class="title">尚未选择歌曲</b><span class="artist">搜索歌曲，或读取本层推荐</span><small class="reason"></small><small class="status"></small></div><button type="button" class="current-favorite" aria-label="收藏当前歌曲" aria-pressed="false" title="收藏当前歌曲" disabled>♡</button></div><form class="selene-search-form"><input class="search-query" aria-label="搜索关键词" enterkeyhint="search"><button type="button">搜索</button></form><div class="actions"><button data-a="rec">本层推荐</button><button data-a="world-rec">读取推荐</button><button data-a="offline">离线歌曲</button><button data-a="history">最近播放</button></div><div class="list" hidden></div><div class="selene-video-inline" role="group" aria-label="B 站视频" hidden><span>B 站 · 仅听声音</span><button type="button" data-video-stop title="停止播放" aria-label="停止 B 站播放">×</button></div><div class="lyrics" aria-live="polite">暂无歌词</div><div class="controls"><button data-c="prev" title="上一首" aria-label="上一首">‹‹</button><button data-c="play" title="播放或暂停" aria-label="播放或暂停">▶</button><button data-c="mode" class="play-mode-icon" data-mode="loop" title="播放模式 · 顺序循环" aria-label="播放模式 · 顺序循环"></button><button data-c="next" title="下一首" aria-label="下一首">››</button><input class="progress" type="range" min="0" max="1000" value="0" aria-label="播放进度"><span class="selene-moonlight-progress" aria-hidden="true"></span></div><div class="time">00:00 / 00:00</div><div class="volume">音量 <input type="range" min="0" max="100" value="${settings.volume * 100}"></div></div></section>`);
     DOC.head.insertAdjacentHTML('beforeend', `<style id="${ID}-style">#${ID}{position:fixed;z-index:10000;width:min(365px,calc(100vw - 24px));right:18px;bottom:90px;background:#20232bf0;color:#eee;border:1px solid #ffffff28;border-radius:14px;box-shadow:0 8px 25px #0008;font:14px system-ui;overflow:hidden}#${ID}.hidden,#${ID}[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}#${ID} *{box-sizing:border-box}#${ID} button{color:inherit;background:#ffffff14;border:1px solid #ffffff24;border-radius:7px;padding:5px 8px;cursor:pointer}.selene-player-head{height:39px;display:flex;align-items:center;gap:8px;padding:0 9px;background:#ffffff0b;cursor:move}.selene-player-head .selene-player-close{border:0;background:transparent;font-size:18px}.selene-player-head .gear{margin-left:auto;border:0;background:transparent}.body{padding:10px}.now{display:flex;gap:9px;min-height:58px}.now img{width:58px;height:58px;border-radius:8px;object-fit:cover;background:#ffffff12}.now div{min-width:0;display:flex;flex:1;flex-direction:column;gap:3px;justify-content:center}.title,.artist,.reason,.status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.artist{color:#c4c4ce}.reason{color:#d8bc78}.status{color:#9eb8ff;font-size:11px;min-height:14px}form{display:flex;gap:6px;margin:9px 0}form input{min-width:0;flex:1;color:inherit;background:#0003;border:1px solid #ffffff30;border-radius:7px;padding:7px}.actions{display:flex;gap:5px}.list{max-height:210px;overflow:auto;margin-top:8px;border-top:1px solid #ffffff18}.row{display:flex;gap:7px;align-items:center;padding:7px 1px;border-bottom:1px solid #ffffff12;cursor:pointer}.row img{width:32px;height:32px;border-radius:5px;object-fit:cover}.row div{min-width:0;flex:1}.row b,.row span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row span{font-size:12px;color:#bfc0c9}.lyrics{height:38px;margin-top:8px;padding:9px 6px;text-align:center;color:#d8d9e5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#0002;border-radius:7px}.controls{display:flex;gap:5px;align-items:center;margin-top:9px}.controls input,.volume input{min-width:0;flex:1;accent-color:#9db4f7}.time{text-align:center;font-variant-numeric:tabular-nums;color:#bfc0c9;font-size:12px;margin-top:4px}.volume{display:flex;gap:7px;align-items:center;margin-top:6px;color:#ccc}@media(prefers-color-scheme:light){#${ID}{background:#f6f7fbf2;color:#20232b;border-color:#0000001c;box-shadow:0 8px 25px #0003}.selene-player-head{background:#00000008}.artist,.volume,.time{color:#555866}.lyrics{background:#00000008;color:#343746}}@media(max-width:480px){#${ID}{right:12px!important;bottom:12px!important;width:calc(100vw - 24px)}}</style>`);
@@ -1758,16 +1758,34 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(saved)save();
     if(changed)scheduleMusicLibraryState('all');
   }
+  function storybookEmptyRow(kind,emptyMessage){
+    const asset=(base,file)=>{const url=new URL(file,base);url.search=base.search;return esc(url.href);};
+    if(settings.skin==='musicbox'&&(kind==='fav'||kind==='queue')){
+      const base=new URL(ROOT.__SELENE_MUSICBOX_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/musicbox/');
+      const file=kind==='fav'?'like-empty.gif':'queue-empty.gif';
+      const text=kind==='fav'?'还没有收藏曲目，点亮一颗小爱心吧':'队列空空如也，去歌单或搜索挑一首吧';
+      return `<div class="row selene-storybook-empty"><img src="${asset(base,file)}" alt="" aria-hidden="true" loading="lazy" decoding="async"><span>${text}</span></div>`;
+    }
+    if(settings.skin==='mint'&&(kind==='fav'||kind==='queue')){
+      const base=new URL(ROOT.__SELENE_MINT_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/mint-keys/');
+      const file=kind==='fav'?'fav-banner.gif':'queue-cookie.gif';
+      const text=kind==='fav'?'还没有收藏的歌曲，点击小爱心收藏吧':'队列还是空的，在上方搜索或去歌单挑一首吧';
+      return `<div class="row selene-storybook-empty"><img src="${asset(base,file)}" alt="" aria-hidden="true" loading="lazy" decoding="async"><span>${text}</span></div>`;
+    }
+    return `<div class="row">${esc(emptyMessage)}</div>`;
+  }
   function render(rows, heading='', kind='results', hydrateCovers=true, emptyMessage='没有歌曲') {
     resultCoverObserver?.disconnect();
     syncLibraryNavigation(kind==='fav'?'favorites':kind==='queue'?'queue':'');
     const box=DOC.querySelector(`#${ID} .list`),saved=kind==='fav'||kind==='queue';
     reuseLibraryCovers(rows);displayedSongRows=rows;
+    const storybookView=['mint','musicbox'].includes(settings.skin);
     const headingActions=saved?`${kind==='fav'?'<button data-heading-action="clear">清空收藏</button><button data-heading-action="queue">收藏入队</button>':'<button data-heading-action="clear">清空队列</button>'}<button data-heading-action="play">一键播放</button>`:'';
     const winterFavorites=kind==='fav'&&settings.skin==='winter';
+    const searchBack=storybookView&&kind==='results'&&heading?'<button type="button" data-heading-action="back-queue">‹ 返回队列</button>':'';
     const headingMarkup=winterFavorites
       ? `<div class="row batch-heading selene-winter-favorite-heading"><b>我的喜欢 <small>（${rows.length} 首）</small></b><button type="button" data-heading-action="play">▶ 一键播放</button><button type="button" data-heading-action="queue">收藏入队</button></div>`
-      : heading?`<div class="row${saved?' batch-heading':''}"><b>${esc(heading)}</b>${headingActions}</div>`:'';
+      : heading?`<div class="row${saved||searchBack?' batch-heading':''}">${searchBack}<b>${esc(heading)}</b>${headingActions}</div>`:'';
     box.hidden=false;
     box.innerHTML=`${headingMarkup}${rows.map((s,i)=>{
       if(winterFavorites){
@@ -1787,7 +1805,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         ? `${kind==='fav'?`<button data-q="${i}" title="加入播放队列">＋</button>`:''}${kind==='queue'?`<button data-save="${i}" title="加入收藏">☆</button>`:''}<button data-pl="${i}" title="加入歌单">歌单</button>${video?'':`<button data-audio="${i}" title="补充或更换 MP3 音源">音源</button><button data-cache="${i}" title="下载离线缓存">⇩</button>`}<button data-del="${i}" ${kind==='fav'?'data-row-heart':''} title="删除">×</button>`
         : `<button data-f="${i}" title="收藏">☆</button><button data-pl="${i}" title="加入歌单">歌单</button>${video?'':`<button data-audio="${i}" title="补充或更换 MP3 音源">音源</button><button data-cache="${i}" title="下载离线缓存">⇩</button>`}<button data-q="${i}" title="加入播放队列">＋</button>`;
       return `<article class="row" data-i="${i}" data-track-id="${esc(s.id)}"><img alt="" loading="lazy" decoding="async" ${kind==='results'?'data-result-cover':''} ${s.cover?`src="${esc(s.cover)}"`:''}><div><b>${videoResult?`<button type="button" class="bilibili-result-title">${title}</button>`:title}</b><span>${esc(showPlayHint?'点击播放声音':subtitle)}${kind==='results'&&GD_SOURCE_LABELS[s.source]?` · ${esc(GD_SOURCE_LABELS[s.source])}`:''}${s.customAudio?' · 手动音源':''}</span></div><span class="row-tools">${tools}${bilibiliMenuButtons(s)}</span></article>`;
-    }).join('')||`<div class="row">${esc(emptyMessage)}</div>`}`;
+    }).join('')||storybookEmptyRow(kind,emptyMessage)}`;
     box.querySelectorAll('.row[data-i]>img').forEach(img=>{img.onerror=async()=>{
       img.onerror=null;const song=rows[Number(img.parentElement.dataset.i)],source=song.source,id=song.mediaId,failed=img.src;img.removeAttribute('src');
       const cover=await resolveCover({...song,cover:''},[failed]);if(!img.isConnected||song.source!==source||song.mediaId!==id||!cover)return;shareLibraryCover(song,cover);img.src=cover;
@@ -1795,6 +1813,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     box.onclick=e=>{
       const headingAction=e.target.closest('[data-heading-action]')?.dataset.headingAction;
       if(headingAction){
+        if(headingAction==='back-queue'){render(queue,'播放队列','queue');return;}
         if(headingAction==='clear'){
           if(kind==='queue'){
             if(!queue.length){setStatus('播放队列已经是空的');return;}
@@ -1833,6 +1852,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       else{if(kind==='queue')queueIndex=i;playListEntry(s);}
     };
     if(hydrateCovers){if(kind==='results')ROOT.setTimeout(()=>hydrateResultCovers(rows),0);else if(kind==='fav'||kind==='queue')ROOT.setTimeout(()=>hydrateSavedCovers(rows,heading,kind),0);}
+    syncStorybookBanner?.(DOC.getElementById(ID));
   }
   function showPlaybackHistory(){
     syncLibraryNavigation('');
@@ -2028,7 +2048,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   function flushPlaybackOnHide(){if(DOC.visibilityState==='hidden')checkpointPlayback(true);}
   function currentIsFavorite(song=current){return !!song&&(settings.favorites||[]).some(item=>item.id===song.id);}
-  function updateCurrentFavorite(){const button=DOC.querySelector(`#${ID} .current-favorite`);if(!button)return;const active=currentIsFavorite(),mintLabel=button.closest('.selene-mint-meta-ops');button.innerHTML=`${active?'♥':'♡'}${mintLabel?`<span>${active?'已喜欢':'喜欢'}</span>`:''}`;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?'取消收藏当前歌曲':'收藏当前歌曲');button.title=active?'取消收藏当前歌曲':'收藏当前歌曲';button.disabled=!current;}
+  function updateCurrentFavorite(){const button=DOC.querySelector(`#${ID} .current-favorite`);if(!button)return;const active=currentIsFavorite(),mintLabel=button.closest('.selene-mint-meta-ops');button.innerHTML=`${active?'♥':'♡'}${mintLabel?`<span>${active?'已喜欢':'喜欢'}</span>`:''}`;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?'取消收藏当前歌曲':'收藏当前歌曲');button.title=active?'取消收藏当前歌曲':'收藏当前歌曲';button.disabled=!current;syncStorybookBanner?.(DOC.getElementById(ID));}
   function bindCurrentFavorite(el){
     const favoriteButton=el.querySelector('.current-favorite');
     favoriteButton.onclick=()=>{if(!current)return;const removing=currentIsFavorite();favorite(current);setStatus(removing?'已取消收藏当前歌曲':'已收藏当前歌曲');toast(removing?'info':'success',removing?'已取消收藏':'已加入收藏');};
@@ -2036,7 +2056,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   function favorite(s){const i=settings.favorites?.findIndex(x=>x.id===s.id);if(i>=0)settings.favorites.splice(i,1);else{settings.favorites=settings.favorites||[];settings.favorites.unshift(strip(s));}save();refreshLibraryHearts();}
   function saveFavorite(s){settings.favorites=settings.favorites||[];if(!settings.favorites.some(x=>x.id===s.id)){settings.favorites.unshift(strip(s));save();refreshLibraryHearts();}}
-  function count(){const badge=DOC.querySelector(`#${ID} [data-library-queue-count]`);if(badge){badge.textContent=queue.length;badge.hidden=!queue.length;}syncPlaybackQueue();scheduleMusicLibraryState('queue');}
+  function count(){const badge=DOC.querySelector(`#${ID} [data-library-queue-count]`);if(badge){badge.textContent=queue.length;badge.hidden=!queue.length;}syncPlaybackQueue();scheduleMusicLibraryState('queue');syncStorybookBanner?.(DOC.getElementById(ID));}
   function show(s,lyricsMessage){const changed=current!==s;DOC.getElementById(`${ID}-source-float`)?.setAttribute('hidden','');if(changed){trackCompanionListeningTime({stop:true,saveNow:true});companionListeningAwaitingPlay=true;}current=s;if(changed||lyricsMessage!==undefined)resetLyrics(lyricsMessage??(s.source==='direct'?'MP3 直链歌曲':'正在准备播放…'));emitPlaybackOptionsState();updateCurrentFavorite();if(settings.keepAlive&&!keepAliveSuspendedForTrack)pauseKeepAliveForTrack();if(changed)clearMediaPosition();updateMediaMetadata(s,true);const e=DOC.getElementById(ID);if(!e)return;const sourceButton=e.querySelector('[data-c=source]');if(sourceButton){sourceButton.disabled=s.source==='direct';sourceButton.title=`切换播放源 · ${playbackLabel(s)}`;}e.querySelector('.title').textContent=s.title||'未知歌曲';e.querySelector('.artist').textContent=s.artist||'未知歌手';e.querySelector('.immersive-info h2').textContent=s.title||'未知歌曲';e.querySelector('.immersive-info p').textContent=s.artist||'未知歌手';const img=e.querySelector('.now img'),large=e.querySelector('.immersive-cover');const applyCover=cover=>{setArtworkSource(img,cover);setArtworkSource(large,cover);if(cover){const cssCover=`url("${String(cover).replace(/["\\]/g,'\\$&')}")`;e.style.setProperty('--album-cover',cssCover);e.querySelector('.immersive-view').style.setProperty('--cover-image',cssCover);}else{e.style.setProperty('--album-cover','none');e.querySelector('.immersive-view').style.removeProperty('--cover-image');}syncFloatingPanelThemes();emitPlaybackState();scheduleMusicLibraryState('all');};img.onerror=async()=>{img.onerror=null;const failed=img.src,source=s.source,id=s.mediaId;applyCover('');const cover=await resolveCover({...s,cover:''},[failed]);if(current===s&&s.source===source&&s.mediaId===id&&cover){shareLibraryCover(s,cover);applyCover(cover);}};applyCover(s.cover);syncCompanionAppearance();const line=DOC.querySelector(`#${ID}-companion .companion-song`);if(line)line.textContent=`♫ ${companionSongContext().song}`;}
   const clock = seconds => { seconds=Number.isFinite(seconds)?Math.max(0,seconds):0;return `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(Math.floor(seconds%60)).padStart(2,'0')}`; };
   const mediaDetail = error => String(error?.message||'暂时无法播放这首歌，请重试或切换音源');
@@ -2463,6 +2483,51 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     [...box.children].forEach((row,i)=>{row.classList.toggle('active',i===index);row.classList.toggle('near',Math.abs(i-index)===1);if(i===index)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');});
     const row=box.children[Math.max(0,index)];if(row)box.scrollTo({top:row.offsetTop-box.clientHeight/2+row.offsetHeight/2,behavior:ROOT.matchMedia?.('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
   }
+  function splitStorybookLyricLines(lines){
+    const list=(Array.isArray(lines)?lines:[]).map(line=>String(line||'').trim()).filter(Boolean);
+    if(!list.length)return {main:'',sub:''};
+    if(list.length>=2)return {main:list[0],sub:list.slice(1).join(' / ')};
+    const match=list[0].match(/^([^\u4e00-\u9fff]{3,}?)\s*[（(]([^（）()]*[\u4e00-\u9fff][^（）()]*)[）)]\s*$/);
+    if(match)return {main:match[1].trim(),sub:match[2].trim()};
+    return {main:list[0],sub:''};
+  }
+  function renderStorybookLyrics(el,index,force=false){
+    if(!el||(!el.classList?.contains('skin-mint')&&!el.classList?.contains('skin-musicbox')))return;
+    const box=el.querySelector(el.classList.contains('skin-mint')?'.selene-mint-lyrics':'.selene-musicbox-lyrics');
+    if(!box)return;
+    if(!lyricTimeline.length){
+      box._timeline=null;box._active=-2;
+      const fallback=lyricState||'暂无歌词';
+      const empty=box.querySelector('.selene-storybook-lyric-empty');
+      if(!empty||box.children.length!==1)box.innerHTML=`<div class="selene-storybook-lyric-empty">${esc(fallback)}</div>`;
+      else if(empty.textContent!==fallback)empty.textContent=fallback;
+      return;
+    }
+    if(box._timeline!==lyricTimeline){
+      box._timeline=lyricTimeline;box._active=-2;box.replaceChildren();
+      for(const [i,row] of lyricTimeline.entries()){
+        const button=DOC.createElement('button');button.type='button';button.className='selene-storybook-lyric-line';button.dataset.lyricIndex=String(i);button.setAttribute('aria-label',`跳转到 ${clock(row.time)}`);
+        const {main,sub}=splitStorybookLyricLines(row.lines);
+        const orig=DOC.createElement('span');orig.className='lyric-original';orig.textContent=main||'♪';button.appendChild(orig);
+        if(sub){const trans=DOC.createElement('span');trans.className='lyric-translation';trans.textContent=sub;button.appendChild(trans);}
+        box.appendChild(button);
+      }
+    }
+    if(el.matches('.velvet-library,.mini,.immersive')){box._active=-2;return;}
+    const focusIdx=audio.ended?-1:index,anchorIdx=Math.max(0,focusIdx);
+    if(box._active===focusIdx&&!force)return;
+    box._active=focusIdx;
+    box.style.setProperty('--storybook-lyric-pad',`${Math.max(10,Math.round(box.clientHeight/2-20))}px`);
+    [...box.children].forEach((row,i)=>{
+      row.classList.toggle('is-active',i===focusIdx);
+      row.classList.toggle('is-near',focusIdx<0?i<=1:Math.abs(i-focusIdx)===1);
+      if(i===focusIdx)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
+    });
+    const row=box.children[anchorIdx];
+    if(row&&typeof box.scrollTo==='function'){
+      box.scrollTo({top:Math.max(0,row.offsetTop-box.clientHeight/2+row.offsetHeight/2),behavior:ROOT.matchMedia?.('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+    }
+  }
   function paintTime(){
     const el=DOC.getElementById(ID);if(!el)return;
     const preparing=audioPriming||pendingPlaybackSelection,duration=preparing?songDuration(current):audio.duration,now=resumePoint?.song===current?resumePoint.position:preparing?0:audio.currentTime,usableDuration=Number.isFinite(duration)&&duration>0,progress=el.querySelector('.progress');
@@ -2481,6 +2546,15 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const previousRow=el.querySelector('.list [aria-current="true"]');
       if(previousRow!==activeRow){previousRow?.removeAttribute('aria-current');activeRow?.setAttribute('aria-current','true');}
     }
+    if(el.classList?.contains('skin-musicbox')){
+      const mTime=el.querySelector('.selene-musicbox-time');
+      if(mTime){mTime.firstElementChild.textContent=clock(shownNow);mTime.lastElementChild.textContent=clock(usableDuration?duration:0);}
+      const mSrc=el.querySelector('.selene-musicbox-source');
+      if(mSrc){
+        const srcText=current?(GD_SOURCE_LABELS[current.gdSource||current.source]||(current.source==='direct'?'直链':current.source==='tencent'?'QQ音乐':current.source==='kugou'?'酷狗':'')||''):'';
+        if(mSrc.textContent!==srcText)mSrc.textContent=srcText;
+      }
+    }
     if(el.classList?.contains('skin-magazine')||el.classList?.contains('skin-winter')||el.classList?.contains('skin-musicbox')||el.classList?.contains('skin-mint')){
       const next=el.querySelector('.selene-mag-next'),line=lyricTimeline[index+1]?.lines?.find(Boolean)||'';
       if(next&&next.textContent!==line)next.textContent=line;
@@ -2491,7 +2565,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }
     }
     const active=lyricTimeline[index],words=audio.ended?'':active?.lines?.filter(Boolean).join('\n')||'';
-    currentLyricWords=words;el.querySelector('.lyrics').textContent=words||(lyricTimeline.length?'♪':lyricState);renderImmersiveLyrics(audio.ended?-1:index);renderDesktopLyrics(words,index,now);maybeMidSongCompanion();const companionLine=DOC.querySelector(`#${ID}-companion .companion-song`);if(companionLine){const song=companionSongContext();companionLine.textContent=`♫ ${song.song}${song.lyric?` · ${song.lyric}`:''}`;}
+    currentLyricWords=words;el.querySelector('.lyrics').textContent=words||(lyricTimeline.length?'♪':lyricState);renderStorybookLyrics(el,index);renderImmersiveLyrics(audio.ended?-1:index);renderDesktopLyrics(words,index,now);maybeMidSongCompanion();const companionLine=DOC.querySelector(`#${ID}-companion .companion-song`);if(companionLine){const song=companionSongContext();companionLine.textContent=`♫ ${song.song}${song.lyric?` · ${song.lyric}`:''}`;}
     updateMediaPosition();
   }
   const mediaText = code => ({1:'MEDIA_ERR_ABORTED：音频加载被中止',2:'MEDIA_ERR_NETWORK：加载音频时发生网络错误',3:'MEDIA_ERR_DECODE：浏览器无法解码音频',4:'MEDIA_ERR_SRC_NOT_SUPPORTED：音频地址或格式不受支持'})[code] || '未知音频错误';
@@ -3225,6 +3299,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(e.target.closest('[data-playlist-play]')){playPlaylistAt(playlist.songs||[]);return;}
       showPlaylistSongs(playlist);
     };
+    syncStorybookBanner?.(DOC.getElementById(ID));
   }
   function showPlaylistSongs(playlist,{batch=false,selected=new Set()}={}){
     const box=DOC.querySelector(`#${ID} .list`),isFavorites=!!playlist?.isFavorites,songs=isFavorites?(settings.favorites||[]):(playlist?.songs||[]);if(!box)return;box.hidden=false;
@@ -3269,6 +3344,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(e.target.closest('[data-song-queue]')){queue.push(strip(song));count();setStatus('已加入播放队列');return;}
       playPlaylistAt(songs,index);
     };
+    syncStorybookBanner?.(DOC.getElementById(ID));
   }
   async function showOfflineSongs(){
     const box=DOC.querySelector(`#${ID} .list`);if(!box)return;box.hidden=false;box.innerHTML='<div class="row">正在读取离线歌曲…</div>';
@@ -4541,9 +4617,11 @@ ${latest.slice(-1500)}
   function settingsDialog(){
     const host=DOC.getElementById(ID);if(!host)return;
     let f=host.querySelector('.settings-panel');
-    if(f&&f.style.display!=='none'){f.style.display='none';return;}
+    if(f&&f.style.display!=='none'){f.style.display='none';host.removeAttribute('data-storybook-settings-open');return;}
     closeSkinMenu(host);
     if(!f){
+      const musicboxAsset=(file)=>{const base=new URL(ROOT.__SELENE_MUSICBOX_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/musicbox/');const url=new URL(file+'.gif',base);url.search=base.search;return esc(url.href);};
+      const mintAsset=(file)=>{const base=new URL(ROOT.__SELENE_MINT_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/mint-keys/');const url=new URL(file+'.gif',base);url.search=base.search;return esc(url.href);};
       host.insertAdjacentHTML('beforeend',`<form class="settings-panel" style="position:absolute;inset:45px 0 0;overflow:auto">
         <div class="settings-heading"><h3><span class="selene-settings-label">播放器设置</span><span class="selene-winter-settings-label">设置中心</span><small data-player-version>v${VERSION}</small></h3><button type="button" data-x aria-label="关闭设置">×</button></div>
         <fieldset class="set-card selene-winter-options"><legend>手账外观</legend>
@@ -4552,12 +4630,24 @@ ${latest.slice(-1500)}
           <label class="setting-toggle"><span>飞鼠贴纸</span><input type="checkbox" name="winterMomonga"></label>
           <label class="setting-field"><span>S01S 音质</span><select name="s01sQuality">${Object.entries(S01S_QUALITIES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
         </fieldset>
-        <fieldset class="set-card selene-storybook-options selene-musicbox-options"><legend>云朵八音盒</legend>
-          <div class="selene-storybook-theme-grid" role="group" aria-label="八音盒配色">${Object.entries(MUSICBOX_THEMES).map(([theme,label])=>`<button type="button" data-musicbox-theme="${theme}"><i data-swatch="${theme}" aria-hidden="true"></i>${label}</button>`).join('')}</div>
+        <fieldset class="set-card selene-storybook-options selene-musicbox-options"><legend>八音盒调音台</legend>
+          <div class="selene-storybook-set-head"><div><b>八音盒调音台</b><small>配色主题、按键音效、屋檐形态与窗口尺寸</small></div><img src="${musicboxAsset('settings-banner')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></div>
+          <div class="selene-storybook-sublabel">配色主题</div>
+          <div class="selene-storybook-theme-grid selene-musicbox-theme-grid" role="group" aria-label="八音盒配色">${Object.entries(MUSICBOX_THEMES).map(([theme,label])=>`<button type="button" data-musicbox-theme="${theme}"><i data-swatch="${theme}" aria-hidden="true"></i><span>${label}</span></button>`).join('')}</div>
+          <div class="selene-storybook-sublabel">窗口尺寸</div>
+          <div class="selene-storybook-sizes" role="group" aria-label="窗口尺寸">${[['s','小巧'],['m','标准'],['l','宽敞']].map(([size,label])=>`<button type="button" data-storybook-size="${size}">${label}</button>`).join('')}</div>
+          <label class="setting-toggle"><span>八音盒清脆按键音</span><input type="checkbox" name="musicboxChime"></label>
+          <label class="setting-toggle"><span>屋檐角色切换为「睡袋翻滚」</span><input type="checkbox" name="musicboxRoofRoll"></label>
         </fieldset>
-        <fieldset class="set-card selene-storybook-options selene-mint-options"><legend>薄荷 CD 键帽</legend>
-          <div class="selene-storybook-theme-grid" role="group" aria-label="薄荷 CD 配色">${Object.entries(MINT_THEMES).map(([theme,label])=>`<button type="button" data-mint-theme="${theme}"><i data-swatch="${theme}" aria-hidden="true"></i>${label}</button>`).join('')}</div>
+        <fieldset class="set-card selene-storybook-options selene-mint-options"><legend>键帽风格与机身质感</legend>
+          <div class="selene-storybook-set-head"><div><b>薄荷 CD 调音台</b><small>软萌布丁 / 清爽机械键帽与机壳配色</small></div><img src="${mintAsset('settings')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></div>
+          <div class="selene-storybook-sublabel">键帽风格</div>
           <div class="selene-storybook-feels" role="group" aria-label="键帽质感">${Object.entries(MINT_FEELS).map(([feel,label])=>`<button type="button" data-mint-feel="${feel}">${label}</button>`).join('')}</div>
+          <div class="selene-storybook-sublabel">机壳配色</div>
+          <div class="selene-storybook-theme-grid" role="group" aria-label="薄荷 CD 配色">${Object.entries(MINT_THEMES).map(([theme,label])=>`<button type="button" data-mint-theme="${theme}"><i data-swatch="${theme}" aria-hidden="true"></i><span>${label}</span></button>`).join('')}</div>
+          <div class="selene-storybook-sublabel">窗口尺寸</div>
+          <div class="selene-storybook-sizes" role="group" aria-label="窗口尺寸">${[['s','小'],['m','标'],['l','大']].map(([size,label])=>`<button type="button" data-storybook-size="${size}">${label}</button>`).join('')}</div>
+          <label class="setting-toggle"><span>机械键帽按键音</span><input type="checkbox" name="mintKeySound"></label>
         </fieldset>
         <div class="set-grid">
           <label class="set-card setting-field"><span>搜索入口</span><select name="searchMode">${Object.entries(SEARCH_MODES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select><small>用于播放器搜索框，切换后立即生效。</small></label>
@@ -4571,19 +4661,27 @@ ${latest.slice(-1500)}
         </div>
       </form>`);f=host.querySelector('.settings-panel');
     }
-    f.style.display='block';updateKeepAliveUI();
+    f.style.display='block';host.setAttribute('data-storybook-settings-open','');updateKeepAliveUI();
     syncWinterAppearance(host);
     syncStorybookAppearance(host);
     f.elements.winterDancers.checked=settings.winterDancers!==false;
     f.elements.winterMomonga.checked=settings.winterMomonga!==false;
     f.elements.s01sQuality.value=s01sQuality();
+    if(f.elements.musicboxChime)f.elements.musicboxChime.checked=settings.musicboxChime!==false;
+    if(f.elements.musicboxRoofRoll)f.elements.musicboxRoofRoll.checked=!!settings.musicboxRoofRoll;
+    if(f.elements.mintKeySound)f.elements.mintKeySound.checked=settings.mintKeySound!==false;
     f.querySelectorAll('[data-winter-theme]').forEach(button=>button.onclick=()=>{
       settings.winterTheme=button.dataset.winterTheme;syncWinterAppearance(host);save();
     });
-    f.querySelectorAll('[data-musicbox-theme],[data-mint-theme],[data-mint-feel]').forEach(button=>button.onclick=()=>{
+    f.querySelectorAll('[data-musicbox-theme],[data-mint-theme],[data-mint-feel],[data-storybook-size]').forEach(button=>button.onclick=()=>{
       if(button.dataset.musicboxTheme)settings.musicboxTheme=button.dataset.musicboxTheme;
       if(button.dataset.mintTheme)settings.mintTheme=button.dataset.mintTheme;
       if(button.dataset.mintFeel)settings.mintFeel=button.dataset.mintFeel;
+      if(button.dataset.storybookSize){
+        settings.playerSize=button.dataset.storybookSize;
+        if(f.elements.playerSize)f.elements.playerSize.value=settings.playerSize;
+        bindUiPresetOnly(host);applyPlayerSize(host);fitPlayerWindow(host);
+      }
       syncStorybookAppearance(host);save();
     });
     f.elements.auto.checked=settings.autoLoad;f.elements.playerSize.value=settings.playerSize;
@@ -4598,6 +4696,8 @@ ${latest.slice(-1500)}
       if(input.name==='winterDancers'||input.name==='winterMomonga'){
         settings[input.name]=input.checked;syncWinterAppearance(host);
       }
+      if(input.name==='musicboxChime'||input.name==='mintKeySound')settings[input.name]=input.checked;
+      if(input.name==='musicboxRoofRoll'){settings.musicboxRoofRoll=input.checked;syncStorybookAppearance(host);}
       if(input.name==='lxMusicEnabled')settings.lxMusicEnabled=input.checked;
       if(input.name==='searchMode'){
         settings.searchMode=input.value;
@@ -4605,13 +4705,13 @@ ${latest.slice(-1500)}
         syncSearchPlaceholder(host);
       }
       if(input.name==='searchSource')settings.searchSource=GD_SOURCES.includes(input.value)?input.value:'auto';
-      if(input.name==='playerSize'){settings.playerSize=input.value;bindUiPresetOnly(host);applyPlayerSize(host);}
+      if(input.name==='playerSize'){settings.playerSize=input.value;bindUiPresetOnly(host);applyPlayerSize(host);fitPlayerWindow(host);syncStorybookAppearance(host);}
       if(input.name==='audioSessionMode')setPublicAudioSessionMode(input.value);
       save();
     };
     f.querySelector('[data-clear-player-cache]').onclick=async event=>{if(!ROOT.confirm?.('清空播放器临时缓存和已下载的离线歌曲？收藏、歌单、手动音源和陪听数据会保留。'))return;const button=event.currentTarget;button.disabled=true;try{await clearPlayerCaches();}finally{button.disabled=false;}};
     f.querySelector('[data-reset-player-defaults]').onclick=()=>{if(ROOT.confirm?.('恢复播放器默认外观、歌词、音源和播放偏好？收藏、歌单、离线歌曲与陪听设置、记录会保留。'))resetPlayerDefaults();};
-    f.onsubmit=event=>event.preventDefault();f.querySelector('[data-x]').onclick=()=>f.style.display='none';
+    f.onsubmit=event=>event.preventDefault();f.querySelector('[data-x]').onclick=()=>{f.style.display='none';host.removeAttribute('data-storybook-settings-open');};
   }
   function bindReliableTap(button,handler){if(!button)return;let lastTouchAt=0;button.style.setProperty('touch-action','manipulation','important');const activate=e=>{if(e?.type==='click'&&e.detail!==0&&Date.now()-lastTouchAt<500)return;e?.preventDefault?.();e?.stopPropagation?.();handler(e);};button.onclick=activate;button.onpointerup=e=>{if(e.pointerType==='mouse')return;lastTouchAt=Date.now();activate(e);};}
   function syncSearchPlaceholder(player){
@@ -4891,6 +4991,7 @@ ${latest.slice(-1500)}
     nav.className='selene-velvet-navigation';
     nav.setAttribute('aria-label','Selene 导航');
     const icons={
+      playing:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
       library:'<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="15" width="7" height="5" rx="1"/><rect x="14" y="15" width="7" height="5" rx="1"/>',
       favorites:'<path d="M12 20 4.4 12a4.5 4.5 0 0 1 6.4-6.4L12 7l1.2-1.4a4.5 4.5 0 0 1 6.4 6.4Z"/>',
       queue:'<path d="M4 6h16M4 12h16M4 18h10"/><path d="m18 16 3 2-3 2Z"/>',
@@ -5048,17 +5149,20 @@ ${latest.slice(-1500)}
       player.dataset.velvetSection=section;
       const libraryTitle={velvet:'曲库',winter:'我的歌单'};
       heading.querySelector('h2').textContent=section==='library'?(libraryTitle[settings.skin]||pages.library):pages[section];
+      const activeNavPage=playing?'playing':(['mint','musicbox'].includes(settings.skin)&&section==='search'?'queue':section);
       nav.querySelectorAll('[data-velvet-page]').forEach(button=>{
-        if(button.dataset.velvetPage===(playing?'playing':section))button.setAttribute('aria-current','page');
+        if(button.dataset.velvetPage===activeNavPage)button.setAttribute('aria-current','page');
         else button.removeAttribute('aria-current');
       });
-      syncMintLayout(player);
+      syncStorybookLayout?.(player);
+      syncStorybookBanner?.(player);
     }
     function openSection(page){
       if(page==='settings'&&['winter','musicbox','mint'].includes(settings.skin)){player.querySelector('.gear').click();return;}
       if(['winter','musicbox','mint'].includes(settings.skin)){
         const settingsPanel=player.querySelector('.settings-panel');
         if(settingsPanel)settingsPanel.style.display='none';
+        player.removeAttribute('data-storybook-settings-open');
       }
       if(section==='search'&&page!=='search'&&page!=='companion')++searchRequest;
       showPage(page);
@@ -6303,38 +6407,85 @@ ${latest.slice(-1500)}
     </style>`);
     refreshVelvetAppearance();
   }
-  function syncMintVolume(player){
+  function syncStorybookVolume(player){
+    if(!player)return;
     const percent=Math.max(0,Math.min(100,Math.round(Number(player.querySelector('.volume input')?.value??settings.volume*100))));
-    const knob=player.querySelector('.selene-mint-knob'),value=player.querySelector('.selene-mint-knob-val');
-    if(knob)knob.style.transform=`rotate(${-135+percent*2.7}deg)`;
-    if(value)value.textContent=`${percent}%`;
+    const deg=-135+percent*2.7;
+    const mintKnob=player.querySelector('.selene-mint-knob'),mintVal=player.querySelector('.selene-mint-knob-val');
+    if(mintKnob)mintKnob.style.transform=`rotate(${deg}deg)`;
+    if(mintVal)mintVal.textContent=`${percent}%`;
+    const boxKnob=player.querySelector('.selene-musicbox-windup-btn'),boxVal=player.querySelector('.selene-musicbox-windup-val');
+    if(boxKnob)boxKnob.style.transform=`rotate(${deg}deg)`;
+    if(boxVal)boxVal.textContent=`${percent}%`;
   }
-  function syncMintLayout(player){
-    const bubble=player.querySelector('.selene-mint-bubble');
-    if(!bubble)return;
-    const body=player.querySelector('.body'),now=body.querySelector('.now'),meta=now.querySelector('div:not(.selene-orbit-disc)'),
-      controls=body.querySelector('.controls'),volume=body.querySelector('.volume'),volumeInput=volume.querySelector('input'),
-      lyrics=body.querySelector('.lyrics'),next=body.querySelector('.selene-mag-next'),progress=body.querySelector('.progress'),
-      wave=bubble.querySelector('.selene-mint-wave-box'),slider=body.querySelector('.selene-mint-slider'),
-      deck=body.querySelector('.selene-mint-deck'),knob=volume.querySelector('.selene-mint-knob-wrap'),
-      favorite=now.querySelector('.current-favorite'),ops=now.querySelector('.selene-mint-meta-ops'),
-      peek=player.querySelector('.selene-mint-peek'),time=body.querySelector('.time'),
-      openLyrics=now.querySelector('.selene-open-synced-lyrics'),anchor=body.querySelector('.selene-mag-progress');
-    player.querySelector('.selene-player-head>b').textContent=player.classList.contains('skin-mint')?'「Selene」Music':'♫ 「Selene」播放器';
-    if(player.classList.contains('skin-mint')&&!player.classList.contains('velvet-library')){
-      if(peek)player.append(peek);
-      bubble.insertBefore(lyrics,wave);if(next)bubble.insertBefore(next,wave);wave.append(progress,slider);
-      deck.append(controls,volume);knob.append(volumeInput);
-      meta.insertBefore(time,meta.querySelector('.reason'));ops.prepend(favorite);
+  syncStorybookBanner=function(player){
+    if(!player)return;
+    const copy=player.querySelector('.selene-storybook-banner-copy');
+    if(!copy)return;
+    const section=player.dataset.velvetSection||'library';
+    const favCount=(settings.favorites||[]).length,plCount=(settings.playlists||[]).length;
+    const isMint=player.classList.contains('skin-mint');
+    let title='我的歌单',desc='';
+    if(section==='favorites'){
+      title=isMint?'喜欢的旋律':'云朵收藏夹';
+      desc=isMint?`已收藏 ${favCount} 首`:`已收藏 ${favCount} 首晚安曲目`;
+    }else if(section==='library'){
+      title=isMint?'薄荷随身歌单':'睡衣派对歌单册';
+      desc=isMint?`网易云 / QQ / 酷狗链接与本地 MP3 · ${plCount} 个歌单`:`支持网易云 / QQ / 酷狗链接与本地 MP3 · ${plCount} 个歌单`;
     }else{
-      if(peek)now.append(peek);
-      body.insertBefore(lyrics,anchor);if(next)body.insertBefore(next,anchor);
-      controls.insertBefore(progress,controls.querySelector('.selene-moonlight-progress'));controls.append(slider);
-      body.insertBefore(controls,anchor);body.insertBefore(time,anchor);body.insertBefore(volume,anchor);
-      volume.append(volumeInput);now.insertBefore(favorite,openLyrics);
+      title=isMint?'薄荷播放队列':`播放队列 (${queue.length})`;
+      desc=isMint?`当前队列 ${queue.length} 首 · 上方可直接搜歌`:'支持实时筛选与搜索网易云 / QQ / 酷狗';
     }
-    updateCurrentFavorite();updatePlayMode();syncMintVolume(player);
-  }
+    const h3=copy.querySelector('h3'),p=copy.querySelector('p');
+    if(h3&&h3.textContent!==title)h3.textContent=title;
+    if(p&&p.textContent!==desc)p.textContent=desc;
+  };
+  syncStorybookLayout=function(player){
+    if(!player)return;
+    const bubble=player.querySelector('.selene-mint-bubble'),boxBubble=player.querySelector('.selene-musicbox-bubble-stage');
+    if(!bubble||!boxBubble)return;
+    const body=player.querySelector('.body'),now=body.querySelector('.now'),disc=now.querySelector('.selene-orbit-disc')||player.querySelector('.selene-orbit-disc'),
+      meta=now.querySelector('div:not(.selene-orbit-disc)'),controls=body.querySelector('.controls'),
+      volume=body.querySelector('.volume'),volumeInput=volume.querySelector('input'),
+      progress=body.querySelector('.progress'),wave=bubble.querySelector('.selene-mint-wave-box'),
+      mintSlider=body.querySelector('.selene-mint-slider'),deck=body.querySelector('.selene-mint-deck'),
+      knob=volume.querySelector('.selene-mint-knob-wrap'),favorite=now.querySelector('.current-favorite')||controls.querySelector('.current-favorite')||player.querySelector('.current-favorite'),
+      ops=now.querySelector('.selene-mint-meta-ops'),time=body.querySelector('.time'),
+      openLyrics=now.querySelector('.selene-open-synced-lyrics'),anchor=body.querySelector('.selene-mag-progress'),
+      boxOrb=boxBubble.querySelector('.selene-musicbox-orb'),boxTrack=body.querySelector('.selene-musicbox-progress-track'),
+      boxSlider=body.querySelector('.selene-musicbox-slider'),boxDeck=body.querySelector('.selene-musicbox-controls-card');
+    const activePlay=!player.matches('.velvet-library,.mini,.immersive');
+    const isMintPlay=activePlay&&player.classList.contains('skin-mint');
+    const isMusicboxPlay=activePlay&&player.classList.contains('skin-musicbox');
+    const headTitle=player.querySelector('.selene-player-head>b');
+    if(headTitle){
+      headTitle.textContent=player.classList.contains('skin-musicbox')?'Selene Music':'「Selene」Music';
+    }
+    if(isMintPlay){
+      if(disc&&disc.parentElement!==now)now.prepend(disc);
+      if(wave&&progress&&mintSlider){wave.append(progress,mintSlider);wave.style.setProperty('--range-fill',`${Math.max(0,Math.min(100,Number(progress.value)/10))}%`);}
+      if(deck&&controls&&volume)deck.append(controls,volume);
+      if(knob&&volumeInput)knob.append(volumeInput);
+      if(meta&&time)meta.insertBefore(time,meta.querySelector('.reason'));
+      if(ops&&favorite)ops.prepend(favorite);
+    }else if(isMusicboxPlay){
+      if(boxOrb&&disc&&disc.parentElement!==boxOrb)boxOrb.prepend(disc);
+      if(boxTrack&&progress&&boxSlider){boxTrack.append(progress,boxSlider);boxTrack.style.setProperty('--range-fill',`${Math.max(0,Math.min(100,Number(progress.value)/10))}%`);}
+      if(boxDeck&&controls&&volume)boxDeck.append(controls,volume);
+      if(volume&&volumeInput)volume.append(volumeInput);
+      if(body&&time&&anchor)body.insertBefore(time,anchor);
+      if(controls&&favorite)controls.append(favorite);
+    }else{
+      if(disc&&disc.parentElement!==now)now.prepend(disc);
+      if(controls&&progress){controls.insertBefore(progress,controls.querySelector('.selene-moonlight-progress'));controls.style.setProperty('--range-fill',`${Math.max(0,Math.min(100,Number(progress.value)/10))}%`);}
+      if(controls&&boxSlider&&mintSlider)controls.append(boxSlider,mintSlider);
+      if(body&&controls&&time&&volume&&anchor){body.insertBefore(controls,anchor);body.insertBefore(time,anchor);body.insertBefore(volume,anchor);}
+      if(volume&&volumeInput)volume.append(volumeInput);
+      if(now&&favorite&&openLyrics)now.insertBefore(favorite,openLyrics);
+    }
+    updateCurrentFavorite();updatePlayMode();syncStorybookVolume(player);
+    if(isMintPlay||isMusicboxPlay)renderStorybookLyrics(player,activeLyricIndex(audio.currentTime),true);
+  };
   function syncStorybookAppearance(player){
     const musicboxTheme=Object.hasOwn(MUSICBOX_THEMES,settings.musicboxTheme)?settings.musicboxTheme:'cream-lavender';
     const mintTheme=Object.hasOwn(MINT_THEMES,settings.mintTheme)?settings.mintTheme:'mint';
@@ -6342,10 +6493,22 @@ ${latest.slice(-1500)}
     player.dataset.musicboxTheme=musicboxTheme;
     player.dataset.mintTheme=mintTheme;
     player.dataset.mintFeel=mintFeel;
+    const roof=player.querySelector('.selene-musicbox-roof');
+    if(roof){
+      const rolling=!!settings.musicboxRoofRoll;
+      const musicboxBase=new URL(ROOT.__SELENE_MUSICBOX_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/musicbox/');
+      const url=new URL((rolling?'roof-roll':'roof-sleep')+'.gif',musicboxBase);url.search=musicboxBase.search;
+      roof.setAttribute('aria-pressed',String(rolling));
+      const img=roof.querySelector('img');
+      if(img&&img.getAttribute('src')!==url.href)img.src=url.href;
+      roof.title=rolling?'小伙伴睡香香':'点一下，翻个身';
+    }
     player.querySelectorAll('[data-musicbox-theme]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.musicboxTheme===musicboxTheme)));
     player.querySelectorAll('[data-mint-theme]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.mintTheme===mintTheme)));
     player.querySelectorAll('[data-mint-feel]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.mintFeel===mintFeel)));
-    syncMintLayout(player);
+    player.querySelectorAll('[data-storybook-size]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.storybookSize===(settings.playerSize||'m'))));
+    syncStorybookLayout(player);
+    syncStorybookBanner(player);
   }
   function installStorybookSkins(player){
     const asset=(base,file)=>{const url=new URL(file,base);url.search=base.search;return esc(url.href);};
@@ -6355,263 +6518,692 @@ ${latest.slice(-1500)}
     const mintArt=file=>asset(mintBase,file+'.gif');
     const banners=(skin,assets)=>Object.entries(assets).map(([page,file])=>`<img class="selene-storybook-banner-art selene-${skin}-art" data-storybook-page="${page}" src="${skin==='musicbox'?musicboxArt(file):mintArt(file)}" alt="" aria-hidden="true" loading="lazy" decoding="async">`).join('');
     const body=player.querySelector('.body'),heading=body.querySelector('.selene-velvet-heading'),now=body.querySelector('.now'),disc=now.querySelector('.selene-orbit-disc');
-    heading.insertAdjacentHTML('beforeend',`<div class="selene-storybook-banner" aria-hidden="true">${banners('musicbox',{favorites:'like-banner',library:'playlist-hero',queue:'queue-buddy',search:'peek',settings:'settings-banner'})}${banners('mint',{favorites:'fav-banner',library:'playlist-banner',queue:'queue-cookie',search:'peek',settings:'settings'})}</div>`);
-    player.insertAdjacentHTML('beforeend',`<button type="button" class="selene-musicbox-roof" aria-label="让屋顶的小伙伴翻个身" aria-pressed="false" title="点一下，翻个身"><i aria-hidden="true"></i><img src="${musicboxArt('roof-sleep')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></button>`);
+    heading.insertAdjacentHTML('beforeend',`<div class="selene-storybook-banner-copy"><h3></h3><p></p></div><div class="selene-storybook-banner" aria-hidden="true">${banners('musicbox',{favorites:'like-banner',library:'playlist-hero',queue:'queue-buddy',search:'queue-buddy',settings:'settings-banner'})}${banners('mint',{favorites:'fav-banner',library:'playlist-banner',queue:'queue-cookie',search:'queue-cookie',settings:'settings'})}</div>`);
+    body.querySelector('.selene-search-form')?.insertAdjacentHTML('beforeend',`<img class="selene-storybook-search-mascot selene-mint-search-dog" src="${mintArt('queue-cookie')}" alt="" aria-hidden="true" loading="lazy" decoding="async"><img class="selene-storybook-search-mascot selene-musicbox-search-buddy" src="${musicboxArt('queue-buddy')}" alt="" aria-hidden="true" loading="lazy" decoding="async">`);
+    body.insertAdjacentHTML('afterbegin','<i class="selene-mint-screw tl" aria-hidden="true"></i><i class="selene-mint-screw tr" aria-hidden="true"></i><i class="selene-mint-screw bl" aria-hidden="true"></i><i class="selene-mint-screw br" aria-hidden="true"></i>');
+    player.insertAdjacentHTML('beforeend',`<button type="button" class="selene-musicbox-roof" aria-label="让屋顶的小伙伴翻个身" aria-pressed="false" title="点一下，翻个身"><i aria-hidden="true"></i><img src="${musicboxArt('roof-sleep')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></button><div class="selene-musicbox-edge-peek" aria-hidden="true"><img src="${musicboxArt('peek')}" alt="" loading="lazy" decoding="async"></div><span class="selene-mint-peek" aria-hidden="true"><img src="${mintArt('peek')}" alt="" decoding="async"></span>`);
     const roof=player.querySelector('.selene-musicbox-roof');
     roof.onclick=()=>{
-      const rolling=roof.getAttribute('aria-pressed')!=='true';
-      roof.setAttribute('aria-pressed',String(rolling));
-      roof.querySelector('img').src= musicboxArt(rolling?'roof-roll':'roof-sleep');
-      roof.title=rolling?'小伙伴睡香香':'点一下，翻个身';
+      settings.musicboxRoofRoll=!settings.musicboxRoofRoll;
+      const checkbox=player.querySelector('.settings-panel [name="musicboxRoofRoll"]');
+      if(checkbox)checkbox.checked=settings.musicboxRoofRoll;
+      syncStorybookAppearance(player);save();
     };
     disc.insertAdjacentHTML('beforeend',`<img class="selene-storybook-default selene-musicbox-default" src="${musicboxArt('default-cover')}" alt="" aria-hidden="true" loading="lazy" decoding="async"><img class="selene-storybook-default selene-mint-default" src="${mintArt('default-cover')}" alt="" aria-hidden="true" decoding="async"><img class="selene-mint-clover" src="${mintArt('clover')}" alt="" aria-hidden="true" decoding="async">`);
-    now.insertAdjacentHTML('beforeend',`<span class="selene-musicbox-buddies" aria-hidden="true"><img src="${musicboxArt('peek')}" alt="" loading="lazy" decoding="async"><img src="${musicboxArt('tail')}" alt="" loading="lazy" decoding="async"><img src="${musicboxArt('bubble')}" alt="" loading="lazy" decoding="async"></span><span class="selene-mint-peek" aria-hidden="true"><img src="${mintArt('peek')}" alt="" decoding="async"></span>`);
+    now.insertAdjacentHTML('afterbegin',`<div class="selene-musicbox-bubble-stage"><span class="selene-musicbox-spark s1" aria-hidden="true"></span><span class="selene-musicbox-spark s2" aria-hidden="true"></span><span class="selene-musicbox-spark s3" aria-hidden="true"></span><img class="selene-musicbox-tail" src="${musicboxArt('tail')}" alt="" aria-hidden="true" loading="lazy" decoding="async"><div class="selene-musicbox-orb"></div><img class="selene-musicbox-bubble-buddy" src="${musicboxArt('bubble')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></div>`);
+    const meta=now.querySelector('div:not(.selene-orbit-disc):not(.selene-musicbox-bubble-stage)');
+    meta?.querySelector('.artist')?.insertAdjacentHTML('afterend','<span class="selene-musicbox-source"></span>');
+    meta?.insertAdjacentHTML('beforeend','<div class="selene-mint-meta-ops"><button type="button" class="selene-mint-mode" data-mode="loop">循环</button></div>');
     body.querySelector('.controls').insertAdjacentHTML('beforeend',`<span class="selene-storybook-progress-buddy selene-musicbox-slider" aria-hidden="true"><img src="${musicboxArt('slider')}" alt="" loading="lazy" decoding="async"></span><span class="selene-storybook-progress-buddy selene-mint-slider" aria-hidden="true"><img src="${mintArt('slider')}" alt="" decoding="async"></span>`);
-    body.querySelector('.volume').insertAdjacentHTML('beforeend',`<div class="selene-mint-knob-wrap" title="拖动调节音量"><div class="selene-mint-knob"></div><span class="selene-mint-knob-val"></span></div><img class="selene-mint-volume-art" src="${mintArt('volume-angel')}" alt="" aria-hidden="true" decoding="async">`);
+    body.querySelector('.volume').insertAdjacentHTML('beforeend',`<div class="selene-mint-knob-wrap" title="上下拖动或滚轮调节音量"><div class="selene-mint-knob"></div><span class="selene-mint-knob-val"></span></div><img class="selene-mint-volume-art" src="${mintArt('volume-angel')}" alt="" aria-hidden="true" decoding="async"><div class="selene-musicbox-windup-box" title="上下拖动或滚轮拧动金色发条调节音量"><button type="button" class="selene-musicbox-windup-btn" aria-label="八音盒发条音量"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="8.5" r="3.2"/><circle cx="16.5" cy="8.5" r="3.2"/><path d="M12 10.5V20"/><path d="M9.5 17h5"/></svg></button><span class="selene-musicbox-windup-val"></span></div>`);
     const mintControls=body.querySelector('.controls'),mintPlayButton=mintControls.querySelector('[data-c=play]'),mintNextButton=mintControls.querySelector('[data-c=next]');
     mintPlayButton.insertAdjacentHTML('beforebegin','<button type="button" class="selene-mint-seek" data-c="back" title="快退10秒" aria-label="快退10秒">-10</button>');
     mintNextButton.insertAdjacentHTML('beforebegin','<button type="button" class="selene-mint-seek" data-c="forward" title="快进10秒" aria-label="快进10秒">+10</button>');
-    now.querySelector('div:not(.selene-orbit-disc)').insertAdjacentHTML('beforeend','<div class="selene-mint-meta-ops"><button type="button" class="selene-mint-mode" data-mode="loop">循环</button></div>');
     const waveHeights=[28,45,62,38,76,90,54,40,84,96,65,48,72,88,52,36,78,94,60,42,82,70,46,92,66,38,74,56,84,48,62,40,54,30];
-    body.insertAdjacentHTML('beforeend',`<section class="selene-mint-bubble" aria-label="同步歌词"><div class="selene-mint-wave-box"><div class="selene-mint-wave-bars" aria-hidden="true">${waveHeights.map(height=>`<i style="height:${height}%"></i>`).join('')}</div></div></section><div class="selene-mint-deck"></div>`);
+    body.insertAdjacentHTML('beforeend',`
+      <section class="selene-mint-bubble" aria-label="同步歌词">
+        <div class="selene-mint-lyrics selene-storybook-lyrics" aria-live="polite"><div class="selene-storybook-lyric-empty">暂无歌词</div></div>
+        <div class="selene-mint-wave-box"><div class="selene-mint-wave-bars" aria-hidden="true">${waveHeights.map(height=>`<i style="height:${height}%"></i>`).join('')}</div></div>
+      </section>
+      <div class="selene-mint-deck"></div>
+      <section class="selene-musicbox-lyrics-card" aria-label="同步歌词">
+        <div class="selene-musicbox-lyrics selene-storybook-lyrics" aria-live="polite"><div class="selene-storybook-lyric-empty">暂无歌词</div></div>
+      </section>
+      <div class="selene-musicbox-progress-wrap">
+        <div class="selene-musicbox-progress-track"><div class="selene-musicbox-progress-fill" aria-hidden="true"></div></div>
+        <div class="selene-musicbox-time" aria-hidden="true"><span>00:00</span><span>00:00</span></div>
+      </div>
+      <div class="selene-musicbox-controls-card"></div>
+    `);
     body.querySelector('.selene-mint-mode').onclick=()=>mintControls.querySelector('[data-c=mode]').click();
-    body.querySelector('.volume input').addEventListener('input',()=>syncMintVolume(player));
+    const volumeInput=body.querySelector('.volume input');
+    volumeInput.addEventListener('input',()=>syncStorybookVolume(player));
+    const applyVolumePercent=percent=>{
+      const clamped=Math.max(0,Math.min(100,Math.round(percent)));
+      volumeInput.value=String(clamped);
+      volumeInput.style.setProperty('--range-fill',`${clamped}%`);
+      audio.volume=clamped/100;
+      settings.volume=audio.volume;
+      syncStorybookVolume(player);
+      save();
+    };
+    const bindRotaryVolume=(handle,label)=>{
+      if(!handle)return;
+      let drag=null;
+      handle.addEventListener('pointerdown',e=>{
+        if(e.pointerType==='mouse'&&e.button!==0)return;
+        drag={id:e.pointerId,y:e.clientY,start:Math.round((settings.volume??.7)*100)};
+        handle.setPointerCapture?.(e.pointerId);
+        e.preventDefault();
+      });
+      handle.addEventListener('pointermove',e=>{
+        if(!drag||e.pointerId!==drag.id)return;
+        applyVolumePercent(drag.start+(drag.y-e.clientY)*0.8);
+      });
+      const finish=e=>{if(drag&&e.pointerId===drag.id){try{handle.releasePointerCapture?.(drag.id);}catch{}drag=null;}};
+      handle.addEventListener('pointerup',finish);
+      handle.addEventListener('pointercancel',finish);
+      handle.addEventListener('wheel',e=>{
+        e.preventDefault();
+        applyVolumePercent(Math.round((settings.volume??.7)*100)+(e.deltaY<0?5:-5));
+      },{passive:false});
+      if(label){
+        label.addEventListener('click',e=>{
+          e.stopPropagation();
+          const cur=Math.round((settings.volume??.7)*100);
+          applyVolumePercent(cur>0?0:75);
+        });
+      }
+    };
+    bindRotaryVolume(body.querySelector('.selene-mint-knob-wrap'),body.querySelector('.selene-mint-knob-val'));
+    bindRotaryVolume(body.querySelector('.selene-musicbox-windup-btn'),body.querySelector('.selene-musicbox-windup-val'));
+
+    // 点击任意多行歌词句跳转播放进度
+    const bindLyricSeek=box=>{
+      box?.addEventListener('click',e=>{
+        const row=e.target.closest('[data-lyric-index]');if(!row)return;
+        const line=lyricTimeline[Number(row.dataset.lyricIndex)],duration=Number(audio.duration);
+        if(line&&Number.isFinite(duration)&&line.time<=duration){audio.currentTime=line.time;paintTime();updateMediaPosition(true);}
+      });
+    };
+    bindLyricSeek(body.querySelector('.selene-mint-lyrics'));
+    bindLyricSeek(body.querySelector('.selene-musicbox-lyrics'));
+
+    // Web Audio 按键音效（薄荷双轴体音 + 八音盒正弦音）
+    let storybookAudioCtx=null;
+    const playStorybookSound=(heavy=false)=>{
+      const isMint=player.classList.contains('skin-mint'),isBox=player.classList.contains('skin-musicbox');
+      if((!isMint&&!isBox)||(isMint&&settings.mintKeySound===false)||(isBox&&settings.musicboxChime===false))return;
+      try{
+        const AC=ROOT.AudioContext||ROOT.webkitAudioContext;if(!AC)return;
+        if(!storybookAudioCtx)storybookAudioCtx=new AC();
+        if(storybookAudioCtx.state==='suspended')storybookAudioCtx.resume().catch(()=>{});
+        const now=storybookAudioCtx.currentTime;
+        if(isBox){
+          const osc=storybookAudioCtx.createOscillator(),gain=storybookAudioCtx.createGain();
+          const freq=heavy?880:740;
+          osc.type='sine';osc.frequency.setValueAtTime(freq,now);osc.frequency.exponentialRampToValueAtTime(freq*1.008,now+0.12);
+          gain.gain.setValueAtTime(0.001,now);gain.gain.exponentialRampToValueAtTime(0.05,now+0.015);gain.gain.exponentialRampToValueAtTime(0.0001,now+0.22);
+          osc.connect(gain).connect(storybookAudioCtx.destination);osc.start(now);osc.stop(now+0.23);
+          return;
+        }
+        const isMech=settings.mintFeel==='mech';
+        const osc=storybookAudioCtx.createOscillator(),g1=storybookAudioCtx.createGain();
+        osc.type='triangle';
+        osc.frequency.setValueAtTime(isMech?(heavy?240:320):(heavy?185:230),now);
+        osc.frequency.exponentialRampToValueAtTime(isMech?90:68,now+0.03);
+        g1.gain.setValueAtTime(isMech?0.11:0.13,now);g1.gain.exponentialRampToValueAtTime(0.001,now+0.036);
+        osc.connect(g1).connect(storybookAudioCtx.destination);osc.start(now);osc.stop(now+0.04);
+      }catch{}
+    };
+    player.addEventListener('pointerdown',e=>{
+      const btn=e.target.closest('button');
+      if(!btn||player.matches('.mini,.immersive'))return;
+      playStorybookSound(btn.dataset.c==='play');
+    });
+
     const musicbox=`#${ID}.skin-musicbox:not(.mini):not(.immersive)`;
     const musicboxPlay=`${musicbox}:not(.velvet-library)`,musicboxLibrary=`${musicbox}.velvet-library`;
+    const musicboxAll=`${musicboxPlay},${musicboxLibrary}`;
     const mint=`#${ID}.skin-mint:not(.mini):not(.immersive)`;
     const mintPlay=`${mint}:not(.velvet-library)`,mintLibrary=`${mint}.velvet-library`;
+    const mintAll=`${mintPlay},${mintLibrary}`;
     const storybook=`#${ID}:is(.skin-musicbox,.skin-mint):not(.mini):not(.immersive)`;
     const storybookLibrary=`${storybook}.velvet-library`;
+    const storybookAll=`${storybook},${storybookLibrary}`;
+    const mintSettingsOpen=`${mintAll}:is([data-storybook-settings-open],:has(>.settings-panel[style*="display: block"]))`;
+    const musicboxSettingsOpen=`${musicboxAll}:is([data-storybook-settings-open],:has(>.settings-panel[style*="display: block"]))`;
+    const storybookSettingsOpen=`${mintSettingsOpen},${musicboxSettingsOpen}`;
     DOC.head.insertAdjacentHTML('beforeend',`<style id="${ID}-storybook-style">
-      #${ID} :is(.selene-storybook-banner,.selene-musicbox-roof,.selene-storybook-default,.selene-mint-clover,.selene-musicbox-buddies,.selene-mint-peek,.selene-storybook-progress-buddy,.selene-mint-volume-art,.selene-storybook-options,.selene-mint-bubble,.selene-mint-deck,.selene-mint-meta-ops,.selene-mint-knob-wrap,.selene-mint-seek){display:none!important}
-      ${storybook}{
-        --storybook-font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
-        --smp-text:var(--storybook-ink);--smp-muted:var(--storybook-sub);--smp-head-text:var(--storybook-ink);
-        --smp-control-bg:var(--storybook-soft);--smp-control-border:var(--storybook-border);
-        --smp-input-bg:var(--storybook-card);--smp-settings-bg:var(--storybook-card);--smp-switch:var(--storybook-accent);
-        overflow:hidden!important;min-height:0!important;color:var(--storybook-ink)!important;color-scheme:light!important;
-        font-family:var(--storybook-font)!important;border:1.5px solid var(--storybook-border)!important;
-        border-radius:28px!important;background:var(--storybook-bg)!important;
-        box-shadow:0 20px 54px var(--storybook-shadow)!important;letter-spacing:0!important;
+      #${ID} :is(.selene-storybook-banner,.selene-storybook-banner-copy,.selene-storybook-search-mascot,.selene-mint-screw,.selene-musicbox-roof,.selene-musicbox-edge-peek,.selene-storybook-default,.selene-mint-clover,.selene-mint-peek,.selene-storybook-progress-buddy,.selene-mint-volume-art,.selene-storybook-options,.selene-mint-bubble,.selene-mint-deck,.selene-mint-meta-ops,.selene-mint-knob-wrap,.selene-mint-seek,.selene-musicbox-bubble-stage,.selene-musicbox-source,.selene-musicbox-lyrics-card,.selene-musicbox-progress-wrap,.selene-musicbox-controls-card,.selene-musicbox-windup-box){display:none!important}
+      ${storybookAll}{
+        --storybook-font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+        --smp-text:var(--storybook-ink)!important;--smp-muted:var(--storybook-sub)!important;--smp-head-text:var(--storybook-ink)!important;
+        --smp-control-bg:var(--storybook-soft)!important;--smp-control-border:var(--storybook-border)!important;
+        --smp-input-bg:var(--storybook-input,var(--storybook-card))!important;--smp-settings-bg:var(--storybook-card)!important;--smp-switch:var(--storybook-accent)!important;
+        overflow:visible!important;contain:layout style!important;min-height:0!important;
+        color:var(--storybook-ink)!important;color-scheme:light!important;
+        font-family:var(--storybook-font)!important;letter-spacing:0!important;
       }
-      ${storybook}::before,${storybook}::after{display:none!important}
-      ${storybook}>.selene-player-head{
+      ${storybookAll}::before,${storybookAll}::after{display:none!important}
+      ${storybookAll}>.selene-player-head{
         --velvet-toolbar-ink:var(--storybook-ink);--velvet-toolbar-accent:var(--storybook-accent);
-        height:45px!important;padding:0 12px!important;background:color-mix(in srgb,var(--storybook-card) 74%,transparent)!important;
-        border-bottom:1px solid var(--storybook-border)!important;letter-spacing:0!important;
+        letter-spacing:0!important;border-bottom:0!important;background:transparent!important;
       }
-      ${storybook}>.selene-player-head>b{font:700 14px/1.2 var(--storybook-font)!important;letter-spacing:0!important}
-      ${storybook}>.selene-player-head button{border-radius:999px!important}
-      ${storybook}>.body{
-        position:relative;isolation:isolate;min-height:0!important;background:transparent!important;
+      ${storybookAll}>.selene-player-head>b{letter-spacing:0!important}
+      ${storybookAll}>.selene-player-head button{border-radius:999px!important}
+      ${storybookAll}>.body{
+        position:relative!important;isolation:isolate;min-height:0!important;background:transparent!important;
         backdrop-filter:none!important;font-family:var(--storybook-font);scrollbar-width:thin;
       }
-      ${storybook} .now :is(.title,.artist,.reason,.status){letter-spacing:0!important}
-      ${storybook} .now .title{font-family:var(--storybook-font)!important;color:var(--storybook-ink)!important}
-      ${storybook} .now .artist{font-family:var(--storybook-font)!important;color:var(--storybook-sub)!important}
-      ${storybook} .now :is(.reason,.status){color:var(--storybook-sub)!important}
-      ${storybook} .now>.current-favorite{color:var(--storybook-accent)!important}
-      ${storybook} .controls button{font-family:var(--storybook-font)!important;color:var(--storybook-ink)!important}
-      ${storybook} .controls input,.volume input{accent-color:var(--storybook-accent)!important}
-      ${storybook} :is(.settings-panel,.settings-panel .set-card){
-        color:var(--storybook-ink)!important;border-color:var(--storybook-border)!important;
-        background:var(--storybook-card)!important;font-family:var(--storybook-font)!important;
-      }
-      ${storybook} .settings-panel{inset:45px 0 0!important}
-      ${storybook} .settings-panel h3{color:var(--storybook-ink)!important;font-family:var(--storybook-font)!important;letter-spacing:0!important}
-      ${storybook} .settings-panel :is(select,input){accent-color:var(--storybook-accent)}
-      ${storybook} .settings-panel .selene-storybook-options{display:grid!important;gap:9px;margin:12px 0 0;padding:10px!important}
-      ${storybook}.skin-musicbox .settings-panel .selene-mint-options,${storybook}.skin-mint .settings-panel .selene-musicbox-options{display:none!important}
-      ${storybook} .selene-storybook-options legend{padding-inline:5px;font:700 14px/1.3 var(--storybook-font)}
-      ${storybook} .selene-storybook-theme-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-      ${storybook} .selene-storybook-theme-grid>button{display:grid;justify-items:center;gap:5px;min-width:0;padding:6px 3px!important;font-size:11px!important}
-      ${storybook} .selene-storybook-theme-grid i{display:block;width:100%;height:24px;border:1px solid var(--storybook-border);border-radius:7px;background:var(--storybook-bg)}
-      ${storybook} .selene-storybook-theme-grid [data-swatch=lavender-mist]{background:linear-gradient(135deg,#e5dcf8,#bcace5)}
-      ${storybook} .selene-storybook-theme-grid [data-swatch=strawberry-cloud]{background:linear-gradient(135deg,#fff8e9,#f2c6d7)}
-      ${storybook} .selene-storybook-theme-grid [data-swatch=mint]{background:linear-gradient(135deg,#d7f1ed,#fff)}
-      ${storybook} .selene-storybook-theme-grid [data-swatch=peach]{background:linear-gradient(135deg,#fbdde5,#fff8f4)}
-      ${storybook} .selene-storybook-theme-grid [data-swatch=night]{background:linear-gradient(135deg,#25323d,#668e94)}
-      ${storybook} .selene-storybook-options button[aria-pressed=true]{outline:2px solid var(--storybook-accent);outline-offset:-2px;background:var(--storybook-soft)!important}
-      ${storybook} .selene-storybook-feels{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-      ${storybook} .selene-storybook-feels button{background:var(--storybook-soft)!important;color:var(--storybook-ink)!important}
+      ${storybookAll} .now :is(.title,.artist,.reason,.status){letter-spacing:0!important}
+      ${storybookAll} .now .title{font-family:var(--storybook-font)!important;color:var(--storybook-ink)!important}
+      ${storybookAll} .now .artist{font-family:var(--storybook-font)!important;color:var(--storybook-sub)!important}
+      ${storybookAll} .now :is(.reason,.status){color:var(--storybook-sub)!important}
+      ${storybookAll} .controls button{font-family:var(--storybook-font)!important;color:var(--storybook-ink)!important}
+      ${storybookAll} .controls input,.volume input{accent-color:var(--storybook-accent)!important}
 
-      ${musicbox}{
-        height:min(600px,calc(100vh - 28px))!important;
-        --storybook-bg:linear-gradient(165deg,#fffdf4 0%,#f3edff 55%,#e9e0f8 100%);
-        --storybook-card:#fffdf9ed;--storybook-soft:#eee7f8;--storybook-ink:#514666;--storybook-sub:#8c80a2;
-        --storybook-accent:#8b76c2;--storybook-border:#cfc2e2;--storybook-shadow:#6f5c9729;--storybook-play:#9a86ce;
+      /* ===== 多行同步滚动歌词（两套皮肤共用核心容器） ===== */
+      ${storybookAll} .selene-storybook-lyrics{
+        flex:1 1 auto!important;min-height:0!important;width:100%!important;
+        overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:none;
+        display:flex!important;flex-direction:column!important;align-items:center!important;gap:5px!important;
+        padding:var(--storybook-lyric-pad,14px) 4px!important;text-align:center!important;
+        mask-image:linear-gradient(transparent 0%,#000 16%,#000 84%,transparent 100%);
+        -webkit-mask-image:linear-gradient(transparent 0%,#000 16%,#000 84%,transparent 100%);
       }
-      ${musicbox}[data-musicbox-theme=lavender-mist]{
-        --storybook-bg:linear-gradient(165deg,#f6f1ff 0%,#e5dcf6 58%,#fff8e8 100%);
-        --storybook-card:#faf6fff2;--storybook-soft:#ded3f2;--storybook-ink:#4e416b;--storybook-sub:#80739d;
-        --storybook-accent:#715bb0;--storybook-border:#bba9d9;--storybook-play:#7963b7;
+      ${storybookAll} .selene-storybook-lyrics::-webkit-scrollbar{display:none}
+      ${storybookAll} .selene-storybook-lyric-empty{
+        margin:auto!important;color:var(--storybook-sub)!important;font:600 calc(13px * var(--text-scale,1))/1.5 var(--storybook-font)!important;
       }
-      ${musicbox}[data-musicbox-theme=strawberry-cloud]{
-        --storybook-bg:linear-gradient(165deg,#fffdf3 0%,#fff0f5 52%,#f1e8fb 100%);
-        --storybook-card:#fffdfbef;--storybook-soft:#fae5ed;--storybook-ink:#593f4e;--storybook-sub:#987385;
-        --storybook-accent:#ce789b;--storybook-border:#e4b7c9;--storybook-shadow:#ad6d8926;--storybook-play:#d789a8;
+      ${storybookAll} .selene-storybook-lyric-line{
+        display:flex!important;flex-direction:column!important;align-items:center!important;gap:2px!important;
+        width:100%!important;max-width:100%!important;min-height:0!important;height:auto!important;margin:0!important;padding:4px 8px!important;
+        border:0!important;border-radius:10px!important;background:transparent!important;box-shadow:none!important;
+        color:var(--storybook-sub)!important;opacity:.52!important;transform:none!important;cursor:pointer!important;
+        transition:opacity .22s ease,color .22s ease,background-color .2s ease!important;
       }
-      ${musicboxPlay}>.body{
-        display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto auto;
-        gap:6px!important;padding:57px 18px 14px!important;overflow:auto!important;
+      ${storybookAll} .selene-storybook-lyric-line:hover{background:color-mix(in srgb,var(--storybook-accent) 10%,transparent)!important;opacity:.88!important}
+      ${storybookAll} .selene-storybook-lyric-line.is-near{opacity:.78!important}
+      ${storybookAll} .selene-storybook-lyric-line.is-active{opacity:1!important;color:var(--storybook-ink)!important}
+      ${storybookAll} .selene-storybook-lyric-line .lyric-original{
+        display:block!important;width:100%!important;font:650 calc(12.5px * var(--text-scale,1))/1.38 var(--storybook-font)!important;
+        white-space:normal!important;overflow-wrap:anywhere!important;color:inherit!important;
       }
-      ${musicboxPlay}>.body>:is(.selene-velvet-back,.selene-velvet-heading){display:none!important}
-      ${musicboxPlay}>.body>.now{
-        grid-area:1/1/2/2;position:relative;display:grid!important;grid-template-columns:34px minmax(0,1fr) 34px;
-        grid-template-rows:auto auto;gap:9px 6px!important;min-height:235px!important;margin:0!important;padding:4px 0 0!important;
-        text-align:center!important;background:transparent!important;
+      ${storybookAll} .selene-storybook-lyric-line.is-active .lyric-original{
+        font-size:calc(14px * var(--text-scale,1))!important;font-weight:800!important;color:var(--storybook-ink)!important;
       }
-      ${musicboxPlay} .now>.selene-orbit-disc{
-        grid-area:1/1/2/-1;align-self:center;width:clamp(130px,40cqw,166px)!important;height:auto!important;
-        border:7px solid var(--storybook-card)!important;border-radius:50%!important;outline:1.5px solid var(--storybook-border)!important;
-        background:var(--storybook-soft)!important;box-shadow:0 8px 22px var(--storybook-shadow)!important;
+      ${storybookAll} .selene-storybook-lyric-line .lyric-translation{
+        display:block!important;width:100%!important;font:500 calc(11px * var(--text-scale,1))/1.32 var(--storybook-font)!important;
+        white-space:normal!important;overflow-wrap:anywhere!important;color:var(--storybook-sub)!important;
       }
-      ${musicboxPlay} .now>.selene-orbit-disc::after{
-        content:'';position:absolute;z-index:3;inset:50% auto auto 50%;width:17px;height:17px;transform:translate(-50%,-50%);
-        border:4px solid var(--storybook-card);border-radius:50%;background:var(--storybook-accent);box-shadow:0 0 0 1px var(--storybook-border);pointer-events:none;
+      ${storybookAll} .selene-storybook-lyric-line.is-active .lyric-translation{
+        color:color-mix(in srgb,var(--storybook-ink) 78%,var(--storybook-sub))!important;
       }
-      ${musicboxPlay} .now>div:not(.selene-orbit-disc){grid-area:2/2/3/3;align-items:center;align-self:center}
-      ${musicboxPlay} .now .title{font-size:calc(clamp(17px,5cqw,22px) * var(--text-scale,1))!important;font-weight:750!important}
-      ${musicboxPlay} .now .artist{font-size:12px!important}
-      ${musicboxPlay} .now>.current-favorite{grid-area:2/1/3/2;align-self:center;justify-self:center;width:31px!important;height:31px!important;padding:0!important;border-radius:50%!important;background:var(--storybook-card)!important}
-      ${musicboxPlay} .now>.selene-open-synced-lyrics{grid-area:2/3/3/4;display:grid!important;place-items:center;width:31px!important;height:31px!important;padding:0!important;border-radius:50%!important;background:var(--storybook-card)!important;color:var(--storybook-accent)!important}
-      ${musicboxPlay}>.body>.lyrics{
-        grid-area:2/1/3/2;min-height:46px!important;max-height:64px!important;margin:0!important;padding:9px 42px!important;
-        border:1px solid var(--storybook-border)!important;border-radius:18px!important;background:var(--storybook-card)!important;
-        color:var(--storybook-ink)!important;text-align:center!important;font:650 calc(13px * var(--text-scale,1))/1.45 var(--storybook-font)!important;
+
+      /* ===== 空态萌图 ===== */
+      ${storybookLibrary} .list>.selene-storybook-empty{
+        display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+        gap:8px!important;padding:26px 12px!important;border:0!important;text-align:center!important;cursor:default!important;
       }
-      ${musicboxPlay}>.body>.selene-mag-next:not(:empty){
-        display:block!important;grid-area:3/1/4/2;min-height:18px;margin:-2px 0 0!important;padding:0 20px!important;overflow:hidden;
-        color:var(--storybook-sub)!important;text-align:center!important;white-space:nowrap!important;text-overflow:ellipsis;font:500 11px/1.5 var(--storybook-font)!important;
+      ${storybookLibrary} .selene-storybook-empty>img{width:74px!important;height:74px!important;flex:none!important;object-fit:contain!important;border-radius:0!important}
+      ${storybookLibrary} .selene-storybook-empty>span{font-size:12px!important;color:var(--storybook-sub)!important}
+
+      /* ===== 独立设置面板（内嵌舞台区，绝不覆盖外框与底栏，彻底适配深浅配色） ===== */
+      ${storybookAll} .settings-panel{
+        position:absolute!important;z-index:22!important;overflow-y:auto!important;overflow-x:hidden!important;
+        background:var(--storybook-settings-bg,var(--storybook-bg))!important;
+        color:var(--storybook-ink)!important;padding:12px 14px 14px!important;box-shadow:none!important;backdrop-filter:none!important;
       }
-      ${musicboxPlay}>.body>.controls{
-        grid-area:4/1/5/2;position:relative;display:grid!important;grid-template-columns:repeat(5,42px)!important;
-        grid-template-rows:18px 48px!important;justify-content:center;gap:3px 5px!important;margin:2px 0 0!important;padding:0!important;
+      ${storybookAll} .settings-panel .settings-heading{
+        display:flex!important;align-items:center!important;justify-content:space-between!important;
+        margin-bottom:10px!important;padding-bottom:8px!important;border-bottom:1px solid var(--storybook-border)!important;
       }
-      ${musicboxPlay} .controls .progress{grid-area:1/1/2/-1!important;width:100%!important;height:18px!important}
-      ${musicboxPlay} .controls button{grid-row:2!important;width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;padding:0!important;border:1px solid var(--storybook-border)!important;border-radius:14px!important;background:var(--storybook-card)!important;box-shadow:0 3px 0 color-mix(in srgb,var(--storybook-border) 70%,transparent)!important}
-      ${musicboxPlay} .controls [data-c=play]{width:46px!important;height:46px!important;min-width:46px!important;min-height:46px!important;margin-top:-3px!important;border-radius:50%!important;background:var(--storybook-play)!important;color:#fffdf8!important;font-size:19px!important}
-      ${musicboxPlay}>.body>.time{grid-area:5/1/6/2;margin:0!important;padding:0!important;color:var(--storybook-sub)!important;text-align:center!important;font-size:11px!important}
-      ${musicboxPlay}>.body>.volume{
-        grid-area:6/1/7/2;position:relative;justify-self:stretch!important;width:auto!important;min-height:32px;margin:0!important;padding:0 30px 0 36px!important;gap:8px!important;
-        color:var(--storybook-sub)!important;font-size:11px!important;
+      ${storybookAll} .settings-panel .settings-heading h3{color:var(--storybook-ink)!important;font-family:var(--storybook-font)!important;font-size:15px!important;font-weight:800!important;letter-spacing:0!important}
+      ${storybookAll} .settings-panel .settings-heading [data-x]{
+        color:var(--storybook-ink)!important;background:var(--storybook-soft)!important;border:1px solid var(--storybook-border)!important;
       }
-      ${musicboxPlay}>.body>.volume::before{content:'♫';position:absolute;left:4px;display:grid;place-items:center;width:27px;height:27px;border:2px solid #c6a766;border-radius:50%;color:#a98843;background:#fff7da;box-shadow:inset 0 0 0 3px #fff9}
-      ${musicboxPlay}>.body>.volume::after{content:'';position:absolute;left:23px;width:17px;height:5px;border:2px solid #c6a766;border-left:0;border-radius:0 5px 5px 0;transform:rotate(-28deg);pointer-events:none}
-      ${musicboxPlay}>.body>:is(.selene-video-inline,.selene-playback-notice){grid-column:1}
-      ${musicboxPlay}>.selene-musicbox-roof{
-        display:block!important;position:absolute;z-index:5;top:42px;left:50%;width:164px;height:65px;transform:translateX(-50%)!important;
+      ${storybookAll} .settings-panel [data-player-version]{
+        color:var(--storybook-sub)!important;border-color:var(--storybook-border)!important;background:var(--storybook-soft)!important;
+      }
+      ${storybookAll} .settings-panel .set-grid{margin:10px 0 4px!important;gap:10px!important}
+      ${storybookAll} .settings-panel .set-card{
+        background:var(--storybook-card)!important;border:1.5px solid var(--storybook-border)!important;
+        border-radius:16px!important;color:var(--storybook-ink)!important;box-shadow:none!important;font-family:var(--storybook-font)!important;
+      }
+      ${storybookAll} .settings-panel :is(label,span,b,strong,h4,output,legend){color:var(--storybook-ink)!important;-webkit-text-fill-color:var(--storybook-ink)!important}
+      ${storybookAll} .settings-panel small{color:var(--storybook-sub)!important;-webkit-text-fill-color:var(--storybook-sub)!important}
+      ${storybookAll} .settings-panel :is(select,input:not([type=checkbox])){
+        background:var(--storybook-input,var(--storybook-card))!important;color:var(--storybook-ink)!important;
+        -webkit-text-fill-color:var(--storybook-ink)!important;border:1.5px solid var(--storybook-border)!important;border-radius:10px!important;
+      }
+      ${storybookAll} .settings-panel button{
+        background:var(--storybook-soft)!important;color:var(--storybook-ink)!important;
+        -webkit-text-fill-color:var(--storybook-ink)!important;border:1.5px solid var(--storybook-border)!important;border-radius:10px!important;
+      }
+      ${storybookAll} .settings-panel [data-keepalive-card],${storybookAll} .settings-panel [data-keepalive-card].keepalive-running{
+        background:var(--storybook-card)!important;border-color:var(--storybook-border)!important;color:var(--storybook-ink)!important;color-scheme:inherit!important;
+      }
+      ${storybookAll} .settings-panel input[type=checkbox]{
+        background:color-mix(in srgb,var(--storybook-sub) 26%,transparent)!important;border:1px solid var(--storybook-border)!important;
+      }
+      ${storybookAll} .settings-panel input[type=checkbox]:checked{background:var(--storybook-accent)!important;border-color:transparent!important}
+      ${storybookAll} .settings-panel input[type=checkbox]::before{background:#fff!important}
+      ${storybookAll} .settings-panel .selene-storybook-options{display:grid!important;gap:9px!important;margin:0 0 10px!important;padding:11px 12px!important}
+      ${storybookAll}.skin-musicbox .settings-panel .selene-mint-options,${storybookAll}.skin-mint .settings-panel .selene-musicbox-options{display:none!important}
+      ${storybookAll} .selene-storybook-options legend{padding-inline:5px!important;font:800 12px/1.3 var(--storybook-font)!important;color:var(--storybook-accent)!important;-webkit-text-fill-color:var(--storybook-accent)!important}
+      ${storybookAll} .selene-storybook-set-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;padding:6px 8px!important;border-radius:12px!important;background:var(--storybook-soft)!important}
+      ${storybookAll} .selene-storybook-set-head b{display:block!important;font-size:13px!important;font-weight:800!important}
+      ${storybookAll} .selene-storybook-set-head small{display:block!important;font-size:10.5px!important}
+      ${storybookAll} .selene-storybook-set-head img{width:42px!important;height:42px!important;flex:none!important;object-fit:contain!important}
+      ${storybookAll} .selene-storybook-sublabel{font-size:11px!important;font-weight:700!important;color:var(--storybook-sub)!important;-webkit-text-fill-color:var(--storybook-sub)!important}
+      ${storybookAll} .selene-storybook-theme-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}
+      ${storybookAll} .selene-musicbox-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+      ${storybookAll} .selene-storybook-theme-grid>button{display:grid!important;justify-items:center!important;gap:4px!important;min-width:0!important;padding:6px 4px!important;font-size:11px!important;background:var(--storybook-input,var(--storybook-card))!important}
+      ${storybookAll} .selene-storybook-theme-grid i{display:block!important;width:100%!important;height:20px!important;border:1px solid var(--storybook-border)!important;border-radius:6px!important;background:linear-gradient(135deg,#fff5d6,#c7b8f0)}
+      ${storybookAll} .selene-storybook-theme-grid [data-swatch=lavender-mist]{background:linear-gradient(135deg,#e5dcf8,#bcace5)}
+      ${storybookAll} .selene-storybook-theme-grid [data-swatch=strawberry-cloud]{background:linear-gradient(135deg,#fff8e9,#f2c6d7)}
+      ${storybookAll} .selene-storybook-theme-grid [data-swatch=starry-lullaby]{background:linear-gradient(135deg,#2b2540,#dfb25c)}
+      ${storybookAll} .selene-storybook-theme-grid [data-swatch=mint]{background:linear-gradient(135deg,#d7f1ed,#fff)}
+      ${storybookAll} .selene-storybook-theme-grid [data-swatch=peach]{background:linear-gradient(135deg,#fbdde5,#fff8f4)}
+      ${storybookAll} .selene-storybook-theme-grid [data-swatch=night]{background:linear-gradient(135deg,#25323d,#668e94)}
+      ${storybookAll} .selene-storybook-feels{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important}
+      ${storybookAll} .selene-storybook-sizes{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}
+      ${storybookAll} .selene-storybook-options button[aria-pressed=true]{
+        outline:2px solid var(--storybook-accent)!important;outline-offset:-2px!important;
+        background:var(--storybook-soft)!important;color:var(--storybook-ink)!important;font-weight:800!important;
+      }
+
+      /* ==========================================================================
+         皮肤 1：吉伊卡哇 · 晚安云朵八音盒 (musicbox) — 全页面格局统一
+         ========================================================================== */
+      ${musicboxAll}{
+        height:min(616px,calc(100vh - 28px))!important;
+        --storybook-bg:linear-gradient(168deg,#fffdf5 0%,#fcf6e8 46%,#f1ebfc 100%);
+        --storybook-card:rgba(255,253,247,0.88);--storybook-card-strong:rgba(255,255,255,0.96);
+        --storybook-soft:rgba(226,217,246,0.44);--storybook-input:#fffdf8;--storybook-settings-bg:#fdf8ee;
+        --storybook-ink:#4a3f5c;--storybook-sub:#7f7295;--storybook-accent:#9583cf;--storybook-accent-deep:#7462b5;
+        --storybook-border:rgba(182,168,222,0.48);--storybook-shadow:rgba(134,115,182,0.22);
+        --storybook-play:linear-gradient(145deg,#a796de 0%,#8672c8 100%);--mb-gold:#dfb25c;--mb-gold-deep:#b8842d;
+        --mb-pillow-shadow:0 4px 10px rgba(134,115,182,0.14),inset 0 2px 3px rgba(255,255,255,0.9);
+        background:var(--storybook-bg)!important;border:1.5px solid var(--storybook-border)!important;
+        border-radius:30px!important;box-shadow:0 18px 44px var(--storybook-shadow)!important;
+      }
+      ${musicboxAll}[data-musicbox-theme=lavender-mist]{
+        --storybook-bg:linear-gradient(168deg,#f3eeff 0%,#e9e2fa 50%,#fff9eb 100%);
+        --storybook-card:rgba(255,253,255,0.84);--storybook-soft:rgba(188,172,232,0.34);
+        --storybook-input:#fbf8ff;--storybook-settings-bg:#f4effe;
+        --storybook-accent:#7f6bc4;--storybook-accent-deep:#5e4aa6;--storybook-play:linear-gradient(145deg,#9985db,#745fb9);
+      }
+      ${musicboxAll}[data-musicbox-theme=strawberry-cloud]{
+        --storybook-bg:linear-gradient(168deg,#fffdf4 0%,#fff1f5 52%,#f4ecff 100%);
+        --storybook-card:rgba(255,253,252,0.88);--storybook-soft:rgba(246,206,222,0.4);
+        --storybook-input:#fffafd;--storybook-settings-bg:#fff5f8;
+        --storybook-border:rgba(226,176,198,0.52);--storybook-ink:#553d4b;--storybook-sub:#8b6c7d;
+        --storybook-accent:#d982a6;--storybook-accent-deep:#bc6288;--storybook-play:linear-gradient(145deg,#e698b8,#cc7297);
+      }
+      ${musicboxAll}[data-musicbox-theme=starry-lullaby]{
+        --storybook-bg:linear-gradient(168deg,#2b2540 0%,#342d4f 54%,#262138 100%);
+        --storybook-card:rgba(54,47,82,0.84);--storybook-card-strong:rgba(64,56,96,0.95);
+        --storybook-soft:rgba(139,123,196,0.26);--storybook-input:#352e52;--storybook-settings-bg:#2c2643;
+        --storybook-border:rgba(181,165,230,0.36);--storybook-ink:#f8f2e4;--storybook-sub:#cbc1df;
+        --storybook-accent:#c3b3f5;--storybook-accent-deep:#dfd5ff;--storybook-shadow:rgba(12,9,22,0.45);
+        --storybook-play:linear-gradient(145deg,#b4a3ea,#8974cf);
+        --mb-pillow-shadow:0 4px 10px rgba(12,9,22,0.34),inset 0 1px 2px rgba(255,255,255,0.16);
+        color-scheme:dark!important;
+      }
+      /* 顶部云朵屋檐 + 右侧边缘探头乌萨奇（持久挂在外框上） */
+      ${musicboxAll}>.selene-musicbox-roof{
+        display:flex!important;align-items:flex-end;justify-content:center;position:absolute!important;z-index:12!important;
+        top:-42px!important;left:50%!important;width:176px!important;height:54px!important;transform:translateX(-50%)!important;
         padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer;
       }
-      ${musicboxPlay}>.selene-musicbox-roof>i{position:absolute;left:13px;right:13px;bottom:0;height:27px;border:1.5px solid var(--storybook-border);border-radius:28px 28px 10px 10px;background:var(--storybook-card);box-shadow:0 4px 10px var(--storybook-shadow)}
-      ${musicboxPlay}>.selene-musicbox-roof>i::before,${musicboxPlay}>.selene-musicbox-roof>i::after{content:'';position:absolute;bottom:-1.5px;width:43px;height:22px;border:1.5px solid var(--storybook-border);border-radius:50% 50% 8px 8px;background:var(--storybook-card)}
-      ${musicboxPlay}>.selene-musicbox-roof>i::before{left:-16px}${musicboxPlay}>.selene-musicbox-roof>i::after{right:-17px}
-      ${musicboxPlay}>.selene-musicbox-roof>img{position:absolute;z-index:1;left:50%;bottom:8px;width:auto;height:61px;max-width:130px;object-fit:contain;transform:translateX(-50%);filter:drop-shadow(0 3px 4px #67587c26);pointer-events:none}
-      ${musicboxPlay} .selene-musicbox-buddies{display:block!important;position:absolute;z-index:3;inset:0;pointer-events:none}
-      ${musicboxPlay} .selene-musicbox-buddies img{position:absolute;width:auto;object-fit:contain;filter:drop-shadow(0 2px 2px #68587b22)}
-      ${musicboxPlay} .selene-musicbox-buddies img:nth-child(1){top:84px;left:2px;height:52px}
-      ${musicboxPlay} .selene-musicbox-buddies img:nth-child(2){top:116px;right:1px;height:51px}
-      ${musicboxPlay} .selene-musicbox-buddies img:nth-child(3){top:2px;right:9px;height:43px}
-      ${musicboxPlay} .selene-storybook-default.selene-musicbox-default{display:block!important;position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:contain!important;border-radius:50%!important;background:var(--storybook-soft)}
-      ${musicboxPlay} .now>.selene-orbit-disc:has(img[data-artwork-ready][src]:not([src=""]):not(.selene-storybook-default):not(.selene-mint-clover)) .selene-musicbox-default{display:none!important}
-      ${musicboxPlay} .selene-musicbox-slider{display:block!important;position:absolute;z-index:4;top:-24px;left:clamp(0px,calc(var(--range-fill,0%) - 18px),calc(100% - 36px));width:36px;height:36px;pointer-events:none;transition:left .12s linear}
-      ${musicboxPlay} .selene-musicbox-slider img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px #68587b26)}
+      ${musicboxAll}>.selene-musicbox-roof>i{
+        position:absolute;bottom:-3px;left:50%;transform:translateX(-50%);width:154px;height:25px;
+        background:var(--storybook-card-strong);border:1.5px solid var(--storybook-border);border-bottom:0;border-radius:26px 26px 8px 8px;
+      }
+      ${musicboxAll}>.selene-musicbox-roof>i::before,${musicboxAll}>.selene-musicbox-roof>i::after{
+        content:'';position:absolute;bottom:0;background:var(--storybook-card-strong);border:1.5px solid var(--storybook-border);border-bottom:0;border-radius:50% 50% 0 0;
+      }
+      ${musicboxAll}>.selene-musicbox-roof>i::before{width:42px;height:21px;left:-17px}
+      ${musicboxAll}>.selene-musicbox-roof>i::after{width:46px;height:23px;right:-18px}
+      ${musicboxAll}>.selene-musicbox-roof>img{
+        position:relative;z-index:2;height:58px;width:auto;max-width:136px;object-fit:contain;
+        filter:drop-shadow(0 4px 8px rgba(102,86,146,0.22));pointer-events:none;transition:transform .22s ease;
+      }
+      ${musicboxAll}>.selene-musicbox-roof:hover>img{transform:translateY(-3px) scale(1.04)}
+      ${musicboxAll}>.selene-musicbox-edge-peek{
+        display:block!important;position:absolute!important;right:-32px!important;top:124px!important;width:46px!important;height:60px!important;
+        z-index:-1!important;pointer-events:none!important;transition:right .25s ease!important;
+      }
+      ${musicboxAll}>.selene-musicbox-edge-peek img{width:100%;height:100%;object-fit:contain}
+      /* 顶部栏 */
+      @layer selene-control-guard {
+        ${musicboxAll}>.selene-player-head{
+          --velvet-toolbar-ink:var(--storybook-ink);--velvet-toolbar-accent:var(--storybook-accent);
+          flex:0 0 50px!important;height:50px!important;min-height:50px!important;max-height:50px!important;
+          padding:12px 14px 4px!important;gap:5px!important;background:transparent!important;border-bottom:0!important;
+        }
+      }
+      ${musicboxAll}>.selene-player-head>b{
+        order:-2;display:flex!important;flex-direction:column!important;justify-content:center!important;
+        font:750 13px/1.15 var(--storybook-font)!important;padding-left:28px!important;position:relative!important;
+      }
+      ${musicboxAll}>.selene-player-head>b::before{
+        content:'♪';position:absolute;left:0;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;
+        background:linear-gradient(135deg,#fce9b2,#d8cdf8);border:1px solid #fff;box-shadow:0 2px 6px rgba(149,131,207,0.25);
+        display:grid;place-items:center;font-size:11px;color:var(--storybook-accent-deep);
+      }
+      ${musicboxAll}>.selene-player-head>b::after{
+        content:'LULLABY CLOUD BOX';font-size:9px;font-weight:600;color:var(--storybook-sub);letter-spacing:.6px;margin-top:1px;
+      }
+      ${musicboxAll}>.selene-player-head>.gear{display:none!important}
+      ${musicboxAll}>.selene-player-head>.selene-player-close{order:8;background:var(--storybook-card)!important;border:1px solid var(--storybook-border)!important}
+      ${musicboxAll}>.selene-player-head :is(.pin,.skin,.lyrics-tools){background:var(--storybook-card)!important;border:1px solid var(--storybook-border)!important}
+      ${musicboxAll}>.selene-player-head :is(.pin,.skin,.selene-player-close){width:28px!important;min-width:28px!important;height:28px!important;min-height:28px!important;border-radius:10px!important}
+      /* 主体容器与底部 6 颗云朵胶囊导航（全页面固定一致！） */
+      ${musicboxAll}>.body{
+        display:flex!important;flex-direction:column!important;gap:0!important;
+        height:calc(100% - 50px)!important;padding:2px 16px 0!important;overflow:hidden!important;
+      }
+      ${musicboxAll}>.body>.selene-velvet-navigation{
+        order:9!important;display:grid!important;flex:0 0 auto!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:5px!important;
+        margin:auto -16px 0!important;padding:9px 14px 13px!important;width:calc(100% + 32px)!important;
+        border:0!important;border-top:1px solid var(--storybook-border)!important;border-radius:0 0 28px 28px!important;
+        background:linear-gradient(180deg,transparent 0%,color-mix(in srgb,var(--storybook-card) 65%,transparent) 100%)!important;
+      }
+      ${musicboxAll} .selene-velvet-navigation>:is([data-velvet-page=search],[data-mag-action=lyrics]){display:none!important}
+      ${musicboxAll} .selene-velvet-navigation>[data-velvet-page=playing],
+      ${musicboxAll} .selene-velvet-navigation>[data-velvet-page=settings]{display:flex!important}
+      ${musicboxAll} .selene-velvet-navigation>button{
+        display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:3px!important;
+        min-width:0!important;min-height:46px!important;height:46px!important;margin:0!important;padding:5px 2px!important;
+        border:0!important;border-radius:15px!important;background:transparent!important;box-shadow:none!important;
+        color:var(--storybook-sub)!important;font:650 10.5px/1.1 var(--storybook-font)!important;
+        transition:all .2s cubic-bezier(.34,1.56,.64,1)!important;
+      }
+      ${musicboxAll} .selene-velvet-navigation>button:hover{background:var(--storybook-soft)!important;color:var(--storybook-accent-deep)!important}
+      ${musicboxAll} .selene-velvet-navigation svg{display:block!important;width:16px!important;height:16px!important}
+      ${musicboxAll} .selene-velvet-navigation span{display:inline!important}
+      ${musicboxAll}:not([data-storybook-settings-open]):not(:has(>.settings-panel[style*="display: block"])) .selene-velvet-navigation>button[aria-current=page],
+      ${musicboxSettingsOpen} .selene-velvet-navigation>[data-velvet-page=settings]{
+        background:var(--storybook-card-strong)!important;color:var(--storybook-accent-deep)!important;
+        box-shadow:var(--mb-pillow-shadow)!important;transform:translateY(-2px)!important;
+      }
+      /* 八音盒 · 唱片页 */
+      ${musicboxPlay}>.body>:is(.selene-velvet-back,.selene-velvet-heading,form,.selene-library-nav,.list,.actions,.lyrics,.selene-mag-next,.time){display:none!important}
+      ${musicboxPlay}>.body>.now{
+        order:0;flex:0 0 auto!important;display:flex!important;flex-direction:column!important;align-items:center!important;gap:0!important;
+        min-height:0!important;margin:0!important;padding:2px 0 0!important;background:transparent!important;text-align:center!important;
+      }
+      ${musicboxPlay} .selene-musicbox-bubble-stage{
+        display:flex!important;position:relative!important;width:244px!important;height:172px!important;
+        align-items:center!important;justify-content:center!important;margin-bottom:6px!important;
+      }
+      ${musicboxPlay} .selene-musicbox-spark{
+        position:absolute;width:8px;height:8px;border-radius:50%;pointer-events:none;
+        background:radial-gradient(circle,#fffdf0 0%,rgba(223,178,92,0.6) 60%,transparent 100%);
+        animation:selene-mb-twinkle 3.2s ease-in-out infinite;
+      }
+      ${musicboxPlay} .selene-musicbox-spark.s1{top:12px;left:26px}
+      ${musicboxPlay} .selene-musicbox-spark.s2{top:30px;right:22px;width:6px;height:6px;animation-delay:1.1s}
+      ${musicboxPlay} .selene-musicbox-spark.s3{bottom:20px;left:18px;width:7px;height:7px;animation-delay:2.1s}
+      @keyframes selene-mb-twinkle{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.25)}}
+      ${musicboxPlay} .selene-musicbox-orb{
+        position:relative;width:152px;height:152px;border-radius:50%;padding:8px;display:grid;place-items:center;
+        background:radial-gradient(circle at 28% 24%,rgba(255,255,255,.92) 0%,rgba(255,249,232,.55) 36%,rgba(212,198,246,.36) 72%,rgba(246,214,234,.45) 100%);
+        border:1.5px solid rgba(255,255,255,.88);
+        box-shadow:0 12px 26px rgba(139,121,192,.22),inset 0 6px 14px rgba(255,255,255,.86),inset 0 -8px 18px rgba(182,165,232,.26);
+        animation:selene-mb-float 4.6s ease-in-out infinite;
+      }
+      ${musicboxPlay} .selene-musicbox-orb::after{
+        content:'';position:absolute;top:13px;left:22px;width:34px;height:14px;border-radius:50%;
+        background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,0));transform:rotate(-28deg);pointer-events:none;
+      }
+      @keyframes selene-mb-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+      ${musicboxPlay} .selene-musicbox-orb>.selene-orbit-disc{
+        display:flex!important;align-items:center!important;justify-content:center!important;position:relative!important;
+        width:130px!important;height:130px!important;border-radius:50%!important;overflow:hidden!important;
+        border:2.5px solid rgba(223,178,92,.62)!important;background:var(--storybook-soft)!important;
+        box-shadow:0 4px 12px rgba(105,89,148,.2)!important;
+      }
+      ${musicboxPlay} .selene-orbit-disc>img[data-artwork-ready]:not(.selene-mint-clover),
+      ${musicboxPlay} .selene-storybook-default.selene-musicbox-default{
+        display:block!important;position:relative!important;inset:auto!important;width:100%!important;height:100%!important;
+        border-radius:50%!important;object-fit:cover!important;
+        animation:selene-mint-spin 18s linear infinite!important;animation-play-state:paused!important;
+      }
+      ${musicboxPlay}.orbit-playing .selene-orbit-disc>img{animation-play-state:running!important}
+      ${musicboxPlay} .selene-orbit-disc:has(img[data-artwork-ready][src]:not([src=""]):not(.selene-storybook-default):not(.selene-mint-clover)) .selene-musicbox-default{display:none!important}
+      ${musicboxPlay} .selene-orbit-disc::after{
+        content:'';position:absolute;z-index:3;inset:50% auto auto 50%;width:22px;height:22px;transform:translate(-50%,-50%);
+        border:2px solid rgba(255,255,255,.92);border-radius:50%;background:radial-gradient(circle,#fffdf5 0%,#f1e3bc 68%,#d7ab59 100%);
+        box-shadow:0 2px 6px rgba(96,76,134,.26);pointer-events:none;
+      }
+      ${musicboxPlay} .selene-orbit-placeholder,${musicboxPlay} .selene-orbit-energy{display:none!important}
+      ${musicboxPlay} .selene-musicbox-tail{position:absolute;left:-4px;bottom:4px;width:52px;height:52px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 4px 8px rgba(114,96,158,.18))}
+      ${musicboxPlay} .selene-musicbox-bubble-buddy{position:absolute;right:-10px;bottom:0;width:74px;height:74px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 5px 10px rgba(114,96,158,.22))}
+      ${musicboxPlay} .now>div:not(.selene-orbit-disc):not(.selene-musicbox-bubble-stage){
+        width:100%!important;display:flex!important;flex-direction:column!important;align-items:center!important;gap:2px!important;margin-bottom:8px!important;
+      }
+      ${musicboxPlay} .now .title{font-size:calc(16px * var(--text-scale,1))!important;font-weight:750!important;text-align:center!important;max-width:100%!important}
+      ${musicboxPlay} .now .artist{font-size:11.5px!important;text-align:center!important}
+      ${musicboxPlay} .selene-musicbox-source:not(:empty){
+        display:inline-block!important;margin-top:2px!important;font-size:10px!important;font-weight:700!important;
+        padding:1px 8px!important;border-radius:999px!important;background:var(--storybook-soft)!important;color:var(--storybook-accent-deep)!important;
+      }
+      ${musicboxPlay} .now :is(.reason,.status,.selene-open-synced-lyrics){display:none!important}
+      ${musicboxPlay}>.body>.selene-musicbox-lyrics-card{
+        order:1;display:flex!important;flex:1 1 auto!important;flex-direction:column!important;min-height:80px!important;
+        margin-bottom:8px!important;padding:6px 10px!important;border-radius:18px!important;
+        background:var(--storybook-card)!important;border:1px solid var(--storybook-border)!important;
+        box-shadow:inset 0 1px 4px rgba(255,255,255,.5)!important;overflow:hidden!important;
+      }
+      ${musicboxPlay}>.body>.selene-musicbox-progress-wrap{order:2;display:block!important;flex:0 0 auto!important;padding:8px 4px 2px!important;margin-bottom:6px!important}
+      ${musicboxPlay} .selene-musicbox-progress-track{
+        position:relative!important;height:8px!important;border-radius:999px!important;
+        background:linear-gradient(90deg,#ecd08b 0%,var(--storybook-accent) var(--range-fill,0%),var(--storybook-soft) var(--range-fill,0%))!important;
+        border:1px solid var(--storybook-border)!important;
+      }
+      ${musicboxPlay} .selene-musicbox-progress-track>.progress{position:absolute!important;inset:-10px 0!important;width:100%!important;height:28px!important;margin:0!important;opacity:0!important;cursor:pointer!important;z-index:3!important}
+      ${musicboxPlay} .selene-musicbox-slider{
+        display:block!important;position:absolute!important;z-index:4!important;top:50%!important;
+        left:clamp(0px,calc(var(--range-fill,0%) - 18px),calc(100% - 36px))!important;
+        width:36px!important;height:36px!important;transform:translateY(-62%)!important;pointer-events:none!important;
+      }
+      ${musicboxPlay} .selene-musicbox-slider img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(108,92,152,.25))}
+      ${musicboxPlay} .selene-musicbox-time{
+        display:flex!important;justify-content:space-between!important;font-size:10px!important;color:var(--storybook-sub)!important;
+        margin-top:5px!important;font-variant-numeric:tabular-nums!important;
+      }
+      ${musicboxPlay}>.body>.selene-musicbox-controls-card{
+        order:3;display:grid!important;flex:0 0 auto!important;grid-template-columns:1fr auto!important;align-items:center!important;
+        gap:8px!important;background:var(--storybook-card)!important;border:1px solid var(--storybook-border)!important;
+        border-radius:20px!important;padding:8px 10px!important;margin-bottom:6px!important;
+      }
+      ${musicboxPlay} .selene-musicbox-controls-card>.controls{
+        display:flex!important;align-items:center!important;justify-content:space-between!important;gap:4px!important;
+        margin:0!important;padding:0!important;background:transparent!important;border:0!important;
+      }
+      ${musicboxPlay} .selene-musicbox-controls-card>.controls>:is([data-c=source],.selene-mint-seek){display:none!important}
+      ${musicboxPlay} .selene-musicbox-controls-card>.controls>button{
+        display:grid!important;place-items:center!important;width:34px!important;min-width:34px!important;height:34px!important;min-height:34px!important;
+        padding:0!important;border-radius:13px!important;background:var(--storybook-card-strong)!important;
+        border:1px solid var(--storybook-border)!important;color:var(--storybook-sub)!important;box-shadow:var(--mb-pillow-shadow)!important;
+      }
+      ${musicboxPlay} .selene-musicbox-controls-card>.controls>[data-c=play]{
+        width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;border-radius:16px!important;
+        background:var(--storybook-play)!important;color:#fffdf8!important;border:1.5px solid rgba(255,255,255,.72)!important;
+        box-shadow:0 7px 16px rgba(134,114,200,.34),inset 0 2px 4px rgba(255,255,255,.42)!important;
+      }
+      ${musicboxPlay} .selene-musicbox-controls-card>.controls>.current-favorite{font-size:16px!important}
+      ${musicboxPlay} .selene-musicbox-controls-card>.controls>.current-favorite.active{color:#de6c96!important;background:#fff0f6!important;border-color:rgba(222,108,150,.38)!important}
+      ${musicboxPlay} .selene-musicbox-controls-card>.volume{display:flex!important;align-items:center!important;width:auto!important;margin:0!important;padding:0!important;font-size:0!important}
+      ${musicboxPlay} .selene-musicbox-controls-card>.volume>input{display:none!important}
+      ${musicboxPlay} .selene-musicbox-windup-box{
+        display:flex!important;flex-direction:column!important;align-items:center!important;gap:3px!important;
+        padding-left:10px!important;border-left:1px dashed var(--storybook-border)!important;
+      }
+      ${musicboxPlay} .selene-musicbox-windup-btn{
+        display:grid!important;place-items:center!important;width:36px!important;height:36px!important;padding:0!important;border-radius:50%!important;
+        background:radial-gradient(circle at 32% 28%,#fff4cf 0%,#e7be69 58%,#c79338 100%)!important;
+        border:1.5px solid rgba(255,250,232,.9)!important;color:#6d4b12!important;cursor:ns-resize!important;touch-action:none!important;
+        box-shadow:0 4px 10px rgba(184,132,45,.3),inset 0 2px 4px rgba(255,255,255,.65)!important;
+      }
+      ${musicboxPlay} .selene-musicbox-windup-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+      ${musicboxPlay} .selene-musicbox-windup-val{font-size:10px!important;font-weight:700!important;color:var(--mb-gold-deep)!important;cursor:pointer!important}
+      ${musicboxAll}[data-musicbox-theme=starry-lullaby] .selene-musicbox-windup-val{color:#ecd08b!important}
 
-      ${mint}{
-        height:min(510px,calc(100vh - 28px))!important;
-        --storybook-bg:linear-gradient(155deg,#d5efec 0%,#f9f8f1 100%);--storybook-card:#fffefaed;
-        --storybook-soft:#e1f3f0;--storybook-ink:#343d40;--storybook-sub:#748a8d;--storybook-accent:#52aaa5;
-        --storybook-border:#b6dad5;--storybook-shadow:#487c7726;--storybook-play:linear-gradient(#78cdc7,#51aea9);
-        --mint-key-side:#a6d6d1;--mint-key-well:#badbd66b;--mint-radius:22px;
+      /* 八音盒 · 子页 (喜欢 / 歌单 / 队列) */
+      ${musicboxLibrary}>.body>:is(.now,.controls,.lyrics,.selene-mag-next,.time,.volume,.selene-musicbox-lyrics-card,.selene-musicbox-progress-wrap,.selene-musicbox-controls-card,.selene-velvet-back,.selene-library-nav){display:none!important}
+      ${musicboxLibrary}>.body>.selene-velvet-heading{
+        order:0!important;position:relative!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;
+        min-height:76px!important;padding:10px 68px 10px 14px!important;margin:4px 0 8px!important;
+        border:1px solid var(--storybook-border)!important;border-radius:18px!important;background:var(--storybook-card)!important;overflow:hidden!important;
       }
-      ${mint}[data-mint-theme=peach]{
-        --storybook-bg:linear-gradient(155deg,#f8dfe6 0%,#fffaf2 100%);--storybook-card:#fffdfbf2;
-        --storybook-soft:#fce8ed;--storybook-ink:#473538;--storybook-sub:#94767b;--storybook-accent:#d8758b;
-        --storybook-border:#e5b7c1;--storybook-shadow:#a8657526;--storybook-play:linear-gradient(#f29aac,#dc778c);--mint-key-side:#e3aeb9;--mint-key-well:#e5c0c86b;
+      ${musicboxLibrary} .selene-velvet-heading>h2,${musicboxLibrary} .selene-velvet-heading>.selene-winter-search{display:none!important}
+      ${musicboxLibrary} .selene-storybook-banner-copy{display:flex!important;flex-direction:column!important;gap:2px!important;min-width:0!important;position:relative;z-index:2}
+      ${musicboxLibrary} .selene-storybook-banner-copy h3{margin:0!important;font:750 15px/1.25 var(--storybook-font)!important;color:var(--storybook-ink)!important}
+      ${musicboxLibrary} .selene-storybook-banner-copy p{margin:0!important;font-size:11px!important;color:var(--storybook-sub)!important}
+      ${musicboxLibrary} .selene-velvet-page-tools{position:relative;z-index:2;flex:none!important}
+      ${musicboxLibrary} .selene-velvet-page-tools>button{
+        background:var(--storybook-soft)!important;color:var(--storybook-accent-deep)!important;
+        border:1px solid var(--storybook-border)!important;border-radius:999px!important;min-height:26px!important;padding:0 9px!important;font-size:11px!important;
       }
-      ${mint}[data-mint-theme=night]{
-        --storybook-bg:linear-gradient(155deg,#202b35 0%,#303e49 100%);--storybook-card:#303d48f2;
-        --storybook-soft:#3b4b56;--storybook-ink:#f1f8f8;--storybook-sub:#a1b9bc;--storybook-accent:#89e0dc;
-        --storybook-border:#58747a;--storybook-shadow:#00000059;--storybook-play:linear-gradient(#8de4e0,#63c7c2);
-        --mint-key-side:#172128;--mint-key-well:#111a206b;color-scheme:dark!important;
+      ${musicboxLibrary} .selene-storybook-banner{display:block!important;position:absolute!important;top:8px!important;right:10px!important;width:54px!important;height:54px!important;pointer-events:none!important}
+      ${musicboxLibrary} .selene-storybook-banner-art{display:none!important;width:100%!important;height:100%!important;object-fit:contain!important}
+      ${musicboxLibrary}[data-velvet-section=favorites] .selene-musicbox-art[data-storybook-page=favorites],
+      ${musicboxLibrary}[data-velvet-section=library] .selene-musicbox-art[data-storybook-page=library],
+      ${musicboxLibrary}[data-velvet-section=queue] .selene-musicbox-art[data-storybook-page=queue],
+      ${musicboxLibrary}[data-velvet-section=search] .selene-musicbox-art[data-storybook-page=search]{display:block!important}
+      /* 歌单全幅横幅还原 HTML */
+      ${musicboxLibrary}[data-velvet-section=library]>.body>.selene-velvet-heading{
+        min-height:86px!important;padding:12px 14px!important;
       }
-      ${mint}[data-mint-feel=mech]{--mint-radius:9px}
-      ${mintPlay}>.body{
-        display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto auto;
-        gap:8px!important;padding:16px 17px 15px!important;overflow:auto!important;
+      ${musicboxLibrary}[data-velvet-section=library] .selene-storybook-banner{inset:0!important;width:100%!important;height:100%!important;z-index:0!important}
+      ${musicboxLibrary}[data-velvet-section=library] .selene-storybook-banner::after{
+        content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(61,49,86,.78) 0%,rgba(61,49,86,.28) 68%,transparent 100%);
       }
-      ${mintPlay}>.body>:is(.selene-velvet-back,.selene-velvet-heading){display:none!important}
-      ${mintPlay}>.body>.now{
-        grid-area:1/1/2/2;position:relative;display:grid!important;grid-template-columns:138px minmax(0,1fr) 31px;
-        grid-template-rows:minmax(0,1fr) auto;gap:5px 11px!important;min-height:144px!important;margin:0!important;padding:3px 0 5px!important;
-        background:transparent!important;text-align:left!important;
+      ${musicboxLibrary}[data-velvet-section=library] .selene-storybook-banner-art{object-fit:cover!important;object-position:center 42%!important}
+      ${musicboxLibrary}[data-velvet-section=library] .selene-storybook-banner-copy :is(h3,p){color:#fffdf8!important}
+      ${musicboxLibrary}[data-velvet-section=library] .selene-velvet-page-tools>button{background:rgba(255,255,255,.9)!important;color:#5c4a82!important}
+      ${musicboxLibrary}>.body>form{display:none!important;order:1!important;position:relative!important;align-items:center!important;gap:6px!important;margin:0 0 8px!important;padding:4px 8px!important;border-radius:14px!important;background:var(--storybook-card)!important;border:1px solid var(--storybook-border)!important}
+      ${musicboxLibrary}:is([data-velvet-section=queue],[data-velvet-section=search])>.body>form{display:flex!important}
+      ${musicboxLibrary} .selene-search-form>input{border:0!important;background:transparent!important;color:var(--storybook-ink)!important;height:30px!important;padding:0 4px!important}
+      ${musicboxLibrary} .selene-musicbox-search-buddy{display:block!important;width:32px!important;height:32px!important;flex:none!important;object-fit:contain!important;pointer-events:none!important}
+      ${musicboxLibrary} .selene-search-form>button{background:var(--storybook-accent)!important;color:#fff!important;border:0!important;border-radius:10px!important;padding:4px 10px!important;min-height:28px!important}
+      ${musicboxLibrary}>.body>.list{
+        order:2!important;display:block!important;flex:1 1 0!important;min-height:0!important;max-height:none!important;
+        margin:0 0 8px!important;padding:2px!important;overflow-y:auto!important;
       }
-      ${mintPlay} .now>.selene-orbit-disc{
-        grid-area:1/1/3/2;align-self:center;width:132px!important;height:132px!important;border:7px solid var(--storybook-card)!important;
-        border-radius:50%!important;outline:2px dashed var(--storybook-accent)!important;outline-offset:4px;
-        background:repeating-radial-gradient(circle,var(--storybook-soft) 0 4px,var(--storybook-card) 5px 7px)!important;
-        box-shadow:0 8px 18px var(--storybook-shadow)!important;
+      ${musicboxLibrary} .list:has(>[data-playlist-index]){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;align-content:start!important}
+      ${musicboxLibrary} .list>.batch-heading{grid-column:1/-1!important;margin:0 0 4px!important;padding:2px 2px 6px!important}
+      ${musicboxLibrary} .list>.batch-heading>button{border:1px solid var(--storybook-border)!important;border-radius:999px!important;background:var(--storybook-soft)!important;color:var(--storybook-accent-deep)!important;font-size:11px!important;padding:4px 10px!important;min-height:26px!important}
+      ${musicboxLibrary} .list>.batch-heading>:is([data-new-playlist],[data-playlist-play-all],[data-heading-action=play]){background:var(--storybook-accent)!important;color:#fff!important;border-color:transparent!important}
+      ${musicboxLibrary} .list .row:is([data-i],[data-song-index]){
+        min-height:44px!important;padding:4px 10px!important;margin-bottom:5px!important;
+        border-radius:13px!important;background:var(--storybook-card)!important;border:1px solid transparent!important;
       }
-      ${mintPlay}[data-mint-feel=mech] .now>.selene-orbit-disc{outline-style:solid!important;box-shadow:inset 0 0 0 3px var(--mint-key-well),0 8px 18px var(--storybook-shadow)!important}
-      ${mintPlay} .now>.selene-orbit-disc::after{content:'';position:absolute;z-index:3;inset:50% auto auto 50%;width:18px;height:18px;transform:translate(-50%,-50%);border:5px solid var(--storybook-card);border-radius:50%;background:var(--storybook-accent);pointer-events:none}
-      ${mintPlay} .now>div:not(.selene-orbit-disc){grid-area:1/2/3/3;align-self:center;align-items:flex-start;gap:5px!important}
-      ${mintPlay} .now .title{max-width:100%;font-size:calc(clamp(16px,4.8cqw,21px) * var(--text-scale,1))!important;font-weight:750!important}
-      ${mintPlay} .now .artist{font-size:12px!important}
-      ${mintPlay} .now>.current-favorite{grid-area:1/3/2/4;align-self:start;width:30px!important;height:30px!important;padding:0!important;border-radius:10px!important;background:var(--storybook-card)!important}
-      ${mintPlay} .now>.selene-open-synced-lyrics{grid-area:2/3/3/4;display:grid!important;place-items:center;width:30px!important;height:30px!important;padding:0!important;border-radius:10px!important;background:var(--storybook-card)!important;color:var(--storybook-accent)!important}
-      ${mintPlay} .selene-storybook-default.selene-mint-default{display:block!important;position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:contain!important;border-radius:50%!important;background:var(--storybook-soft)}
-      ${mintPlay} .now>.selene-orbit-disc:has(img[data-artwork-ready][src]:not([src=""]):not(.selene-storybook-default):not(.selene-mint-clover)) .selene-mint-default{display:none!important}
-      ${mintPlay} .selene-mint-clover{display:block!important;position:absolute;z-index:4;right:-15px;bottom:-9px;width:49px!important;height:49px!important;object-fit:contain;border:0!important;border-radius:0!important;filter:drop-shadow(0 3px 3px #355c5729);pointer-events:none}
-      ${mintPlay} .selene-mint-peek{display:block!important;position:absolute;right:29px;bottom:-8px;width:44px;height:34px;overflow:hidden;pointer-events:none}
-      ${mintPlay} .selene-mint-peek img{width:44px;height:44px;object-fit:contain}
-      ${mintPlay}>.body>.lyrics{
-        grid-area:2/1/3/2;min-height:64px!important;max-height:82px!important;margin:0!important;padding:14px 42px 10px!important;
-        border:1px solid var(--storybook-border)!important;border-radius:19px!important;background:var(--storybook-soft)!important;
-        color:var(--storybook-ink)!important;text-align:center!important;font:650 calc(13px * var(--text-scale,1))/1.45 var(--storybook-font)!important;
-      }
-      ${mintPlay}>.body>.selene-mag-next:not(:empty){display:block!important;grid-area:3/1/4/2;min-height:17px;margin:-7px 0 0!important;padding:0 18px 6px!important;border:1px solid var(--storybook-border);border-top:0;border-radius:0 0 16px 16px;background:var(--storybook-soft);color:var(--storybook-sub);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 11px/1.4 var(--storybook-font)}
-      ${mintPlay}>.body>.controls{
-        grid-area:4/1/5/2;position:relative;display:grid!important;grid-template-columns:repeat(5,43px)!important;
-        grid-template-rows:20px 51px!important;justify-content:center;gap:4px 6px!important;margin:5px 0 0!important;padding:5px 6px 7px!important;
-        border:1px solid var(--storybook-border)!important;border-radius:18px!important;background:var(--mint-key-well)!important;
-      }
-      ${mintPlay} .controls .progress{grid-area:1/1/2/-1!important;width:100%!important;height:20px!important}
-      ${mintPlay} .controls button{grid-row:2!important;width:41px!important;height:40px!important;min-width:41px!important;min-height:40px!important;padding:0!important;border:1px solid var(--storybook-border)!important;border-radius:var(--mint-radius)!important;background:var(--storybook-card)!important;box-shadow:0 5px 0 var(--mint-key-side)!important;transform:translateY(-2px)!important}
-      ${mintPlay} .controls button:active{transform:translateY(2px)!important;box-shadow:0 1px 0 var(--mint-key-side)!important}
-      ${mintPlay} .controls [data-c=play]{height:46px!important;min-height:46px!important;margin-top:-5px!important;background:var(--storybook-play)!important;color:#fff!important;font-size:19px!important}
-      ${mintPlay}[data-mint-theme=night] .controls [data-c=play]{color:#203338!important}
-      ${mintPlay}>.body>.time{grid-area:5/1/6/2;margin:0!important;padding:0!important;color:var(--storybook-sub)!important;text-align:center!important;font-size:11px!important}
-      ${mintPlay}>.body>.volume{grid-area:6/1/7/2;position:relative;justify-self:stretch!important;width:auto!important;min-height:36px;margin:0!important;padding:0 48px 0 5px!important;color:var(--storybook-sub)!important;font-size:11px!important}
-      ${mintPlay} .selene-mint-volume-art{display:block!important;position:absolute;right:0;width:43px!important;height:43px!important;object-fit:contain;pointer-events:none}
-      ${mintPlay} .selene-mint-slider{display:block!important;position:absolute;z-index:4;top:-23px;left:clamp(0px,calc(var(--range-fill,0%) - 17px),calc(100% - 34px));width:34px;height:34px;pointer-events:none;transition:left .12s linear}
-      ${mintPlay} .selene-mint-slider img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px #385b5626)}
-      ${mintPlay}>.body>:is(.selene-video-inline,.selene-playback-notice){grid-column:1}
+      ${musicboxLibrary} .list .row:is([data-i],[data-song-index]):hover{border-color:var(--storybook-border)!important}
+      ${musicboxLibrary} .list .row:is([data-i],[data-song-index])>img{width:34px!important;height:34px!important;flex:none!important;border-radius:9px!important}
+      ${musicboxLibrary} .list [data-playlist-index]{border:0!important;padding:0!important;margin:0!important;background:transparent!important}
+      ${musicboxLibrary} .playlist-summary{display:flex!important;flex-direction:column!important;gap:0!important;background:var(--storybook-card)!important;border:1px solid var(--storybook-border)!important;border-radius:16px!important;overflow:hidden!important}
+      ${musicboxLibrary} .selene-velvet-tile{width:100%!important;height:78px!important;aspect-ratio:auto!important;border-radius:0!important;background-size:cover!important;background-position:center!important}
+      ${musicboxLibrary}.skin-musicbox [data-playlist-index]:nth-of-type(4n+1) .selene-velvet-tile{background-image:url("${musicboxArt('cover-1')}")!important}
+      ${musicboxLibrary}.skin-musicbox [data-playlist-index]:nth-of-type(4n+2) .selene-velvet-tile{background-image:url("${musicboxArt('cover-2')}")!important}
+      ${musicboxLibrary}.skin-musicbox [data-playlist-index]:nth-of-type(4n+3) .selene-velvet-tile{background-image:url("${musicboxArt('cover-3')}")!important}
+      ${musicboxLibrary}.skin-musicbox [data-playlist-index]:nth-of-type(4n) .selene-velvet-tile{background-image:url("${musicboxArt('cover-4')}")!important}
+      ${musicboxLibrary} .playlist-summary>div{padding:7px 10px!important;width:100%!important}
+      ${musicboxLibrary} .playlist-summary>div>b{font-size:12px!important;color:var(--storybook-ink)!important}
+      ${musicboxLibrary} .playlist-summary>div>span{font-size:10.5px!important;color:var(--storybook-sub)!important}
+      ${musicboxLibrary} .playlist-summary>.row-tools{top:5px!important;right:5px!important}
 
-      /* Original mint dog layout: CD/meta, large lyric bubble, wave and key deck. */
-      ${mint}{
-        height:min(602px,calc(100vh - 28px))!important;padding:9px!important;overflow:visible!important;
-        contain:layout style!important;
-        border:2px solid #ffffffeb!important;border-radius:34px!important;background:var(--storybook-bg)!important;
-        box-shadow:0 24px 54px var(--storybook-shadow),inset 0 2px 6px #ffffffe0!important;
+      /* 八音盒 · 设置内嵌舞台 */
+      ${musicboxSettingsOpen}>.settings-panel[style*="display: block"]{
+        inset:52px 12px 72px 12px!important;border-radius:20px!important;border:1px solid var(--storybook-border)!important;
+      }
+
+      /* ==========================================================================
+         皮肤 2：薄荷 CD 双风格键帽 (mint) — 全页面格局完全固定不变
+         ========================================================================== */
+      ${mintAll}{
+        height:min(602px,calc(100vh - 28px))!important;padding:9px!important;
+        --storybook-bg:rgba(214,243,240,0.86);--storybook-card:rgba(255,255,255,0.88);
+        --storybook-soft:#e4f6f3;--storybook-input:#ffffff;--storybook-settings-bg:transparent;
+        --storybook-ink:#343d40;--storybook-sub:#748a8d;--storybook-accent:#5bb7b2;--storybook-border:rgba(132,196,192,0.42);
+        --storybook-shadow:rgba(72,128,124,0.16);--storybook-play:linear-gradient(180deg,#74ccc7 0%,#52b1ac 100%);
         --mint-inner:linear-gradient(180deg,#fffdf9 0%,#f1fbf9 100%);--mint-blush:#f6b7c2;--mint-blush-soft:#fff0f3;
+        --mint-key-side:#a6d6d1;--mint-key-well:rgba(126,186,182,0.22);--mint-play-side:#398c87;
+        border:2px solid rgba(255,255,255,0.92)!important;border-radius:34px!important;background:var(--storybook-bg)!important;
+        box-shadow:0 24px 54px var(--storybook-shadow),inset 0 2px 6px rgba(255,255,255,0.88)!important;
       }
-      ${mint}[data-mint-theme=peach]{--mint-inner:linear-gradient(180deg,#fffdfb 0%,#fff2f5 100%);--mint-blush:#83c8c1;--mint-blush-soft:#effaf8}
-      ${mint}[data-mint-theme=night]{--mint-inner:linear-gradient(180deg,#27323d 0%,#202a34 100%);--mint-blush:#f6b7c2;--mint-blush-soft:#493b48}
-      ${mintPlay}>.selene-player-head{
-        height:42px!important;flex:0 0 42px!important;padding:4px 16px 0!important;gap:5px!important;
-        border:0!important;background:transparent!important;
+      ${mintAll}[data-mint-theme=peach]{
+        --storybook-bg:rgba(252,228,233,0.88);--storybook-soft:#fce8ed;--storybook-ink:#473538;--storybook-sub:#94767b;
+        --storybook-accent:#df7d91;--storybook-border:rgba(226,162,174,0.44);--storybook-shadow:rgba(168,101,117,0.18);
+        --storybook-play:linear-gradient(180deg,#f399ab 0%,#de778c 100%);
+        --mint-inner:linear-gradient(180deg,#fffdfb 0%,#fff2f5 100%);--mint-blush:#83c8c1;--mint-blush-soft:#effaf8;
+        --mint-key-side:#e3aeb9;--mint-key-well:rgba(214,146,160,0.22);--mint-play-side:#b65367;
       }
-      ${mintPlay}>.selene-player-head>b{order:-2;font:800 13.5px/1.2 var(--storybook-font)!important}
-      ${mintPlay}>.selene-player-head>b::before{content:'';display:inline-block;width:8px;height:8px;margin-right:9px;border-radius:50%;background:var(--mint-blush);box-shadow:0 0 0 3px var(--mint-blush-soft);vertical-align:1px}
-      ${mintPlay}>.selene-player-head>.selene-player-close{order:8}
-      ${mintPlay}>.selene-player-head>.gear{display:none!important}
-      ${mintPlay}>.selene-player-head button{width:26px!important;min-width:24px!important;height:26px!important;min-height:24px!important;padding:0!important;border-color:transparent!important;background:transparent!important;color:var(--storybook-sub)!important}
-      ${mintPlay}>.selene-player-head>.size-preset{width:auto!important;padding-inline:8px!important;font-size:11px!important}
-      ${mintPlay}>.body{
+      ${mintAll}[data-mint-theme=night]{
+        --storybook-bg:rgba(36,46,56,0.92);--storybook-card:rgba(48,60,72,0.86);
+        --storybook-soft:#1b252e;--storybook-input:#27333e;
+        --storybook-ink:#f1f8f8;--storybook-sub:#9ab5b8;--storybook-accent:#89e0dc;--storybook-border:rgba(140,212,210,0.3);
+        --storybook-shadow:rgba(0,0,0,0.45);--storybook-play:linear-gradient(180deg,#8de4e0 0%,#63c7c2 100%);
+        --mint-inner:linear-gradient(180deg,#27323d 0%,#202a34 100%);--mint-blush:#f2a9b7;--mint-blush-soft:rgba(242,169,183,0.18);
+        --mint-key-side:#182129;--mint-key-well:rgba(12,17,22,0.58);--mint-play-side:#398985;
+        border-color:rgba(186,238,236,0.28)!important;color-scheme:dark!important;
+      }
+      ${mintAll}[data-mint-feel=mech]{border-radius:28px!important}
+      /* 顶部探头小狗（全页面持久） */
+      ${mintAll}>.selene-mint-peek{
+        display:block!important;position:absolute!important;z-index:12!important;top:-35px!important;left:50%!important;
+        width:72px!important;height:46px!important;transform:translateX(-50%)!important;pointer-events:none!important;
+        filter:drop-shadow(0 4px 8px #40767224);
+      }
+      ${mintAll}>.selene-mint-peek img{width:72px!important;height:46px!important;object-fit:contain!important;object-position:bottom center!important}
+      /* 机械模式四角螺丝 */
+      ${mintAll}[data-mint-feel=mech]>.body>.selene-mint-screw{
+        display:block!important;position:absolute!important;width:8px!important;height:8px!important;border-radius:50%!important;z-index:6!important;pointer-events:none!important;
+        background:radial-gradient(circle at 35% 35%,#fff 0%,#b7cecc 55%,#7e9b99 100%)!important;
+        box-shadow:inset 0 0 1px rgba(0,0,0,.4),0 1px 1px rgba(255,255,255,.65)!important;
+      }
+      ${mintAll} .selene-mint-screw.tl{top:10px;left:10px}
+      ${mintAll} .selene-mint-screw.tr{top:10px;right:10px}
+      ${mintAll} .selene-mint-screw.bl{bottom:66px;left:10px}
+      ${mintAll} .selene-mint-screw.br{bottom:66px;right:10px}
+      /* 顶栏（全页面完全统一） */
+      @layer selene-control-guard {
+        ${mintAll}>.selene-player-head{
+          --velvet-toolbar-ink:var(--storybook-ink);--velvet-toolbar-accent:var(--storybook-accent);
+          flex:0 0 42px!important;height:42px!important;min-height:42px!important;max-height:42px!important;
+          padding:4px 16px 0!important;gap:5px!important;border:0!important;background:transparent!important;
+        }
+      }
+      ${mintAll}>.selene-player-head>b{order:-2;font:800 13.5px/1.2 var(--storybook-font)!important}
+      ${mintAll}>.selene-player-head>b::before{content:'';display:inline-block;width:8px;height:8px;margin-right:9px;border-radius:50%;background:var(--mint-blush);box-shadow:0 0 0 3px var(--mint-blush-soft);vertical-align:1px}
+      ${mintAll}>.selene-player-head>.selene-player-close{order:8}
+      ${mintAll}>.selene-player-head>.gear{display:none!important}
+      ${mintAll}>.selene-player-head button{width:26px!important;min-width:24px!important;height:26px!important;min-height:24px!important;padding:0!important;border-color:transparent!important;background:transparent!important;color:var(--storybook-sub)!important}
+      ${mintAll}>.selene-player-head>.selene-player-close{background:color-mix(in srgb,var(--storybook-ink) 8%,transparent)!important}
+      /* 内框 .body（全页面完全统一） */
+      ${mintAll}>.body{
         display:flex!important;flex-direction:column!important;gap:0!important;height:calc(100% - 42px)!important;padding:0!important;
         overflow:hidden!important;border:1.5px solid var(--storybook-border)!important;border-radius:26px!important;background:var(--mint-inner)!important;
-        box-shadow:inset 0 2px 0 #ffffffe0!important;
+        box-shadow:inset 0 2px 0 rgba(255,255,255,.78)!important;
       }
+      ${mintAll}[data-mint-feel=mech]>.body{border-radius:20px!important}
+      /* 底部 3D 键帽托盘（全页面完全统一，永远固定！） */
+      ${mintAll}>.body>.selene-velvet-navigation{
+        order:9!important;display:grid!important;flex:0 0 auto!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:5px!important;
+        margin:7px 11px 11px!important;padding:5px!important;border:0!important;border-radius:17px!important;
+        background:var(--mint-key-well)!important;box-shadow:inset 0 2px 6px #42767229!important;
+      }
+      ${mintAll}[data-mint-feel=mech]>.body>.selene-velvet-navigation{border-radius:13px!important}
+      ${mintAll} .selene-velvet-navigation>:is([data-velvet-page=search],[data-mag-action=lyrics]){display:none!important}
+      ${mintAll} .selene-velvet-navigation>[data-velvet-page=playing],
+      ${mintAll} .selene-velvet-navigation>[data-velvet-page=settings]{display:flex!important}
+      ${mintAll} .selene-velvet-navigation>button{
+        display:flex!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:40px!important;height:40px!important;margin:0!important;padding:0 2px 3px!important;
+        border:1.5px solid rgba(255,255,255,.92)!important;border-radius:12px!important;background:linear-gradient(180deg,#fff,#e7f7f4)!important;color:var(--storybook-ink)!important;
+        box-shadow:0 5px 0 var(--mint-key-side),0 7px 10px var(--storybook-shadow)!important;font:800 11px/1 var(--storybook-font)!important;transform:translateY(-2px)!important;
+      }
+      ${mintAll}[data-mint-theme=peach] .selene-velvet-navigation>button{background:linear-gradient(180deg,#fff,#fdecf0)!important}
+      ${mintAll}[data-mint-theme=night] .selene-velvet-navigation>button{background:linear-gradient(180deg,#394856,#2c3945)!important;border-color:rgba(186,238,236,.28)!important}
+      ${mintAll}[data-mint-feel=mech] .selene-velvet-navigation>button{border-radius:8px!important}
+      ${mintAll} .selene-velvet-navigation svg{display:none!important}
+      ${mintAll} .selene-velvet-navigation span{display:inline!important}
+      ${mintAll}:not([data-storybook-settings-open]):not(:has(>.settings-panel[style*="display: block"])) .selene-velvet-navigation>button[aria-current=page],
+      ${mintSettingsOpen} .selene-velvet-navigation>[data-velvet-page=settings]{
+        background:var(--mint-blush-soft)!important;color:#c75a70!important;
+        box-shadow:0 2.5px 0 var(--mint-blush),0 3px 6px var(--storybook-shadow)!important;transform:translateY(1px)!important;
+      }
+      ${mintAll}[data-mint-feel=mech]:not([data-storybook-settings-open]):not(:has(>.settings-panel[style*="display: block"])) .selene-velvet-navigation>button[aria-current=page],
+      ${mintSettingsOpen}[data-mint-feel=mech] .selene-velvet-navigation>[data-velvet-page=settings]{
+        color:var(--storybook-accent)!important;box-shadow:0 2.5px 0 var(--mint-key-side),0 3px 6px var(--storybook-shadow)!important;
+      }
+
+      /* 薄荷 · 唱片页 */
+      ${mintPlay}>.body>:is(.selene-velvet-back,.selene-velvet-heading,form,.selene-library-nav,.list,.actions,.lyrics,.selene-mag-next){display:none!important}
       ${mintPlay}>.body>.now{
         order:0;flex:0 0 auto;display:grid!important;grid-template-columns:128px minmax(0,1fr)!important;grid-template-rows:auto!important;
         gap:13px!important;align-items:center!important;min-height:128px!important;height:128px!important;margin:6px 15px 0!important;padding:0!important;
@@ -6621,16 +7213,18 @@ ${latest.slice(-1500)}
         width:128px!important;height:128px!important;padding:6px!important;border:2px dashed var(--storybook-border)!important;outline:0!important;
         overflow:visible!important;border-radius:50%!important;background:var(--storybook-card)!important;box-shadow:0 8px 20px var(--storybook-shadow)!important;
       }
+      ${mintPlay}[data-mint-feel=mech] .now>.selene-orbit-disc{border-style:solid!important;box-shadow:inset 0 3px 8px rgba(42,86,84,.15)!important}
       ${mintPlay} .now>.selene-orbit-disc>img[data-artwork-ready]:not(.selene-mint-clover),${mintPlay} .selene-storybook-default.selene-mint-default{
-        position:relative!important;inset:auto!important;width:60%!important;height:60%!important;flex:none!important;
+        display:block!important;position:relative!important;inset:auto!important;width:60%!important;height:60%!important;flex:none!important;
         border:3px solid #fff!important;border-radius:50%!important;object-fit:cover!important;background:var(--storybook-soft)!important;
         animation:selene-mint-spin 16s linear infinite!important;animation-play-state:paused!important;
       }
       ${mintPlay}.orbit-playing .now>.selene-orbit-disc>img{animation-play-state:running!important}
       @keyframes selene-mint-spin{to{transform:rotate(360deg)}}
-      ${mintPlay} .now>.selene-orbit-disc::after{width:17px!important;height:17px!important;border:0!important;background:radial-gradient(circle,var(--mint-blush) 0 4px,#fff 5px 100%)!important;box-shadow:0 1px 3px #0002!important}
+      ${mintPlay} .now>.selene-orbit-disc::after{content:'';position:absolute;z-index:3;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:17px!important;height:17px!important;border:0!important;border-radius:50%!important;background:radial-gradient(circle,var(--mint-blush) 0 4px,#fff 5px 100%)!important;box-shadow:0 1px 3px #0002!important;pointer-events:none}
       ${mintPlay} .now>.selene-orbit-disc>.selene-orbit-placeholder,${mintPlay} .now>.selene-orbit-disc>.selene-orbit-energy{display:none!important}
-      ${mintPlay} .now>.selene-orbit-disc>img.selene-mint-clover{position:absolute!important;inset:auto auto -8px -10px!important;flex:none!important;width:50px!important;height:50px!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important}
+      ${mintPlay} .now>.selene-orbit-disc>img.selene-mint-clover{display:block!important;position:absolute!important;z-index:4!important;inset:auto auto -8px -10px!important;flex:none!important;width:50px!important;height:50px!important;border:0!important;border-radius:0!important;box-shadow:none!important;filter:none!important;pointer-events:none}
+      ${mintPlay} .now>.selene-orbit-disc:has(img[data-artwork-ready][src]:not([src=""]):not(.selene-storybook-default):not(.selene-mint-clover)) .selene-mint-default{display:none!important}
       ${mintPlay} .now>div:not(.selene-orbit-disc){grid-area:1/2/2/3;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:4px!important;min-width:0!important}
       ${mintPlay} .now .title{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:calc(16.5px * var(--text-scale,1))!important;font-weight:800!important;line-height:1.24!important}
       ${mintPlay} .now .artist{font-size:12px!important}
@@ -6638,170 +7232,128 @@ ${latest.slice(-1500)}
       ${mintPlay} .now .time{order:2;align-self:flex-start!important;margin:0!important;padding:2px 8px!important;border-radius:99px!important;background:var(--storybook-soft)!important;color:var(--storybook-accent)!important;font-size:10.5px!important;font-weight:700!important}
       ${mintPlay} .selene-mint-meta-ops{order:3;display:flex!important;flex:0 0 auto!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;width:100%!important;margin-top:2px!important}
       ${mintPlay} .selene-mint-meta-ops>button{
-        display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;width:auto!important;min-width:0!important;height:25px!important;min-height:25px!important;
-        flex:0 0 auto!important;
+        display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;width:auto!important;min-width:0!important;height:25px!important;min-height:25px!important;flex:0 0 auto!important;
         padding:0 9px!important;border:1.5px solid var(--storybook-border)!important;border-radius:99px!important;background:var(--storybook-card)!important;
         box-shadow:none!important;color:var(--storybook-ink)!important;font-size:11px!important;font-weight:600!important;transform:none!important;
       }
       ${mintPlay} .selene-mint-meta-ops>.current-favorite.active{border-color:var(--mint-blush)!important;background:var(--mint-blush-soft)!important;color:#c75a70!important}
-      ${mintPlay}>.selene-mint-peek{display:block!important;position:absolute!important;z-index:12!important;top:-35px!important;left:50%!important;right:auto!important;bottom:auto!important;width:72px!important;height:46px!important;overflow:visible!important;transform:translateX(-50%)!important;pointer-events:none!important;filter:drop-shadow(0 4px 8px #40767224)}
-      ${mintPlay}>.selene-mint-peek img{width:72px!important;height:46px!important;object-fit:contain!important;object-position:bottom center!important}
       ${mintPlay}>.body>.selene-mint-bubble{
         order:1;display:flex!important;flex:1 1 auto!important;flex-direction:column!important;justify-content:space-between!important;gap:7px!important;
-        min-height:104px!important;margin:9px 15px!important;padding:11px 13px 9px!important;overflow:hidden!important;
+        min-height:112px!important;margin:9px 15px!important;padding:10px 12px 9px!important;overflow:hidden!important;
         border:1.5px solid var(--storybook-border)!important;border-radius:20px!important;background:var(--storybook-soft)!important;box-shadow:inset 0 2px 8px #66a8a414!important;
       }
-      ${mintPlay} .selene-mint-bubble>.lyrics{
-        display:flex!important;flex:1 1 auto!important;align-items:center!important;justify-content:center!important;min-height:0!important;max-height:none!important;margin:0!important;padding:0!important;
-        overflow:hidden!important;border:0!important;background:transparent!important;color:var(--storybook-ink)!important;text-align:center!important;
-        white-space:pre-line!important;font:600 calc(13px * var(--text-scale,1))/1.45 var(--storybook-font)!important;
-      }
-      ${mintPlay} .selene-mint-bubble>.selene-mag-next{display:none!important}
+      ${mintPlay}[data-mint-feel=mech]>.body>.selene-mint-bubble{border-radius:13px!important;box-shadow:inset 0 2px 8px rgba(34,84,80,.14)!important}
       ${mintPlay} .selene-mint-wave-box{position:relative!important;display:flex!important;flex:0 0 28px!important;align-items:center!important;height:28px!important}
       ${mintPlay} .selene-mint-wave-bars{display:flex!important;align-items:center!important;gap:2.5px!important;width:100%!important;height:14px!important;pointer-events:none!important}
       ${mintPlay} .selene-mint-wave-bars i{flex:1!important;border-radius:99px!important;background:#72b2ae3d!important}
       ${mintPlay} .selene-mint-wave-bars i.done{background:linear-gradient(180deg,var(--mint-blush),var(--storybook-accent))!important}
       ${mintPlay} .selene-mint-wave-box>.progress{position:absolute!important;z-index:3!important;inset:0!important;width:100%!important;height:28px!important;margin:0!important;opacity:0!important;cursor:pointer!important}
       ${mintPlay} .selene-mint-wave-box>.selene-mint-slider{display:block!important;position:absolute!important;z-index:4!important;top:50%!important;left:clamp(0px,calc(var(--range-fill,0%) - 18px),calc(100% - 36px))!important;width:36px!important;height:36px!important;transform:translateY(-62%)!important;pointer-events:none!important}
+      ${mintPlay} .selene-mint-slider img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px #385b5626)}
       ${mintPlay}>.body>.selene-mint-deck{order:2;display:flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;margin:0 15px!important;padding:2px 0 0!important}
       ${mintPlay} .selene-mint-deck>.controls{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:7px!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
       ${mintPlay} .selene-mint-deck>.controls>button{
         display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 34px!important;width:34px!important;min-width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;
-        border:1.5px solid #ffffffeb!important;border-radius:13px!important;background:linear-gradient(180deg,#fff,#eaf6f4)!important;color:var(--storybook-ink)!important;
+        border:1.5px solid rgba(255,255,255,.92)!important;border-radius:13px!important;background:linear-gradient(180deg,#fff,#eaf6f4)!important;color:var(--storybook-ink)!important;
         box-shadow:0 4px 0 var(--mint-key-side),0 5px 9px var(--storybook-shadow)!important;font-size:15px!important;transform:translateY(-2px)!important;
       }
+      ${mintPlay}[data-mint-theme=peach] .selene-mint-deck>.controls>button{background:linear-gradient(180deg,#fff,#fcedf0)!important}
       ${mintPlay} .selene-mint-deck>.controls>.selene-mint-seek{display:inline-flex!important;font-size:10px!important;font-weight:800!important}
       ${mintPlay} .selene-mint-deck>.controls>:is([data-c=source],[data-c=mode]){display:none!important}
-      ${mintPlay} .selene-mint-deck>.controls>[data-c=play]{flex-basis:42px!important;width:42px!important;min-width:42px!important;height:42px!important;min-height:42px!important;margin:-4px -4px 0!important;border-radius:16px!important;background:var(--storybook-play)!important;color:#fff!important;box-shadow:0 5px 0 #398c87,0 7px 12px var(--storybook-shadow)!important;font-size:18px!important}
-      ${mintPlay}[data-mint-theme=night] .selene-mint-deck>.controls>button{background:linear-gradient(180deg,#465761,#33434d)!important;border-color:#6f8991!important}
+      ${mintPlay} .selene-mint-deck>.controls>[data-c=play]{flex-basis:42px!important;width:42px!important;min-width:42px!important;height:42px!important;min-height:42px!important;margin:-4px -4px 0!important;border-radius:16px!important;background:var(--storybook-play)!important;color:#fff!important;box-shadow:0 5px 0 var(--mint-play-side),0 7px 12px var(--storybook-shadow)!important;font-size:18px!important}
+      ${mintPlay}[data-mint-theme=night] .selene-mint-deck>.controls>button{background:linear-gradient(180deg,#3c4c5b,#2d3b47)!important;border-color:rgba(186,238,236,.28)!important}
       ${mintPlay}[data-mint-theme=night] .selene-mint-deck>.controls>[data-c=play]{background:var(--storybook-play)!important;color:#16262a!important}
       ${mintPlay}[data-mint-feel=mech] .selene-mint-deck>.controls>button,${mintPlay}[data-mint-feel=mech] .selene-mint-deck>.controls>[data-c=play]{border-radius:50%!important}
       ${mintPlay} .selene-mint-deck>.volume{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:5px!important;width:auto!important;min-height:48px!important;margin:0!important;padding:0!important;font-size:0!important}
-      ${mintPlay} .selene-mint-knob-wrap{position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 48px!important;width:48px!important;height:48px!important}
-      ${mintPlay} .selene-mint-knob{position:relative!important;width:34px!important;height:34px!important;border:1.5px solid #ffffffeb!important;border-radius:50%!important;background:linear-gradient(180deg,#fff,#eaf6f4)!important;box-shadow:0 4px 0 var(--mint-key-side),0 5px 9px var(--storybook-shadow)!important;pointer-events:none!important}
+      ${mintPlay} .selene-mint-knob-wrap{position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 48px!important;width:48px!important;height:48px!important;cursor:ns-resize!important;touch-action:none!important}
+      ${mintPlay} .selene-mint-knob{position:relative!important;width:34px!important;height:34px!important;border:1.5px solid rgba(255,255,255,.92)!important;border-radius:50%!important;background:linear-gradient(180deg,#fff,#eaf6f4)!important;box-shadow:0 4px 0 var(--mint-key-side),0 5px 9px var(--storybook-shadow)!important;pointer-events:none!important}
+      ${mintPlay}[data-mint-theme=night] .selene-mint-knob{background:linear-gradient(180deg,#3c4c5b,#2d3b47)!important;border-color:rgba(186,238,236,.28)!important}
       ${mintPlay} .selene-mint-knob::after{content:''!important;position:absolute!important;top:4px!important;left:50%!important;width:5px!important;height:5px!important;border-radius:50%!important;background:var(--mint-blush)!important;transform:translateX(-50%)!important}
-      ${mintPlay} .selene-mint-knob-val{position:absolute!important;bottom:-10px!important;color:var(--storybook-sub)!important;font-size:9.5px!important;font-weight:700!important;pointer-events:none!important}
-      ${mintPlay} .selene-mint-knob-wrap>input{position:absolute!important;z-index:3!important;inset:0!important;width:48px!important;height:48px!important;margin:0!important;opacity:0!important;cursor:pointer!important}
+      ${mintPlay} .selene-mint-knob-val{position:absolute!important;bottom:-10px!important;color:var(--storybook-sub)!important;font-size:9.5px!important;font-weight:700!important;cursor:pointer!important}
+      ${mintPlay} .selene-mint-knob-wrap>input{display:none!important}
       ${mintPlay} .selene-mint-volume-art{position:static!important;display:block!important;width:48px!important;height:48px!important;object-fit:contain!important;pointer-events:none!important}
-      ${mintPlay}>.body>.selene-velvet-navigation{
-        order:3;display:grid!important;flex:0 0 auto!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:5px!important;
-        margin:7px 11px 11px!important;padding:5px!important;border:0!important;border-radius:17px!important;background:var(--mint-key-well)!important;box-shadow:inset 0 2px 6px #42767229!important;
-      }
-      ${mintPlay} .selene-velvet-navigation>button{
-        display:flex!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:40px!important;height:40px!important;margin:0!important;padding:0 2px 3px!important;
-        border:1.5px solid #ffffffeb!important;border-radius:12px!important;background:linear-gradient(180deg,#fff,#e7f7f4)!important;color:var(--storybook-ink)!important;
-        box-shadow:0 5px 0 var(--mint-key-side),0 7px 10px var(--storybook-shadow)!important;font:800 11px/1 var(--storybook-font)!important;transform:translateY(-2px)!important;
-      }
-      ${mintPlay} .selene-velvet-navigation>:is([data-velvet-page=search],[data-mag-action=lyrics]){display:none!important}
-      ${mintPlay} .selene-velvet-navigation svg{display:none!important}
-      ${mintPlay} .selene-velvet-navigation span{display:inline!important}
-      ${mintPlay} .selene-velvet-navigation>button[aria-current=page]{background:var(--mint-blush-soft)!important;color:#c75a70!important;box-shadow:0 2.5px 0 var(--mint-blush),0 3px 6px var(--storybook-shadow)!important;transform:translateY(1px)!important}
-      ${mintPlay}[data-mint-theme=night] .selene-velvet-navigation>button{background:linear-gradient(180deg,#465761,#33434d)!important;border-color:#6f8991!important}
-      ${mintPlay}[data-mint-feel=mech] .selene-velvet-navigation>button{border-radius:8px!important}
 
-      ${storybookLibrary}>.body{
-        display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(170px,1fr) auto auto 54px 62px;
-        gap:6px 0!important;padding:10px 14px 12px!important;overflow:hidden!important;
+      /* 薄荷 · 子页 (喜欢 / 歌单 / 队列)：完全保持同一奶白内框 + 顶部小狗 + 底部 6 键帽格局 */
+      ${mintLibrary}>.body>:is(.now,.controls,.lyrics,.selene-mag-next,.time,.volume,.selene-mint-bubble,.selene-mint-deck,.selene-velvet-back,.selene-library-nav){display:none!important}
+      ${mintLibrary}>.body>.selene-velvet-heading{
+        order:0!important;position:relative!important;display:flex!important;align-items:center!important;gap:10px!important;
+        min-height:66px!important;padding:9px 12px 9px 66px!important;margin:10px 14px 8px!important;
+        border:1.5px solid var(--storybook-border)!important;border-radius:16px!important;background:var(--storybook-card)!important;
       }
-      ${storybookLibrary}{
-        color:var(--storybook-ink)!important;background:var(--storybook-bg)!important;
-        border-color:var(--storybook-border)!important;
+      ${mintLibrary} .selene-velvet-heading>h2,${mintLibrary} .selene-velvet-heading>.selene-winter-search{display:none!important}
+      ${mintLibrary} .selene-storybook-banner-copy{display:flex!important;flex:1 1 auto!important;flex-direction:column!important;gap:2px!important;min-width:0!important}
+      ${mintLibrary} .selene-storybook-banner-copy h3{margin:0!important;font:800 14px/1.25 var(--storybook-font)!important;color:var(--storybook-ink)!important}
+      ${mintLibrary} .selene-storybook-banner-copy p{margin:0!important;font-size:11px!important;color:var(--storybook-sub)!important}
+      ${mintLibrary} .selene-velvet-page-tools{flex:none!important}
+      ${mintLibrary} .selene-velvet-page-tools>button{
+        background:var(--storybook-soft)!important;color:var(--storybook-ink)!important;
+        border:1px solid var(--storybook-border)!important;border-radius:10px!important;min-height:26px!important;padding:0 8px!important;font-size:11px!important;
       }
-      @layer selene-control-guard {
-        ${storybookLibrary}>.selene-player-head{
-          --velvet-toolbar-ink:var(--storybook-ink);--velvet-toolbar-accent:var(--storybook-accent);
-          background:color-mix(in srgb,var(--storybook-card) 74%,transparent)!important;
-          border-bottom-color:var(--storybook-border)!important;
-        }
+      ${mintLibrary} .selene-storybook-banner{display:block!important;position:absolute!important;left:12px!important;top:50%!important;transform:translateY(-50%)!important;width:44px!important;height:44px!important;pointer-events:none!important}
+      ${mintLibrary} .selene-storybook-banner-art{display:none!important;width:100%!important;height:100%!important;object-fit:contain!important}
+      ${mintLibrary}[data-velvet-section=favorites] .selene-mint-art[data-storybook-page=favorites],
+      ${mintLibrary}[data-velvet-section=library] .selene-mint-art[data-storybook-page=library],
+      ${mintLibrary}[data-velvet-section=queue] .selene-mint-art[data-storybook-page=queue],
+      ${mintLibrary}[data-velvet-section=search] .selene-mint-art[data-storybook-page=search]{display:block!important}
+      ${mintLibrary}>.body>form{display:none!important;order:1!important;position:relative!important;gap:6px!important;margin:0 14px 8px!important;padding-top:4px!important}
+      ${mintLibrary}:is([data-velvet-section=queue],[data-velvet-section=search])>.body>form{display:flex!important}
+      ${mintLibrary} .selene-search-form>input{height:34px!important;padding:0 12px!important;border-radius:12px!important;border:1.5px solid var(--storybook-border)!important;background:var(--storybook-card)!important;color:var(--storybook-ink)!important}
+      ${mintLibrary} .selene-mint-search-dog{display:block!important;position:absolute!important;right:56px!important;top:-11px!important;width:38px!important;height:38px!important;object-fit:contain!important;pointer-events:none!important}
+      ${mintLibrary} .selene-search-form>button{background:var(--storybook-play)!important;color:#fff!important;border:1.5px solid rgba(255,255,255,.9)!important;border-radius:11px!important;box-shadow:0 3px 0 var(--mint-play-side)!important;padding:0 12px!important;min-height:32px!important}
+      ${mintLibrary}>.body>.list{
+        order:2!important;display:block!important;flex:1 1 0!important;min-height:0!important;max-height:none!important;
+        margin:0 14px 4px!important;padding:6px 8px!important;overflow-y:auto!important;
+        border:1.5px solid var(--storybook-border)!important;border-radius:16px!important;background:var(--storybook-card)!important;
       }
-      ${storybookLibrary}>.body>.selene-velvet-heading{
-        position:relative;display:grid!important;grid-area:1/1/2/-1;min-height:79px;padding:7px 4px 5px!important;gap:4px;
-        border:1px solid var(--storybook-border);border-radius:18px;background:var(--storybook-card);
+      ${mintLibrary} .list:has(>[data-playlist-index]){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;align-content:start!important;padding:8px!important}
+      ${mintLibrary} .list>.batch-heading{grid-column:1/-1!important;margin:0 0 6px!important;padding:2px 2px 6px!important}
+      ${mintLibrary} .list>.batch-heading>button{border:1.5px solid rgba(255,255,255,.9)!important;border-radius:11px!important;background:linear-gradient(180deg,#fff,#eaf6f4)!important;color:var(--storybook-ink)!important;box-shadow:0 3px 0 var(--mint-key-side)!important;padding:4px 10px!important;min-height:26px!important;font-size:11px!important;font-weight:700!important}
+      ${mintLibrary}[data-mint-theme=night] .list>.batch-heading>button{background:var(--storybook-soft)!important;border-color:var(--storybook-border)!important}
+      ${mintLibrary} .list>.batch-heading>:is([data-new-playlist],[data-playlist-play-all],[data-heading-action=play]){background:var(--storybook-play)!important;color:#fff!important;box-shadow:0 3px 0 var(--mint-play-side)!important}
+      ${mintLibrary} .list .row:is([data-i],[data-song-index]){min-height:44px!important;padding:5px 8px!important;border-radius:12px!important;border-bottom:1px solid var(--storybook-border)!important;color:var(--storybook-ink)!important}
+      ${mintLibrary} .list .row:is([data-i],[data-song-index]):hover{background:var(--storybook-soft)!important}
+      ${mintLibrary} .list .row:is([data-i],[data-song-index])>img{width:34px!important;height:34px!important;flex:none!important;border-radius:9px!important}
+      ${mintLibrary} .list .row b{color:var(--storybook-ink)!important}
+      ${mintLibrary} .list .row span{color:var(--storybook-sub)!important}
+      ${mintLibrary} .list [data-playlist-index]{border:0!important;padding:0!important;margin:0!important;background:transparent!important}
+      ${mintLibrary} .playlist-summary{display:flex!important;flex-direction:column!important;gap:5px!important;padding:7px!important;background:var(--storybook-soft)!important;border:1.5px solid var(--storybook-border)!important;border-radius:15px!important}
+      ${mintLibrary} .selene-velvet-tile{width:100%!important;aspect-ratio:16/10!important;border-radius:10px!important;background:var(--storybook-card) center/contain no-repeat!important}
+      ${mintLibrary}.skin-mint [data-playlist-index]:nth-of-type(3n+1) .selene-velvet-tile{background-image:url("${mintArt('playlist-banner')}")!important}
+      ${mintLibrary}.skin-mint [data-playlist-index]:nth-of-type(3n+2) .selene-velvet-tile{background-image:url("${mintArt('companion-rose')}")!important}
+      ${mintLibrary}.skin-mint [data-playlist-index]:nth-of-type(3n) .selene-velvet-tile{background-image:url("${mintArt('fav-banner')}")!important}
+      ${mintLibrary} .playlist-summary>div{padding:0 2px!important;width:100%!important}
+      ${mintLibrary} .playlist-summary>div>b{font-size:12px!important;color:var(--storybook-ink)!important}
+      ${mintLibrary} .playlist-summary>div>span{font-size:10.5px!important;color:var(--storybook-sub)!important}
+
+      /* 薄荷 · 设置内嵌舞台（留出完整奶白圆角边框 + 顶栏 + 底部 3D 键帽托盘） */
+      ${mintSettingsOpen}>.settings-panel[style*="display: block"]{
+        inset:52px 11px 74px 11px!important;border-radius:20px!important;background:var(--mint-inner)!important;
       }
-      ${storybookLibrary} .selene-velvet-heading h2{align-self:center;margin:0;padding:0 82px 0 10px;color:var(--storybook-ink)!important;font:750 22px/1.2 var(--storybook-font)!important;letter-spacing:0!important}
-      ${storybookLibrary} .selene-velvet-heading>.selene-winter-search{display:none!important}
-      ${storybookLibrary} .selene-velvet-page-tools{padding-left:9px}
-      ${storybookLibrary} .selene-velvet-page-tools>button{color:var(--storybook-sub)!important;font-family:var(--storybook-font)!important}
-      ${storybookLibrary} .selene-storybook-banner{display:block!important;position:absolute;top:5px;right:8px;width:72px;height:67px;pointer-events:none}
-      ${storybookLibrary} .selene-storybook-banner-art{display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-      ${storybookLibrary}[data-velvet-section=favorites] [data-storybook-page=favorites],
-      ${storybookLibrary}[data-velvet-section=library] [data-storybook-page=library],
-      ${storybookLibrary}[data-velvet-section=queue] [data-storybook-page=queue],
-      ${storybookLibrary}[data-velvet-section=search] [data-storybook-page=search],
-      ${storybookLibrary}[data-velvet-section=settings] [data-storybook-page=settings]{display:block}
-      ${storybookLibrary}.skin-musicbox .selene-mint-art,${storybookLibrary}.skin-mint .selene-musicbox-art{display:none!important}
-      ${storybookLibrary}>.body>form{grid-area:2/1/3/-1;margin:0!important;padding:4px 0 0!important}
-      ${storybookLibrary} .selene-search-form>input{border:1px solid var(--storybook-border)!important;border-radius:12px!important;background:var(--storybook-card)!important;color:var(--storybook-ink)!important}
-      ${storybookLibrary} .selene-search-form>button{border:1px solid var(--storybook-border)!important;border-radius:12px!important;background:var(--storybook-soft)!important;color:var(--storybook-ink)!important;box-shadow:0 3px 0 var(--mint-key-side,var(--storybook-border))!important}
-      ${storybookLibrary}>.body>.list{
-        grid-area:3/1/4/-1;height:clamp(180px,30vh,270px)!important;min-height:0!important;margin:0!important;padding:2px 3px 8px!important;
-        border:0!important;border-radius:14px;background:color-mix(in srgb,var(--storybook-card) 48%,transparent);scrollbar-width:thin;
-      }
-      ${storybookLibrary} .list .row:is([data-i],[data-song-index]){min-height:50px!important;padding:6px 5px!important;border-bottom:1px solid var(--storybook-border)!important;color:var(--storybook-ink)!important}
-      ${storybookLibrary} .list .row:is([data-i],[data-song-index]):hover{background:var(--storybook-soft)!important}
-      ${storybookLibrary} .list .row span{color:var(--storybook-sub)!important}
-      ${storybookLibrary} .list .row img{border-radius:10px!important}
-      ${storybookLibrary} .list>.batch-heading>button{border:1px solid var(--storybook-border)!important;border-radius:10px!important;background:var(--storybook-card)!important;color:var(--storybook-ink)!important}
-      ${storybookLibrary} .list>.batch-heading>:is([data-new-playlist],[data-playlist-play-all],[data-heading-action=play]){background:var(--storybook-soft)!important;color:var(--storybook-accent)!important}
-      ${storybookLibrary} .selene-velvet-tile{border:1px solid var(--storybook-border);border-radius:18px!important;background:var(--storybook-soft) center/cover no-repeat!important;box-shadow:0 4px 0 var(--mint-key-side,var(--storybook-border))}
-      ${storybookLibrary}.skin-musicbox [data-playlist-index]:nth-of-type(3n+1) .selene-velvet-tile{background-image:url("${musicboxArt('cover-1')}")!important}
-      ${storybookLibrary}.skin-musicbox [data-playlist-index]:nth-of-type(3n+2) .selene-velvet-tile{background-image:url("${musicboxArt('cover-2')}")!important}
-      ${storybookLibrary}.skin-musicbox [data-playlist-index]:nth-of-type(3n) .selene-velvet-tile{background-image:url("${musicboxArt('cover-3')}")!important}
-      ${storybookLibrary}.skin-mint [data-playlist-index]:nth-of-type(3n+1) .selene-velvet-tile{background-image:url("${mintArt('default-cover')}")!important}
-      ${storybookLibrary}.skin-mint [data-playlist-index]:nth-of-type(3n+2) .selene-velvet-tile{background-image:url("${mintArt('clover')}")!important}
-      ${storybookLibrary}.skin-mint [data-playlist-index]:nth-of-type(3n) .selene-velvet-tile{background-image:url("${mintArt('volume-angel')}")!important}
-      ${storybookLibrary} .playlist-summary>div>:is(b,span){color:var(--storybook-ink)!important}
-      ${storybookLibrary} .playlist-summary>.row-tools>button:not([hidden]){background:var(--storybook-card)!important;color:var(--storybook-ink)!important}
-      ${storybookLibrary}>.body>.now{
-        grid-area:6/1/7/2;height:54px!important;min-height:54px!important;padding:6px 4px 6px 8px!important;
-        border:1px solid var(--storybook-border)!important;border-radius:16px 0 0 16px!important;background:var(--storybook-card)!important;box-shadow:none!important;
-      }
-      ${storybookLibrary} .now>.selene-orbit-disc{border-radius:50%!important;background:var(--storybook-soft)!important}
-      ${storybookLibrary} .now :is(.title,.artist){color:var(--storybook-ink)!important}
-      ${storybookLibrary} .now .artist{color:var(--storybook-sub)!important}
-      ${storybookLibrary}>.body>.controls{
-        grid-area:6/2/7/3;height:54px!important;border:1px solid var(--storybook-border)!important;border-left:0!important;
-        border-radius:0 16px 16px 0!important;background:var(--storybook-card)!important;box-shadow:none!important;
-      }
-      ${storybookLibrary} .controls [data-c=play]{color:var(--storybook-accent)!important}
-      ${storybookLibrary}>.body>.selene-velvet-navigation{
-        display:grid!important;grid-area:7/1/8/-1;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;
-        padding:5px 4px 0!important;border:0!important;background:transparent!important;
-      }
-      ${storybookLibrary} .selene-velvet-navigation>button{
-        display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-        min-width:0!important;min-height:50px!important;margin:0!important;padding:4px 2px!important;
-        border:1px solid var(--storybook-border)!important;border-radius:var(--mint-radius,15px)!important;
-        background:var(--storybook-card)!important;color:var(--storybook-sub)!important;
-        box-shadow:0 3px 0 var(--mint-key-side,var(--storybook-border))!important;font:650 10px/1.1 var(--storybook-font)!important;
-      }
-      ${storybookLibrary} .selene-velvet-navigation>button[aria-current=page]{background:var(--storybook-soft)!important;color:var(--storybook-accent)!important;transform:translateY(2px)!important;box-shadow:0 1px 0 var(--mint-key-side,var(--storybook-border))!important}
-      ${storybookLibrary} .selene-velvet-navigation>:is([data-velvet-page=playing],[data-mag-action=lyrics]){display:none!important}
-      ${storybookLibrary} .selene-velvet-navigation>[data-velvet-page=settings]{display:flex!important}
-      ${storybookLibrary} .selene-velvet-navigation .selene-winter-tab-text{display:inline!important}
-      ${storybookLibrary} .selene-velvet-navigation svg{width:18px;height:18px}
-      ${storybookLibrary}>.body>:is(.lyrics,.time,.volume){display:none!important}
-      ${storybookLibrary}>.body>.selene-video-inline{grid-area:4/1/5/-1}
-      ${storybookLibrary}>.body>.selene-playback-notice{grid-area:5/1/6/-1}
+
+      /* 陪听等子层与播放提示在双皮肤底部之上正常排布 */
+      ${storybookLibrary}>.body>.selene-video-inline{order:3!important;margin:2px 14px!important}
+      ${storybookLibrary}>.body>.selene-playback-notice{order:4!important;margin:2px 14px!important}
+      ${storybookPlay}>.body>:is(.selene-video-inline,.selene-playback-notice){order:4!important;margin:2px 14px!important}
 
       @container(max-width:370px){
-        ${musicboxPlay}>.body{padding-inline:13px!important}
-        ${musicboxPlay} .selene-musicbox-buddies img:nth-child(1){left:-5px;height:43px}
-        ${musicboxPlay} .selene-musicbox-buddies img:nth-child(2){right:-5px;height:43px}
-        ${mintPlay}>.body{padding-inline:0!important}
-        ${mintPlay}>.body>.now{grid-template-columns:110px minmax(0,1fr)!important;gap:5px 10px!important}
-        ${mintPlay} .now>.selene-orbit-disc{width:110px!important;height:110px!important}
-        ${mintPlay} .controls{grid-template-columns:repeat(5,39px)!important;gap-inline:4px!important}
-        ${mintPlay} .controls button{width:37px!important;min-width:37px!important}
-        ${storybookLibrary} .selene-velvet-navigation>button{font-size:9px!important}
+        ${mintPlay}>.body>.now{grid-template-columns:108px minmax(0,1fr)!important;gap:10px!important;margin-inline:11px!important}
+        ${mintPlay} .now>.selene-orbit-disc{width:108px!important;height:108px!important}
+        ${mintPlay} .selene-mint-deck{margin-inline:11px!important}
+        ${mintPlay} .selene-mint-deck>.controls>button{flex-basis:30px!important;width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important}
+        ${mintPlay} .selene-mint-deck>.controls>[data-c=play]{flex-basis:38px!important;width:38px!important;min-width:38px!important;height:38px!important;min-height:38px!important}
+        ${mintPlay}>.body>.selene-mint-bubble{margin-inline:11px!important}
+        ${musicboxPlay} .selene-musicbox-controls-card>.controls>button{width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important}
+        ${musicboxPlay} .selene-musicbox-controls-card>.controls>[data-c=play]{width:40px!important;min-width:40px!important;height:40px!important;min-height:40px!important}
       }
       @media(max-width:480px),(max-width:1024px) and (hover:none) and (pointer:coarse){
-        ${musicbox}{height:min(600px,calc(var(--selene-stable-vh,100vh) * .78))!important}
-        ${mint}{height:min(602px,calc(var(--selene-stable-vh,100vh) * .78))!important}
-        ${storybook}{max-height:calc(var(--selene-stable-vh,100vh) * .82)!important}
-        ${storybookLibrary}>.body{overflow:auto!important}
+        ${musicboxAll}{height:min(616px,calc(var(--selene-stable-vh,100vh) * .8))!important}
+        ${mintAll}{height:min(602px,calc(var(--selene-stable-vh,100vh) * .8))!important}
+        ${storybookAll}{max-height:calc(var(--selene-stable-vh,100vh) * .82)!important}
       }
-      @media(prefers-reduced-motion:reduce){${storybook} .selene-storybook-progress-buddy{transition:none}${mintPlay} .now>.selene-orbit-disc>img{animation:none!important}}
+      @media(prefers-reduced-motion:reduce){
+        ${storybookAll} .selene-storybook-progress-buddy,${storybookAll} .selene-storybook-lyric-line{transition:none!important}
+        ${storybookAll} .selene-orbit-disc>img,${musicboxPlay} .selene-musicbox-orb,${musicboxPlay} .selene-musicbox-spark{animation:none!important}
+      }
     </style>`);
     syncStorybookAppearance(player);
   }
@@ -7585,7 +8137,7 @@ ${latest.slice(-1500)}
   function cleanupPlayer(){if(disposed||ROOT.__SAFE_MUSIC_CLEANUP__!==cleanupPlayer)return;checkpointPlayback(true);disposed=true;resetLyrics();emitPlaybackState(true);disposeMusicLibrary();playbackPublicReady=false;for(const event of playbackPublicEvents)audio.removeEventListener(event,handlePublicPlaybackEvent);cleanupMoonlight?.();stopFloatingLyricAnimation();DOC.removeEventListener('visibilitychange',flushPlaybackOnHide);watchMiniDock();ROOT.clearInterval(playbackNoticeTimer);ROOT.clearTimeout(miniTapTimer);dismissCompanionPickToast();bilibili.closeSearch();try{scriptRecoveryListener?.stop?.();}catch{}scriptRecoveryListener=null;resultCoverObserver?.disconnect();resultCoverObserver=null;immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=null;skinMenuCleanup?.();skinMenuCleanup=null;lyricMenuCleanup?.();lyricMenuCleanup=null;sourceMenuCleanup?.();sourceMenuCleanup=null;for(const cancel of companionToneLoads.values())cancel();companionToneLoads.clear();companionToneCache.clear();companionColorScheme?.removeEventListener?.('change',syncCompanionAppearance);companionColorScheme?.removeEventListener?.('change',syncFloatingPanelThemes);companionColorScheme?.removeEventListener?.('change',refreshVelvetAppearance);libraryObserver?.disconnect();libraryObserver=null;if(menuAddTimer){ROOT.clearTimeout(menuAddTimer);menuAddTimer=0;}menuObserver?.disconnect();menuObserver=null;cleanupContextEvents();clearInterruptionRetry();audioSession?.removeEventListener?.('statechange',handleAudioSessionState);stopPlayback({release:true});if(audioPrimeUrl){ROOT.URL.revokeObjectURL(audioPrimeUrl);audioPrimeUrl='';}audio.remove();clearMediaSession();cleanupKeepAlive();const menuHandler=ROOT.__SAFE_MUSIC_MENU_HANDLER__;if(menuHandler){menuHandler.btn?.removeEventListener('click',menuHandler.handler);menuHandler.btn?.removeAttribute('data-safe-music');delete ROOT.__SAFE_MUSIC_MENU_HANDLER__;}for(const timer of miniFocusTimers)ROOT.clearTimeout(timer);miniFocusTimers.clear();DOC.removeEventListener('focusin',miniFocusGuard,true);DOC.removeEventListener('pointerdown',scriptToggleCleanup,true);DOC.removeEventListener('click',scriptToggleCleanup,true);ROOT.removeEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.removeEventListener('pagehide',handlePlayerPageHide);ROOT.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);DOC.getElementById(ID)?.remove();DOC.querySelectorAll(`[id^="${ID}-"]`).forEach(x=>x.remove());delete ROOT.__SELENE_MUSIC_PLAYER__;delete ROOT.__SAFE_MUSIC_PAGEHIDE__;delete ROOT.__SAFE_MUSIC_RESIZE_HANDLER__;delete ROOT.__SAFE_MUSIC_CLEANUP__;}
   function handlePlayerPageHide(event){if(event?.persisted)checkpointPlayback(true);else cleanupPlayer();}
   ROOT.__SAFE_MUSIC_CLEANUP__=cleanupPlayer;ROOT.__SAFE_MUSIC_PAGEHIDE__=handlePlayerPageHide; ROOT.__SAFE_MUSIC_RESIZE_HANDLER__=()=>{const el=DOC.getElementById(ID),mobile=isMobile(),keyboard=mobile&&mobileKeyboardOpen();el?.classList.toggle('touch-layout',mobile);el?.classList.toggle('keyboard-open',keyboard);if(!keyboard&&!el?.classList.contains('pointer-interacting')){refreshStableMobileViewport(el);if(!preserveMiniGeometry(el)&&mobile){applyPlayerSize(el);applyMobilePosition(el);}applyCompanionPosition();}else if(keyboard)preserveMiniGeometry(el);renderDesktopLyrics(currentLyricWords);}; DOC.addEventListener('focusin',miniFocusGuard,true); DOC.addEventListener('pointerdown',scriptToggleCleanup,true); DOC.addEventListener('click',scriptToggleCleanup,true); ROOT.addEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.addEventListener('pagehide',handlePlayerPageHide); ROOT.addEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); ROOT.visualViewport?.addEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); ROOT.visualViewport?.addEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); loadPlaybackRecord();const playerWindow=mount();applyPlayerVisibility(settings.enabled);events();restorePlaybackSelection();DOC.addEventListener('visibilitychange',flushPlaybackOnHide);audio.addEventListener('play',blockPlaybackWhenDisabled);menu();bindScriptRecoveryButton(playerWindow);
-  function bindWindowFeatures(el){const toggleImmersive=value=>{settings.immersive=value??!el.classList.contains('immersive');el.classList.toggle('immersive',settings.immersive);updatePlayMode();el.classList.remove('lyrics-focus');renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true);if(settings.immersive&&!settings.windowSize&&!isMobile()){el.style.width='min(900px,calc(100vw - 28px))';el.style.height='min(680px,calc(100vh - 28px))';}save();};el.querySelector('.now img').onclick=()=>{if(current)toggleImmersive(true);};el.querySelector('.selene-open-synced-lyrics')?.addEventListener('click',()=>{toggleImmersive(true);el.querySelector('.immersive-close').focus({preventScroll:true});});if(ROOT.ResizeObserver){immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=new ROOT.ResizeObserver(()=>renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true));immersiveLyricsObserver.observe(el.querySelector('.immersive-lyric'));}el.querySelector('.immersive-close').onclick=()=>toggleImmersive(false);const cover=el.querySelector('.immersive-cover');cover.onclick=()=>toggleImmersive(false);cover.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();cover.click();}};el.querySelector('.immersive-lyric').onclick=event=>{const row=event.target.closest('[data-lyric-index]');if(!row)return;const line=lyricTimeline[Number(row.dataset.lyricIndex)],duration=Number(audio.duration);if(line&&Number.isFinite(duration)&&line.time<=duration){audio.currentTime=line.time;paintTime();updateMediaPosition(true);}};el.querySelector('.pin').onclick=()=>{settings.windowPinned=!settings.windowPinned;el.classList.toggle('pinned',settings.windowPinned);el.querySelector('.pin').title=settings.windowPinned?'取消固定窗口':'固定窗口，禁止移动和缩放';save();};const head=el.querySelector('.selene-player-head'),startMove=head.onpointerdown;head.onpointerdown=e=>{if(settings.windowPinned)return;startMove?.call(head,e);};let resize=null;el.querySelectorAll('.resize-handle').forEach(handle=>{handle.onpointerdown=e=>{if(settings.windowPinned||isMobile())return;const rect=el.getBoundingClientRect();resize={dir:handle.dataset.r,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,width:rect.width,height:rect.height};handle.setPointerCapture?.(e.pointerId);e.preventDefault();e.stopPropagation();};handle.onpointermove=e=>{if(!resize)return;const dx=e.clientX-resize.x,dy=e.clientY-resize.y,west=resize.dir.includes('w'),north=resize.dir.includes('n'),east=resize.dir.includes('e'),south=resize.dir.includes('s'),minW=300,minH=220,maxW=(ROOT.innerWidth||1200)-12,maxH=(ROOT.innerHeight||800)-12;let width=resize.width+(east?dx:west?-dx:0),height=resize.height+(south?dy:north?-dy:0),left=resize.left+(west?dx:0),top=resize.top+(north?dy:0);width=Math.max(minW,Math.min(maxW,width));height=Math.max(minH,Math.min(maxH,height));if(west)left=resize.left+resize.width-width;if(north)top=resize.top+resize.height-height;left=Math.max(6,Math.min((ROOT.innerWidth||1200)-width-6,left));top=Math.max(6,Math.min((ROOT.innerHeight||800)-height-6,top));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');el.style.setProperty('width',`${width}px`,'important');el.style.setProperty('height',`${height}px`,'important');e.preventDefault();};const finish=()=>{if(!resize)return;const rect=el.getBoundingClientRect();settings.windowSize={width:Math.round(rect.width),height:Math.round(rect.height)};settings.position={right:Math.max(0,Math.round((ROOT.innerWidth||0)-rect.right)),bottom:Math.max(0,Math.round((ROOT.innerHeight||0)-rect.bottom))};resize=null;save();};handle.onpointerup=finish;handle.onpointercancel=finish;});}
+  function bindWindowFeatures(el){const toggleImmersive=value=>{settings.immersive=value??!el.classList.contains('immersive');el.classList.toggle('immersive',settings.immersive);syncStorybookLayout?.(el);updatePlayMode();el.classList.remove('lyrics-focus');renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true);if(settings.immersive&&!settings.windowSize&&!isMobile()){el.style.width='min(900px,calc(100vw - 28px))';el.style.height='min(680px,calc(100vh - 28px))';}save();};el.querySelector('.now img').onclick=()=>{if(current)toggleImmersive(true);};el.querySelector('.selene-open-synced-lyrics')?.addEventListener('click',()=>{toggleImmersive(true);el.querySelector('.immersive-close').focus({preventScroll:true});});if(ROOT.ResizeObserver){immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=new ROOT.ResizeObserver(()=>renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true));immersiveLyricsObserver.observe(el.querySelector('.immersive-lyric'));}el.querySelector('.immersive-close').onclick=()=>toggleImmersive(false);const cover=el.querySelector('.immersive-cover');cover.onclick=()=>toggleImmersive(false);cover.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();cover.click();}};el.querySelector('.immersive-lyric').onclick=event=>{const row=event.target.closest('[data-lyric-index]');if(!row)return;const line=lyricTimeline[Number(row.dataset.lyricIndex)],duration=Number(audio.duration);if(line&&Number.isFinite(duration)&&line.time<=duration){audio.currentTime=line.time;paintTime();updateMediaPosition(true);}};el.querySelector('.pin').onclick=()=>{settings.windowPinned=!settings.windowPinned;el.classList.toggle('pinned',settings.windowPinned);el.querySelector('.pin').title=settings.windowPinned?'取消固定窗口':'固定窗口，禁止移动和缩放';save();};const head=el.querySelector('.selene-player-head'),startMove=head.onpointerdown;head.onpointerdown=e=>{if(settings.windowPinned)return;startMove?.call(head,e);};let resize=null;el.querySelectorAll('.resize-handle').forEach(handle=>{handle.onpointerdown=e=>{if(settings.windowPinned||isMobile())return;const rect=el.getBoundingClientRect();resize={dir:handle.dataset.r,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,width:rect.width,height:rect.height};handle.setPointerCapture?.(e.pointerId);e.preventDefault();e.stopPropagation();};handle.onpointermove=e=>{if(!resize)return;const dx=e.clientX-resize.x,dy=e.clientY-resize.y,west=resize.dir.includes('w'),north=resize.dir.includes('n'),east=resize.dir.includes('e'),south=resize.dir.includes('s'),minW=300,minH=220,maxW=(ROOT.innerWidth||1200)-12,maxH=(ROOT.innerHeight||800)-12;let width=resize.width+(east?dx:west?-dx:0),height=resize.height+(south?dy:north?-dy:0),left=resize.left+(west?dx:0),top=resize.top+(north?dy:0);width=Math.max(minW,Math.min(maxW,width));height=Math.max(minH,Math.min(maxH,height));if(west)left=resize.left+resize.width-width;if(north)top=resize.top+resize.height-height;left=Math.max(6,Math.min((ROOT.innerWidth||1200)-width-6,left));top=Math.max(6,Math.min((ROOT.innerHeight||800)-height-6,top));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');el.style.setProperty('width',`${width}px`,'important');el.style.setProperty('height',`${height}px`,'important');e.preventDefault();};const finish=()=>{if(!resize)return;const rect=el.getBoundingClientRect();settings.windowSize={width:Math.round(rect.width),height:Math.round(rect.height)};settings.position={right:Math.max(0,Math.round((ROOT.innerWidth||0)-rect.right)),bottom:Math.max(0,Math.round((ROOT.innerHeight||0)-rect.bottom))};resize=null;save();};handle.onpointerup=finish;handle.onpointercancel=finish;});}
   function bindAdaptiveWindow(el){if(!DOC.getElementById(`${ID}-adaptive-style`))DOC.head.insertAdjacentHTML('beforeend',`<style id="${ID}-adaptive-style">#${ID}{container-type:size}#${ID}.immersive{overflow:hidden!important}#${ID}.immersive .body{min-height:0!important;overflow:hidden!important}#${ID} .resize-handle{touch-action:none!important}#${ID} .resize-handle.n,#${ID} .resize-handle.s{height:16px}#${ID} .resize-handle.e,#${ID} .resize-handle.w{width:16px}#${ID} .resize-handle.ne,#${ID} .resize-handle.se,#${ID} .resize-handle.sw,#${ID} .resize-handle.nw{width:26px;height:26px}@media(max-width:480px),(max-width:1024px) and (hover:none) and (pointer:coarse){#${ID}{max-width:calc(100vw - 12px)!important;max-height:calc(var(--selene-stable-vh,100vh) - 12px)!important;min-width:220px!important;min-height:190px!important}#${ID}.immersive{width:calc(100vw - 28px)!important;height:calc(var(--selene-stable-vh,100vh) - 28px)!important;max-height:calc(var(--selene-stable-vh,100vh) - 12px)!important}#${ID}.immersive .body{height:calc(100% - 45px)!important}}</style>`);refreshStableMobileViewport(el);
     const viewport=()=>({left:Number(ROOT.visualViewport?.offsetLeft)||0,top:Number(ROOT.visualViewport?.offsetTop)||0,width:ROOT.visualViewport?.width||ROOT.innerWidth||390,height:ROOT.visualViewport?.height||ROOT.innerHeight||700});
     const place=(left,top,width,height,resize=false)=>{
@@ -7864,7 +8416,7 @@ ${latest.slice(-1500)}
   }
   function bindFloatingSkinMenu(el){
     const button=el.querySelector('.skin');
-    const skins=[['albumglass','专辑玻璃','默认 · 随封面变色'],['musicbox','吉伊卡哇 · 晚安云朵八音盒','云朵屋檐 · 双行歌词 · 三套配色'],['mint','薄荷 CD 双风格键帽','小狗贴纸 · 布丁 / 机械键帽'],['magazine','暗夜杂志','香槟衬线 · 电影封面'],['velvet','绯夜','日间 / 夜间 · 独立播放页'],['winter','吉伊卡哇 · 冬日手账','暖纸 · 贴纸 · 手账书签'],['orbit','流光唱片','圆形唱片 · 动态流光'],['moonlight','月晕唱片','旋转封面 · 细粒律动'],['film','胶片','复古暖调'],['red','中国红','绛红与鎏金'],['white','简约白','干净明亮'],['black','简约黑','安静深邃'],['blue','深海蓝','清透海蓝'],['cream','INS 奶油','柔和暖色'],['green','森系绿','自然清新']];
+    const skins=[['albumglass','专辑玻璃','默认 · 随封面变色'],['musicbox','吉伊卡哇 · 晚安云朵八音盒','云朵屋檐 · 泡泡唱片 · 四套配色'],['mint','薄荷 CD 双风格键帽','小狗贴纸 · 布丁 / 机械键帽'],['magazine','暗夜杂志','香槟衬线 · 电影封面'],['velvet','绯夜','日间 / 夜间 · 独立播放页'],['winter','吉伊卡哇 · 冬日手账','暖纸 · 贴纸 · 手账书签'],['orbit','流光唱片','圆形唱片 · 动态流光'],['moonlight','月晕唱片','旋转封面 · 细粒律动'],['film','胶片','复古暖调'],['red','中国红','绛红与鎏金'],['white','简约白','干净明亮'],['black','简约黑','安静深邃'],['blue','深海蓝','清透海蓝'],['cream','INS 奶油','柔和暖色'],['green','森系绿','自然清新']];
     DOC.getElementById(`${ID}-skin-float`)?.remove();
     const menu=DOC.createElement('div');menu.id=`${ID}-skin-float`;menu.className='hidden';menu.setAttribute('role','dialog');menu.setAttribute('aria-label','选择播放器外观');
     menu.innerHTML='<div class="selene-skin-heading">选择外观</div><label class="selene-velvet-appearance">绯夜模式 <select aria-label="绯夜模式"><option value="auto">跟随系统</option><option value="day">日间</option><option value="night">夜间</option></select></label><div class="selene-skin-options">'+skins.map(([key,label,note])=>`<button type="button" data-skin="${key}" aria-pressed="false"><i class="selene-skin-swatch" aria-hidden="true"></i><span>${label}</span><small>${note}</small><i class="selene-skin-check" aria-hidden="true">✓</i></button>`).join('')+'</div>';
@@ -8009,6 +8561,7 @@ ${latest.slice(-1500)}
       closeSkinMenu(el);
       settings.miniMode=true;settings.immersive=false;el.classList.remove('immersive');el.classList.add('mini');
       el.querySelector('.settings-panel [data-x]')?.click();
+      syncStorybookLayout?.(el);
       const key=playerMiniPositionKey(),remembered=settings.miniReturnPosition||settings[key];
       // Title taps switch modes before the pointer wrapper clears pointer-interacting.
       // Restore directly here; only passive resize/focus handlers should skip a drag.
@@ -8027,6 +8580,7 @@ ${latest.slice(-1500)}
       const height=Math.max(1,Math.min(Number(restore.height)||600,view.height-12));
       const left=Math.max(view.left+6,Math.min(view.left+view.width-width-6,restore.left??rect.left)),top=Math.max(view.top+6,Math.min(view.top+view.height-height-6,restore.top??rect.top));
       settings.miniMode=false;el.classList.remove('mini');delete el.dataset.miniEdge;delete el.dataset.miniDock;delete el.dataset.miniAnchor;watchMiniDock();
+      syncStorybookLayout?.(el);
       for(const key of ['min-width','min-height','max-width','max-height'])el.style.removeProperty(key);
       for(const [key,value] of Object.entries({left,top,width,height}))el.style.setProperty(key,`${value}px`,'important');
       settings.windowSize={width,height};save();
