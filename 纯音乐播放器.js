@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.138';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.139';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -6649,8 +6649,8 @@ ${latest.slice(-1500)}
     const mintPlay=`${mint}:not(.velvet-library)`,mintLibrary=`${mint}.velvet-library`;
     const mintAll=`${mintPlay},${mintLibrary}`;
     const storybook=`#${ID}:is(.skin-musicbox,.skin-mint):not(.mini):not(.immersive)`;
-    const storybookLibrary=`${storybook}.velvet-library`;
-    const storybookAll=`${storybook},${storybookLibrary}`;
+    const storybookPlay=`${storybook}:not(.velvet-library)`,storybookLibrary=`${storybook}.velvet-library`;
+    const storybookAll=`${storybookPlay},${storybookLibrary}`;
     const mintSettingsOpen=`${mintAll}:is([data-storybook-settings-open],:has(>.settings-panel[style*="display: block"]))`;
     const musicboxSettingsOpen=`${musicboxAll}:is([data-storybook-settings-open],:has(>.settings-panel[style*="display: block"]))`;
     const storybookSettingsOpen=`${mintSettingsOpen},${musicboxSettingsOpen}`;

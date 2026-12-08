@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 
 const source = readFileSync(new URL('../纯音乐播放器.js', import.meta.url), 'utf8');
 
@@ -238,4 +239,119 @@ test('syncStorybookLayout reparents and restores controls cleanly across skins a
   assert.equal(controls.parentElement, body);
   assert.equal(volumeInput.parentElement, volume);
   assert.equal(fav.parentElement, now);
+});
+
+test('full player runtime boots cleanly across mint, musicbox, and default skins without ReferenceError', () => {
+  for (const skin of ['mint', 'musicbox', 'albumglass']) {
+    const insertedHead = [];
+    function makeEl(tag = 'div', id = '') {
+      const classes = new Set();
+      const attrs = new Map();
+      return {
+        tagName: String(tag).toUpperCase(),
+        id,
+        hidden: false,
+        disabled: false,
+        checked: false,
+        value: '50',
+        src: '',
+        textContent: '',
+        innerHTML: '',
+        dataset: new Proxy({}, { get: (t, k) => t[k] ?? '', set: (t, k, v) => { t[k] = String(v); return true; } }),
+        style: {
+          setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; },
+          display: 'none', transform: '', width: '', height: '', colorScheme: '',
+        },
+        classList: {
+          add(...cs) { cs.forEach(c => c && classes.add(c)); },
+          remove(...cs) { cs.forEach(c => classes.delete(c)); },
+          toggle(c, f) { const on = f === undefined ? !classes.has(c) : !!f; on ? classes.add(c) : classes.delete(c); return on; },
+          contains(c) { return classes.has(c); },
+        },
+        parentElement: null,
+        isConnected: true,
+        children: [],
+        get firstElementChild() { return makeEl('span'); },
+        get lastElementChild() { return makeEl('span'); },
+        insertAdjacentHTML(pos, html) {
+          if (this.tagName === 'HEAD') insertedHead.push(String(html));
+        },
+        append() {}, prepend() {}, before() {}, after() {},
+        appendChild(n) { return n; },
+        insertBefore(n) { return n; },
+        replaceChildren() {},
+        remove() { this.isConnected = false; },
+        setAttribute(k, v) { attrs.set(k, String(v)); },
+        getAttribute(k) { return attrs.get(k) ?? null; },
+        removeAttribute(k) { attrs.delete(k); },
+        toggleAttribute(k, f) { f ? attrs.set(k, '') : attrs.delete(k); },
+        addEventListener() {}, removeEventListener() {},
+        dispatchEvent() { return true; },
+        matches() { return false; }, closest() { return null; }, contains() { return false; },
+        focus() {}, click() {}, scrollTo() {},
+        getBoundingClientRect() { return { left: 10, top: 10, right: 380, bottom: 610, width: 370, height: 600 }; },
+        querySelector() { return makeEl('div'); },
+        querySelectorAll() { return [makeEl('button')]; },
+        elements: new Proxy({}, { get: () => makeEl('input') }),
+        play() { return Promise.resolve(); }, pause() {}, load() {},
+      };
+    }
+
+    const byId = new Map();
+    const doc = {
+      head: makeEl('head'),
+      body: makeEl('body'),
+      documentElement: makeEl('html'),
+      visibilityState: 'visible',
+      createElement: tag => makeEl(tag),
+      getElementById: id => {
+        if (!byId.has(id)) byId.set(id, makeEl('div', id));
+        return byId.get(id);
+      },
+      querySelector: () => makeEl('div'),
+      querySelectorAll: () => [],
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    const store = new Map([['safe-music-player-v1', JSON.stringify({ skin, enabled: true })]]);
+    const win = {
+      document: doc,
+      localStorage: {
+        getItem: k => store.get(k) ?? null,
+        setItem: (k, v) => store.set(k, String(v)),
+        removeItem: k => store.delete(k),
+      },
+      location: { href: 'http://localhost:8000/' },
+      navigator: { mediaSession: { setActionHandler() {} }, userAgent: 'Mozilla/5.0' },
+      URL, Blob,
+      CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o?.detail; } },
+      Event: class { constructor(t) { this.type = t; } },
+      MutationObserver: class { observe() {} disconnect() {} },
+      ResizeObserver: class { observe() {} disconnect() {} },
+      IntersectionObserver: class { observe() {} disconnect() {} },
+      Audio: function () { return makeEl('audio'); },
+      Image: function () { return makeEl('img'); },
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+      getComputedStyle: () => ({ getPropertyValue: () => '', display: 'block', visibility: 'visible', opacity: '1' }),
+      setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
+      requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+      addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; },
+      innerWidth: 1280, innerHeight: 800, console,
+    };
+    win.window = win;
+    win.parent = win;
+    win.globalThis = win;
+
+    vm.runInNewContext(source, win, { filename: '纯音乐播放器.js' });
+    const state = win.__SELENE_MUSIC_PLAYER__?.getState?.();
+    assert.equal(state?.loaded, true, `runtime failed to boot for skin ${skin}`);
+    assert.equal(state?.version, '2.10.139');
+    const storybookStyle = insertedHead.find(html => html.includes('id="safe-music-player-storybook-style"'));
+    assert.ok(storybookStyle, `missing #safe-music-player-storybook-style for skin ${skin}`);
+    assert.match(
+      storybookStyle,
+      /#safe-music-player:is\(\.skin-musicbox,\.skin-mint\):not\(\.mini\):not\(\.immersive\):not\(\.velvet-library\)>\.body>:is\(\.selene-video-inline,\.selene-playback-notice\)/,
+    );
+    assert.doesNotThrow(() => win.__SAFE_MUSIC_CLEANUP__?.());
+  }
 });

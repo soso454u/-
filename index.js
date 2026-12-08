@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.138';
+const PLAYER_MODULE_VERSION = '2.10.139';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.139', '修复动态皮肤样式初始化变量漏定义导致的播放器加载失败与菜单入口消失问题。'],
   ['2.10.138', '统一薄荷 CD 与晚安云朵八音盒全页面固定外壳与导航格局，升级多行同步滚动歌词并修复设置面板配色。'],
-  ['2.10.137', '按原版修正薄荷 CD 的小狗贴纸、爱心位置与歌词键帽布局，并降低动图内存。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -377,6 +377,9 @@ export async function onDisable() {
   delete ROOT.__SELENE_KEEPALIVE_URL__;
   delete ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__;
   delete ROOT.__SELENE_WINTER_SPRITES_URL__;
+  delete ROOT.__SELENE_WINTER_ASSET_BASE__;
+  delete ROOT.__SELENE_MUSICBOX_ASSET_BASE__;
+  delete ROOT.__SELENE_MINT_ASSET_BASE__;
 }
 
 export function onHotUnload() {
