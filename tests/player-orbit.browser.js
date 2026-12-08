@@ -68,10 +68,10 @@ async function runSeleneOrbitPlaybackRegression() {
   if (!audio.currentSrc) throw Error('Select a playable test song first');
   const assert = (ok, message) => { if (!ok) throw Error(message); };
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  const motion = () => getComputedStyle(player.querySelector('.now img')).animationPlayState;
+  const motion = () => getComputedStyle(player.querySelector('.now .selene-player-artwork')).animationPlayState;
   await audio.play(); await frame();
   assert(player.classList.contains('orbit-playing') && motion() === 'running', 'native playback starts the cover animation');
-  const cover = player.querySelector('.now img'), disc = player.querySelector('.selene-orbit-disc');
+  const cover = player.querySelector('.now .selene-player-artwork'), disc = player.querySelector('.selene-orbit-disc');
   assert(getComputedStyle(cover).borderRadius === '50%' && getComputedStyle(cover).clipPath === 'circle(50%)', 'record cover is cropped to a true circle');
   const layers = () => [getComputedStyle(disc, '::before').transform, getComputedStyle(disc, '::after').transform, getComputedStyle(player.querySelector('.selene-orbit-energy')).transform];
   const first = layers(); await new Promise(resolve => setTimeout(resolve, 400));
@@ -84,7 +84,7 @@ async function runSeleneOrbitPlaybackRegression() {
   assert(!player.classList.contains('orbit-playing') && motion() === 'paused', 'buffering freezes the cover');
   audio.dispatchEvent(new Event('playing')); await frame();
   assert(player.classList.contains('orbit-playing') && motion() === 'running', 'playback recovery resumes the cover');
-  player.querySelector('.now img').click(); await frame();
+  player.querySelector('.now .selene-player-artwork').click(); await frame();
   assert(player.classList.contains('immersive'), 'cover opens immersive mode');
   assert(getComputedStyle(player.querySelector('.immersive-cover')).animationPlayState === 'running', 'immersive cover rotates during playback');
   player.querySelector('.immersive-close').click(); await frame();

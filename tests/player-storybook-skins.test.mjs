@@ -158,7 +158,6 @@ test('syncStorybookLayout reparents and restores controls cleanly across skins a
           }
           return null;
         };
-        if (sel.includes(':not(')) return meta;
         if (sel === '.selene-player-head>b') return headTitle;
         return walk(this);
       },
@@ -173,7 +172,7 @@ test('syncStorybookLayout reparents and restores controls cleanly across skins a
   const body = makeNode('body');
   const now = makeNode('now');
   const disc = makeNode('selene-orbit-disc');
-  const meta = makeNode('meta');
+  const meta = makeNode('selene-now-meta');
   const reason = makeNode('reason');
   const mintOps = makeNode('selene-mint-meta-ops');
   meta.append(reason, mintOps);
@@ -221,6 +220,8 @@ test('syncStorybookLayout reparents and restores controls cleanly across skins a
   assert.equal(controls.parentElement, mintDeck);
   assert.equal(volumeInput.parentElement, knobWrap);
   assert.equal(fav.parentElement, mintOps);
+  assert.equal(time.parentElement, meta);
+  assert.equal(mintOps.parentElement, meta);
 
   // Switch to musicbox playing view
   player.classList.remove('skin-mint');
@@ -230,6 +231,20 @@ test('syncStorybookLayout reparents and restores controls cleanly across skins a
   assert.equal(progress.parentElement, boxTrack);
   assert.equal(controls.parentElement, boxDeck);
   assert.equal(fav.parentElement, controls);
+  assert.equal(time.parentElement, body);
+  assert.equal(mintOps.parentElement, meta);
+
+  // Switching back never places song metadata inside the decorative orb.
+  player.classList.remove('skin-musicbox');
+  player.classList.add('skin-mint');
+  init(player);
+  assert.equal(disc.parentElement, now);
+  assert.equal(time.parentElement, meta);
+  assert.equal(fav.parentElement, mintOps);
+  assert.equal(mintOps.parentElement, meta);
+  player.classList.remove('skin-mint');
+  player.classList.add('skin-musicbox');
+  init(player);
 
   // Enter library view: layout controls return to clean resting positions
   player.classList.add('velvet-library');
@@ -345,7 +360,7 @@ test('full player runtime boots cleanly across mint, musicbox, and default skins
     vm.runInNewContext(source, win, { filename: '纯音乐播放器.js' });
     const state = win.__SELENE_MUSIC_PLAYER__?.getState?.();
     assert.equal(state?.loaded, true, `runtime failed to boot for skin ${skin}`);
-    assert.equal(state?.version, '2.10.140');
+    assert.equal(state?.version, '2.10.141');
     const storybookStyle = insertedHead.find(html => html.includes('id="safe-music-player-storybook-style"'));
     assert.ok(storybookStyle, `missing #safe-music-player-storybook-style for skin ${skin}`);
     assert.match(
@@ -359,6 +374,20 @@ test('full player runtime boots cleanly across mint, musicbox, and default skins
     assert.ok(storybookStyle.includes(grouped + ' .selene-storybook-set-head img{width:42px!important;height:42px!important;'));
     assert.ok(storybookStyle.includes(grouped + ' .controls input,' + grouped + ' .volume input{'));
     assert.ok(!storybookStyle.includes(shared + ':not(.velvet-library),' + shared + '.velvet-library .selene-storybook-set-head img'));
+    assert.match(storybookStyle, /\.selene-orbit-disc>\.selene-player-artwork\[data-artwork-ready\]\[src\]/);
+    assert.match(storybookStyle, /\.selene-orbit-disc>\.selene-mint-default,[^\n]*\.selene-orbit-disc>\.selene-musicbox-default\{display:none!important\}/);
+    assert.match(storybookStyle, /\.now>\.selene-musicbox-bubble-stage\{display:none!important\}/);
+    assert.match(storybookStyle, /\.selene-storybook-lyric-line\{\s*display:flex!important;flex:0 0 auto!important;/);
+    assert.match(storybookStyle, /\.selene-storybook-lyrics\{\s*position:relative!important;/);
     assert.doesNotThrow(() => win.__SAFE_MUSIC_CLEANUP__?.());
   }
+});
+
+// The actual album cover must not be confused with the first decorative image in .now.
+test('storybook artwork and metadata use explicit, stable targets', () => {
+  assert.ok(source.includes('<div class="now"><img class="selene-player-artwork"><div class="selene-now-meta">'));
+  assert.ok(!source.includes("querySelector('.now img')"));
+  assert.ok(source.includes("const img=e.querySelector('.now .selene-player-artwork')"));
+  assert.ok(source.includes("const meta=now.querySelector('.selene-now-meta')"));
+  assert.ok(source.includes("meta=now.querySelector('.selene-now-meta'),controls"));
 });
