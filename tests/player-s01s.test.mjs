@@ -28,7 +28,7 @@ function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, sa
   const build = new Function('ROOT', 'audio', 'fetch', 'enabled', 'urls', 'lyrics', 'fallback', 'statuses', 'resolveGd', 'playMedia', 'savedSongs', 'saves', 'Date', 'offline', 'countdowns', `
     const SELENE_METING_API=${JSON.stringify(meting)},GD_SOURCES=['netease','joox'],GD_SOURCE_LABELS={tencent:'QQ',netease:'网易云'},METING_METADATA_APIS=[SELENE_METING_API],METING_COVER_APIS=METING_METADATA_APIS;
     const getResponseUrl=value=>value||'';
-    ${section('const defaults =', 'const KEEPALIVE_NAME').replace('DEFAULT_COMPANION_PRESET', "''")}
+    ${section('const defaults =', 'const KEEPALIVE_NAME').replace('DEFAULT_COMPANION_PRESET', "''").replace('DEFAULT_RECOMMEND_PROMPT', "''")}
     const isVideoEntry=()=>false,bilibiliPlayer={close(){}};
     const settings={...defaults,lxMusicEnabled:enabled??defaults.lxMusicEnabled,playlists:[{songs:savedSongs}]},playbackSources=new WeakMap(),dataRequestControllers=new Set(),failedPlaybackUrls=new Set();
     let queue=[],queueIndex=-1,verifiedPlaybackSong=null,resumePoint=null;
@@ -51,7 +51,7 @@ function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, sa
     ${section('function metingSearchUrl', 'async function coverSearch')}
     ${section('function playbackSourceChoice', 'async function gdCover')}
     ${section('const playlistPlaybackOrigins=', 'function bindDesktopLyrics')}
-    ${section('const LX_SOURCES=', 'function parse(text)')}
+    ${section('const LX_SOURCES=', 'function parse(text')}
     return {play,playLxSource,searchMetingSource,cancel:()=>{playbackWanted=false;++playRequest;},playSaved:()=>{playPlaylistAt(savedSongs);return pendingPlay?.promise;},select:(song,source)=>playbackSources.set(song,source),quality:value=>settings.s01sQuality=value,timeline:()=>lyricTimeline};
   `);
   return { ...build({ AbortController, setTimeout: delay, clearTimeout }, audio, fetch, enabled, urls, lyrics, fallback, statuses, resolveGd, playMedia, savedSongs, saves, { now, parse: Date.parse }, offline, countdowns), urls, lyrics, fallback, statuses, saves, countdowns };

@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.146';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.147';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -2262,6 +2262,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(artwork&&Date.now()<gdRate.until)return {url:''};
     if(fresh)url.searchParams.set('_selene',String(nonce||Date.now()));
     const pending=(async()=>{
+      for(let attempt=0;attempt<2;attempt++){
       let status,body='',timedOut=false;
       const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},12000);dataRequestControllers.add(controller);
       try{
@@ -2288,11 +2289,17 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         while(gdResponses.size>100)gdResponses.delete(gdResponses.keys().next().value);return value;
       }catch(error){
         const kind=error.kind||(error.retryAt?'rate-limit':timedOut?'timeout':controller.signal.aborted||error.name==='AbortError'?'abort':'network');
+        if(timedOut)error=Object.assign(Error('GD 请求超时，请稍后重试',{cause:error}),{kind,gdTimeoutHandled:true});
         Object.assign(error,{kind,params:{...params},status:error.status??status,body:error.body||body.slice(0,1600),requestUrl:url.href});
         gdDiagnostic({params:{...params},fresh,status:error.status,kind,name:error.name,message:error.message,body:error.body,retryAt:error.retryAt,limitSource:error.limitSource,requestCount:error.requestCount});
-        console.warn('[音乐播放器] GD 请求失败',error);throw error;
-      }finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);if(gdRequests.get(requestKey)===pending)gdRequests.delete(requestKey);}
-    })();gdRequests.set(requestKey,pending);return pending;
+        console.warn('[音乐播放器] GD 请求失败',error);
+        // A deadline needs a new controller; reusing the aborted signal cannot recover.
+        if(timedOut&&attempt===0&&generation===dataCacheGeneration)continue;
+        throw error;
+      }finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);}
+      }
+    })();gdRequests.set(requestKey,pending);
+    try{return await pending;}finally{if(gdRequests.get(requestKey)===pending)gdRequests.delete(requestKey);}
   }
   const GD_GATEWAY_RETRY_STATUSES=new Set([502,503,504]),GD_GATEWAY_RETRIES=3,GD_GATEWAY_WINDOW_MS=4000;
   const gdAbortReason=signal=>signal.reason??new DOMException('GD 请求已取消','AbortError');
@@ -2317,8 +2324,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       try{response=await fetch(url,options);}
       catch(error){
         if(signal?.aborted)throw gdAbortReason(signal);
-        if(!(error instanceof TypeError)||error.kind||error.retryAt||error.name==='AbortError')throw error;
-        fault=error;
+        if(error.kind||error.retryAt||!(error instanceof TypeError)&&error.name!=='AbortError')throw error;
+        // Some browsers abort fetch without the caller cancelling its signal.
+        fault=error.name==='AbortError'?Error('GD 网络请求被浏览器中止',{cause:error}):error;
       }
       if(response&&!GD_GATEWAY_RETRY_STATUSES.has(response.status)){
         if(response.status<500||response.status>=600)gdRate.gatewayDown=0;
@@ -2719,7 +2727,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       try{
         info=await gdJson(params,{fresh,nonce});
       }catch(error){
-        const transient=error.kind==='timeout'||error.kind==='network'&&!error.gdTransportHandled;
+        const transient=error.kind==='timeout'&&!error.gdTimeoutHandled||error.kind==='network'&&!error.gdTransportHandled;
         if(!isActive()||!transportRetry?.available||!transient||error.retryAt)throw error;
         // Keep the exact matched ID and quality for faults outside the transport retry policy.
         transportRetry.available=false;

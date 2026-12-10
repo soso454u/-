@@ -8,11 +8,11 @@ const matching=section('function normalizeSongText','// Share upstream cooldown'
 const urls=section('function getResponseUrl','async function gdCover');
 const song={title:'夜曲',artist:'周杰倫',source:'joox',gdSource:'joox',mediaId:'selected'};
 const quiet={warn(){}};
-function requests(fetch){
+function requests(fetch,{fastDeadline=false}={}){
   const delays=[];
   const root={AbortController,clearTimeout,setTimeout(fn,delay){
     if(delay<2000){delays.push(delay);return setTimeout(fn,0);}
-    return setTimeout(fn,delay);
+    return setTimeout(fn,fastDeadline?0:delay);
   }};
   const api=new Function('ROOT','fetch','console',`
     const GD_API='https://music-api.gdstudio.xyz/api.php',gdRate={times:[],until:0};
@@ -251,7 +251,7 @@ function playerHarness(failure=Error('接口未返回播放地址')){
     const checkpointPlayback=()=>{};
     const s01sQuality=()=> 'auto',s01sLyrics=new WeakMap(),emitPlaybackOptionsState=()=>{},resetLyrics=message=>{lyricTimeline=[];currentLyricWords='';lyricState=message;},clearFailedPlayback=()=>{playbackWanted=false;},toast=(kind,message)=>warnings.push(message);
     ${matching};
-    ${section('let pendingPlay=null;','function parse(text)')};
+    ${section('let pendingPlay=null;','function parse(text')};
     return {play,cancel:()=>{++playRequest;playbackWanted=false;}};
   `)(()=>{selections++;return new Promise(resolve=>pending.push(resolve));},warnings,quiet,failure);
   return {...api,warnings,pending,selections:()=>selections};
@@ -276,4 +276,40 @@ test('switching song, choosing a source or cancelling supersedes the old selecti
     api.pending[0](null);await old;assert.equal(api.warnings.length,0);api.pending[1](null);await latest;assert.equal(api.warnings.length,1);
   }
   const api=playerHarness(),old=api.play(song);api.cancel();api.pending[0](null);await old;assert.equal(api.warnings.length,0);
+});
+
+
+test('a browser abort with an active caller signal recovers through transport retry',async()=>{
+  let calls=0;
+  const api=requests(async()=>{
+    if(++calls===1)throw new DOMException('signal is aborted without reason','AbortError');
+    return Response.json({url:'https://cdn.test/recovered.mp3'});
+  });
+  assert.equal((await api.get({types:'url',source:'netease',id:'selected'})).url,'https://cdn.test/recovered.mp3');
+  assert.equal(calls,2);assert.equal(api.delays.length,1);
+});
+
+test('a deadline retries once with a fresh signal and preserves shared in-flight work',async()=>{
+  const signals=[];
+  const api=requests(async(url,{signal})=>{
+    signals.push(signal);
+    if(signals.length===1)return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+    return Response.json({url:'https://cdn.test/recovered.mp3'});
+  },{fastDeadline:true});
+  const params={types:'url',source:'netease',id:'selected'};
+  const [first,second]=await Promise.all([api.get(params),api.get(params)]);
+  assert.deepEqual(first,second);assert.equal(first.url,'https://cdn.test/recovered.mp3');
+  assert.equal(signals.length,2);assert.notEqual(signals[0],signals[1]);
+  assert.equal(signals[0].aborted,true);assert.equal(signals[1].aborted,false);assert.equal(api.pending.size,0);
+});
+
+test('persistent deadlines remain bounded and report a timeout instead of cancellation',async()=>{
+  let calls=0;
+  const api=requests((url,{signal})=>{
+    calls++;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+  },{fastDeadline:true});
+  await assert.rejects(api.get({types:'search',source:'joox',name:'夜曲'}),error=>{
+    assert.equal(error.name,'Error');assert.equal(error.kind,'timeout');assert.match(error.message,/请求超时/);return true;
+  });
+  assert.equal(calls,2);assert.equal(api.pending.size,0);
 });
