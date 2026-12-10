@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.147';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.148';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -2821,7 +2821,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   function metingPlaybackId(row,search,platform){
     const id=metingLinkId(row?.url,search,platform,'url');
-    if(platform==='tencent')return qqSongMid(row?.songmid,row?.songMid,row?.mid,id,row?.mediaId);
+    if(platform==='tencent')return qqSongMid(row?.songmid,row?.songMid,row?.mid,id,row?.mediaId,row?.id);
     return LX_SOURCES[platform].id.test(id)?id:'';
   }
   async function searchMetingSource(platform,word,{bases=METING_METADATA_APIS,limit=20,isActive=()=>true}={}){
@@ -2964,22 +2964,28 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const known=knownLxSongId(song,platform);if(known&&known!==excludedId)return known;
     if(!getSongTitle(song))throw Error('S01S 匹配需要歌曲名');
     const qqPlaylist=platform==='tencent'&&song.source==='tencent'&&!song.lxSearch;
-    // The public provider preserves QQ's version suffixes when the other provider omits them.
-    const bases=qqPlaylist?METING_COVER_APIS:platform==='tencent'?METING_METADATA_APIS:[SELENE_METING_API];
-    let match,ambiguousScore=-Infinity;
+    // Prefer metadata that preserves QQ version suffixes, then try every provider on a miss.
+    const bases=platform==='tencent'?[...new Set([...METING_COVER_APIS,...METING_METADATA_APIS])]:[SELENE_METING_API];
+    let match,ambiguousScore=-Infinity,lastError,receivedRows=false;
     for(const query of recordingQueries(song)){
-      if(!isActive())return '';
-      let rows;try{rows=await searchMetingSource(platform,query,{bases,limit:30,isActive});}catch(error){if(match)break;throw error;}
-      const ranked=rankedPlaybackHits(rows,song,qqPlaylist?scoreQqPlaylistHit:scorePlaybackHit);
-      const [candidate,next]=ranked.filter(hit=>hit.item.mediaId!==excludedId);
-      const excluded=excludedId&&ranked.find(hit=>hit.item.mediaId===excludedId);
-      if(qqPlaylist&&candidate&&(candidate.score===next?.score||excluded&&excluded.score>=candidate.score)){
-        ambiguousScore=Math.max(ambiguousScore,candidate.score);
-        continue;
+      for(const base of bases){
+        if(!isActive())return '';
+        let rows;
+        try{rows=await searchMetingSource(platform,query,{bases:[base],limit:30,isActive});}
+        catch(error){if(error.name==='AbortError'||!isActive())throw error;lastError=error;continue;}
+        receivedRows=true;
+        const ranked=rankedPlaybackHits(rows,song,qqPlaylist?scoreQqPlaylistHit:scorePlaybackHit);
+        const [candidate,next]=ranked.filter(hit=>hit.item.mediaId!==excludedId);
+        const excluded=excludedId&&ranked.find(hit=>hit.item.mediaId===excludedId);
+        if(qqPlaylist&&candidate&&(candidate.score===next?.score||excluded&&excluded.score>=candidate.score)){
+          ambiguousScore=Math.max(ambiguousScore,candidate.score);
+          continue;
+        }
+        if(candidate&&(!match||candidate.score>match.score))match=candidate;
+        if(match?.score>=1000&&match.score>ambiguousScore)return match.item.mediaId;
       }
-      if(candidate&&(!match||candidate.score>match.score))match=candidate;
-      if(match?.score>=1000&&match.score>ambiguousScore)break;
     }
+    if(!receivedRows&&lastError)throw lastError;
     if(!match||match.score<=ambiguousScore)throw Error('S01S 未找到同一录音的可用平台 ID');
     return match.item.mediaId;
   }
@@ -3029,7 +3035,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const qqPlaylist=platform==='tencent'&&song.source==='tencent'&&!song.lxSearch;
     const songId=known||await findLxSongId(song,platform,isActive);
     const played=await playLxSongId(song,platform,songId,isActive);
-    if(played)return qqPlaylist&&song.qqMid!==songId?{...played,qqMid:songId}:played;
+    if(played)return platform==='tencent'?{...played,qqMid:songId}:played;
     if(played===null||!isActive())return null;
     const unavailable=Error('S01S 没有返回可用播放地址');
     if(!known||!qqPlaylist)throw unavailable;

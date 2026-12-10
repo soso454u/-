@@ -22,11 +22,11 @@ function workerQuery(url, options) {
   assert.equal(options.body, undefined);
   return Object.fromEntries(url.searchParams);
 }
-function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, savedSongs = [], { now = Date.now, offline = () => null, delay = setTimeout } = {}) {
+function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, savedSongs = [], { now = Date.now, offline = () => null, delay = setTimeout, metadataBases = [meting], coverBases = metadataBases } = {}) {
   const audio = { dataset: {}, duration: 226, pause() {} };
   const urls = [], lyrics = [], fallback = [], statuses = [], saves = [], countdowns = [];
   const build = new Function('ROOT', 'audio', 'fetch', 'enabled', 'urls', 'lyrics', 'fallback', 'statuses', 'resolveGd', 'playMedia', 'savedSongs', 'saves', 'Date', 'offline', 'countdowns', `
-    const SELENE_METING_API=${JSON.stringify(meting)},GD_SOURCES=['netease','joox'],GD_SOURCE_LABELS={tencent:'QQ',netease:'网易云'},METING_METADATA_APIS=[SELENE_METING_API],METING_COVER_APIS=METING_METADATA_APIS;
+    const SELENE_METING_API=${JSON.stringify(meting)},GD_SOURCES=['netease','joox'],GD_SOURCE_LABELS={tencent:'QQ',netease:'网易云'},METING_METADATA_APIS=${JSON.stringify(metadataBases)},METING_COVER_APIS=${JSON.stringify(coverBases)};
     const getResponseUrl=value=>value||'';
     ${section('const defaults =', 'const KEEPALIVE_NAME').replace('DEFAULT_COMPANION_PRESET', "''").replace('DEFAULT_RECOMMEND_PROMPT', "''")}
     const isVideoEntry=()=>false,bilibiliPlayer={close(){}};
@@ -148,4 +148,59 @@ test('cancellation and browser playback denial do not apply the response lyrics'
   await denied.play(qqSong());
   assert.match(denied.statuses.at(-1), /浏览器阻止播放/);
   assert.deepEqual(denied.timeline(), []);
+});
+
+
+const backupMeting='https://backup.test/api';
+const searchRow=(mid,extra={})=>({title:track.title,author:track.artist,songmid:mid,...extra});
+
+test('S01S checks the second metadata provider when the first has only a cover',async()=>{
+  const searches=[],mids=[];
+  const api=player(async url=>{
+    if(url.hostname==='tang.api.s01s.cn'){mids.push(url.searchParams.get('mid'));return Response.json(payload());}
+    searches.push(url.origin);
+    return Response.json(url.hostname==='meting.test'?[searchRow('001AT6MC1nTzDO',{author:'翻唱歌手'})]:[searchRow(songId)]);
+  },true,()=>null,()=>{},[],{metadataBases:[meting,backupMeting]});
+  const song={...track};await api.play(song);
+  assert.deepEqual(searches,['https://meting.test','https://backup.test']);
+  assert.deepEqual(mids,[songId]);assert.equal(api.urls.length,1);assert.equal(song.qqMid,songId);
+});
+
+test('S01S prefers version-preserving metadata for a requested live recording',async()=>{
+  const searches=[];
+  const song={...track,title:track.title+' (Live)'};
+  const api=player(async url=>{
+    if(url.hostname==='tang.api.s01s.cn')return Response.json(payload());
+    searches.push(url.origin);return Response.json([searchRow(songId,{title:song.title})]);
+  },true,()=>null,()=>{},[],{metadataBases:[meting,backupMeting],coverBases:[backupMeting,meting]});
+  await api.play(song);
+  assert.deepEqual(searches,['https://backup.test']);assert.equal(api.urls.length,1);
+});
+
+test('S01S continues to the backup provider after a search service error',async()=>{
+  const api=player(async url=>{
+    if(url.hostname==='tang.api.s01s.cn')return Response.json(payload());
+    if(url.hostname==='meting.test')throw TypeError('Load failed');
+    return Response.json([searchRow(songId)]);
+  },true,()=>null,()=>{},[],{metadataBases:[meting,backupMeting]});
+  await api.play({...track});assert.equal(api.urls.length,1);
+});
+
+test('QQ search accepts a validated MID in id but rejects numeric track IDs',async()=>{
+  const api=player(async()=>Response.json([
+    {title:track.title,author:track.artist,id:'12345678901234'},
+    {title:track.title,author:track.artist,id:songId},
+  ]),true);
+  const rows=await api.searchMetingSource('tencent',track.title);
+  assert.deepEqual(rows.map(row=>row.mediaId),[songId]);
+});
+
+test('S01S rejects live versions and covers when every provider lacks the requested recording',async()=>{
+  let midRequests=0;
+  const api=player(async url=>{
+    if(url.hostname==='tang.api.s01s.cn'){midRequests++;assert.fail('wrong recording must not reach S01S');}
+    return Response.json([searchRow(songId,{title:track.title+' (Live)'}),searchRow('001AT6MC1nTzDO',{author:'翻唱歌手'})]);
+  },true,()=>null,()=>{},[],{metadataBases:[meting,backupMeting]});
+  await api.play({...track});assert.equal(midRequests,0);assert.equal(api.urls.length,0);
+  assert.match(api.statuses.at(-1),/未找到同一录音/);
 });
