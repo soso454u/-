@@ -22,7 +22,7 @@ function workerQuery(url, options) {
   assert.equal(options.body, undefined);
   return Object.fromEntries(url.searchParams);
 }
-function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, savedSongs = [], { now = Date.now, offline = () => null, delay = setTimeout, metadataBases = [meting], coverBases = metadataBases } = {}) {
+function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, savedSongs = [], { now = Date.now, offline = () => null, delay = setTimeout, metadataBases = [meting], coverBases = metadataBases, rootExtras = {} } = {}) {
   const audio = { dataset: {}, duration: 226, pause() {} };
   const urls = [], lyrics = [], fallback = [], statuses = [], saves = [], countdowns = [];
   const build = new Function('ROOT', 'audio', 'fetch', 'enabled', 'urls', 'lyrics', 'fallback', 'statuses', 'resolveGd', 'playMedia', 'savedSongs', 'saves', 'Date', 'offline', 'countdowns', `
@@ -51,10 +51,11 @@ function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, sa
     ${section('function metingSearchUrl', 'async function coverSearch')}
     ${section('function playbackSourceChoice', 'async function gdCover')}
     ${section('const playlistPlaybackOrigins=', 'function bindDesktopLyrics')}
+    ${section('async function musicApiFetch','async function gdTransportFetch')}
     ${section('const LX_SOURCES=', 'function parse(text')}
     return {play,playLxSource,searchMetingSource,cancel:()=>{playbackWanted=false;++playRequest;},playSaved:()=>{playPlaylistAt(savedSongs);return pendingPlay?.promise;},select:(song,source)=>playbackSources.set(song,source),quality:value=>settings.s01sQuality=value,timeline:()=>lyricTimeline};
   `);
-  return { ...build({ AbortController, setTimeout: delay, clearTimeout }, audio, fetch, enabled, urls, lyrics, fallback, statuses, resolveGd, playMedia, savedSongs, saves, { now, parse: Date.parse }, offline, countdowns), urls, lyrics, fallback, statuses, saves, countdowns };
+  return { ...build({ ...rootExtras, AbortController, setTimeout: delay, clearTimeout }, audio, fetch, enabled, urls, lyrics, fallback, statuses, resolveGd, playMedia, savedSongs, saves, { now, parse: Date.parse }, offline, countdowns), urls, lyrics, fallback, statuses, saves, countdowns };
 }
 
 const qqSong = () => ({ ...track, source: 'tencent', mediaId: songId, gdSource: 'tencent' });
@@ -203,4 +204,41 @@ test('S01S rejects live versions and covers when every provider lacks the reques
   },true,()=>null,()=>{},[],{metadataBases:[meting,backupMeting]});
   await api.play({...track});assert.equal(midRequests,0);assert.equal(api.urls.length,0);
   assert.match(api.statuses.at(-1),/未找到同一录音/);
+});
+
+
+test('S01S bilingual song titles can match the provider local title without accepting covers',async()=>{
+  const queries=[];
+  const api=player(async url=>{
+    if(url.hostname==='tang.api.s01s.cn')return Response.json(payload());
+    queries.push(url.searchParams.get('id'));
+    return Response.json([searchRow(songId,{title:'나비'}),searchRow('001AT6MC1nTzDO',{title:'나비',author:'翻唱歌手'})]);
+  },true);
+  const song={...track,title:'Butterfly (나비)'};
+  await api.play(song);assert.equal(api.urls.length,1);assert.equal(song.qqMid,songId);
+});
+
+test('S01S tries a local-title query when the bilingual display title returns no matches',async()=>{
+  const queries=[];
+  const api=player(async url=>{
+    if(url.hostname==='tang.api.s01s.cn')return Response.json(payload());
+    const query=url.searchParams.get('id');queries.push(query);
+    return Response.json(query==='나비 '+track.artist?[searchRow(songId,{title:'나비'})]:[]);
+  },true);
+  await api.play({...track,title:'Butterfly (나비)'});
+  assert.ok(queries.includes('나비 '+track.artist));assert.equal(api.urls.length,1);
+});
+
+test('S01S MID lookup and URL resolution both recover through the Tavern proxy',async()=>{
+  const routes=[];
+  const api=player(async target=>{
+    if(!String(target).startsWith('/proxy/'))throw TypeError('Failed to fetch');
+    const url=new URL(String(target).slice('/proxy/'.length));routes.push(url.hostname);
+    return Response.json(url.hostname==='tang.api.s01s.cn'?payload():[searchRow(songId)]);
+  },true,()=>null,()=>{},[],{
+    metadataBases:['https://api.i-meto.com/meting/api'],
+    rootExtras:{location:{protocol:'https:'},getContext:()=>({})},
+  });
+  await api.play({...track});assert.equal(api.urls.length,1);
+  assert.deepEqual(routes,['api.i-meto.com','tang.api.s01s.cn']);
 });

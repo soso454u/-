@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.148';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.149';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -2311,6 +2311,23 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       signal?.addEventListener('abort',abort,{once:true});
     });
   }
+  async function musicApiFetch(target,options={}){
+    try{return await fetch(target,options);}
+    catch(error){
+      if(options.signal?.aborted)throw error;
+      const url=new URL(target),host=url.hostname;
+      const trusted=['music-api.gdstudio.xyz','selene-meting-api.onrender.com','api.i-meto.com','tang.api.s01s.cn'].includes(host);
+      const inTavern=typeof ROOT.SillyTavern?.getContext==='function'||typeof ROOT.getContext==='function';
+      if(!trusted||!inTavern||!/^https?:$/.test(ROOT.location?.protocol||'')||error.name!=='TypeError'&&error.name!=='AbortError')throw error;
+      // Direct CORS/DNS failures need another route, rather than more identical requests.
+      const headers=typeof playlistSameOriginHeaders==='function'?playlistSameOriginHeaders():{};
+      let response;
+      try{response=await fetch(`/proxy/${url.href}`,{...options,credentials:'same-origin',headers});}
+      catch(cause){if(options.signal?.aborted)throw cause;throw Object.assign(Error('音乐接口直连与酒馆代理均连接失败',{cause}),{kind:'network',directError:error});}
+      if(!response.ok&&[401,403,404].includes(response.status))throw Object.assign(Error(`音乐接口直连失败，酒馆代理不可用（HTTP ${response.status}）`,{cause:error}),{kind:'network',status:response.status});
+      return response;
+    }
+  }
   async function gdTransportFetch(url,options,retry){
     const {signal}=options;
     for(let attempt=0;;attempt++){
@@ -2321,7 +2338,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }
       gdRate.times.push(now);
       let response,fault;
-      try{response=await fetch(url,options);}
+      try{response=await musicApiFetch(url,options);}
       catch(error){
         if(signal?.aborted)throw gdAbortReason(signal);
         if(error.kind||error.retryAt||!(error instanceof TypeError)&&error.name!=='AbortError')throw error;
@@ -2928,13 +2945,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},timeout);
     dataRequestControllers.add(controller);
     try{
-      const response=await fetch(url,{method:'GET',cache:'no-store',credentials:'omit',signal:controller.signal});
+      const response=await musicApiFetch(url,{method:'GET',cache:'no-store',credentials:'omit',signal:controller.signal});
       const data=await response.json().catch(error=>{if(controller.signal.aborted)throw error;return null;});
       return {response,data};
     }catch(error){
       if(timedOut)throw Error('S01S 请求超时');
       if(controller.signal.aborted)throw error;
-      throw Error('S01S 网络请求失败',{cause:error});
+      throw Error(`S01S 网络请求失败：${error.message||'无法连接服务'}`,{cause:error});
     }finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);}
   }
   function knownLxSongId(song,platform){
@@ -2960,6 +2977,12 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(wantedCover&&foundCover&&wantedCover!==foundCover)return -Infinity;
     return scorePlaybackHit(item,song)+(wantedCover&&wantedCover===foundCover?250:0);
   }
+  function scoreS01sHit(item,song){
+    const strict=scorePlaybackHit(item,song);
+    if(Number.isFinite(strict))return strict;
+    // Bilingual display titles are aliases, while singer and version must still agree.
+    return artistParts(getSongArtist(song)).length&&artistMatches(getSongArtist(item),getSongArtist(song))?scoreRecommendationHit(item,song):-Infinity;
+  }
   async function findLxSongId(song,platform,isActive=()=>true,excludedId=''){
     const known=knownLxSongId(song,platform);if(known&&known!==excludedId)return known;
     if(!getSongTitle(song))throw Error('S01S 匹配需要歌曲名');
@@ -2967,14 +2990,15 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     // Prefer metadata that preserves QQ version suffixes, then try every provider on a miss.
     const bases=platform==='tencent'?[...new Set([...METING_COVER_APIS,...METING_METADATA_APIS])]:[SELENE_METING_API];
     let match,ambiguousScore=-Infinity,lastError,receivedRows=false;
-    for(const query of recordingQueries(song)){
+    const queries=qqPlaylist?recordingQueries(song):[...new Set([...recommendationQueries(song),...recordingQueries(song)])];
+    for(const query of queries){
       for(const base of bases){
         if(!isActive())return '';
         let rows;
         try{rows=await searchMetingSource(platform,query,{bases:[base],limit:30,isActive});}
         catch(error){if(error.name==='AbortError'||!isActive())throw error;lastError=error;continue;}
         receivedRows=true;
-        const ranked=rankedPlaybackHits(rows,song,qqPlaylist?scoreQqPlaylistHit:scorePlaybackHit);
+        const ranked=rankedPlaybackHits(rows,song,qqPlaylist?scoreQqPlaylistHit:scoreS01sHit);
         const [candidate,next]=ranked.filter(hit=>hit.item.mediaId!==excludedId);
         const excluded=excludedId&&ranked.find(hit=>hit.item.mediaId===excludedId);
         if(qqPlaylist&&candidate&&(candidate.score===next?.score||excluded&&excluded.score>=candidate.score)){

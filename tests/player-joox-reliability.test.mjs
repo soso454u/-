@@ -8,9 +8,9 @@ const matching=section('function normalizeSongText','// Share upstream cooldown'
 const urls=section('function getResponseUrl','async function gdCover');
 const song={title:'夜曲',artist:'周杰倫',source:'joox',gdSource:'joox',mediaId:'selected'};
 const quiet={warn(){}};
-function requests(fetch,{fastDeadline=false}={}){
+function requests(fetch,{fastDeadline=false,rootExtras={}}={}){
   const delays=[];
-  const root={AbortController,clearTimeout,setTimeout(fn,delay){
+  const root={...rootExtras,AbortController,clearTimeout,setTimeout(fn,delay){
     if(delay<2000){delays.push(delay);return setTimeout(fn,0);}
     return setTimeout(fn,fastDeadline?0:delay);
   }};
@@ -109,7 +109,7 @@ test('an aborted backoff and an upstream cooldown both prevent another fetch',as
     return new Response('gateway',{status:503});
   });
   const pending=api.fetch(new URL('https://music-api.gdstudio.xyz/api.php'),{signal:controller.signal});
-  await Promise.resolve();
+  for(let tick=0;tick<5;tick++)await Promise.resolve();
   assert.equal(api.delays.length,1);
   controller.abort();
   await assert.rejects(pending,{name:'AbortError'});
@@ -312,4 +312,35 @@ test('persistent deadlines remain bounded and report a timeout instead of cancel
     assert.equal(error.name,'Error');assert.equal(error.kind,'timeout');assert.match(error.message,/请求超时/);return true;
   });
   assert.equal(calls,2);assert.equal(api.pending.size,0);
+});
+
+
+test('GD network failure recovers through the Tavern proxy without more direct retries',async()=>{
+  const calls=[];
+  const api=requests(async(url,options)=>{
+    calls.push([String(url),options.credentials]);
+    if(!String(url).startsWith('/proxy/'))throw TypeError('Failed to fetch');
+    assert.equal(options.signal.aborted,false);
+    return Response.json({url:'https://cdn.test/recovered.mp3'});
+  },{rootExtras:{location:{protocol:'https:'},getContext:()=>({})}});
+  assert.equal((await api.get({types:'url',source:'netease',id:'selected'})).url,'https://cdn.test/recovered.mp3');
+  assert.equal(calls.length,2);assert.equal(calls[1][1],'same-origin');assert.equal(api.delays.length,0);
+});
+
+test('a disabled Tavern proxy produces a useful error without retrying it',async()=>{
+  let calls=0;
+  const api=requests(async url=>{
+    calls++;if(!String(url).startsWith('/proxy/'))throw TypeError('Failed to fetch');
+    return new Response('proxy disabled',{status:403});
+  },{rootExtras:{location:{protocol:'https:'},getContext:()=>({})}});
+  await assert.rejects(api.get({types:'url',source:'joox',id:'selected'}),error=>error.kind==='network'&&/酒馆代理不可用.*403/.test(error.message));
+  assert.equal(calls,2);
+});
+
+test('caller cancellation never starts a proxy request',async()=>{
+  const controller=new AbortController();let calls=0;
+  const api=requests(async()=>{calls++;controller.abort();throw controller.signal.reason;},
+    {rootExtras:{location:{protocol:'https:'},getContext:()=>({})}});
+  await assert.rejects(api.fetch(new URL('https://music-api.gdstudio.xyz/api.php'),{signal:controller.signal}),{name:'AbortError'});
+  assert.equal(calls,1);
 });
