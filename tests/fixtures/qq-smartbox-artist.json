@@ -1,0 +1,41 @@
+{
+  "code": 0,
+  "data": {
+    "song": {
+      "count": 4,
+      "itemlist": [
+        {
+          "docid": "718475",
+          "id": "718475",
+          "mid": "0027oMO61wWi55",
+          "name": "发如雪",
+          "singer": "周杰伦"
+        },
+        {
+          "docid": "3585884",
+          "id": "3585884",
+          "mid": "000oW8J53xPhZA",
+          "name": "明明就",
+          "singer": "周杰伦"
+        },
+        {
+          "docid": "97784",
+          "id": "97784",
+          "mid": "0036g6g628i2gI",
+          "name": "轨迹",
+          "singer": "周杰伦"
+        },
+        {
+          "docid": "102065757",
+          "id": "102065757",
+          "mid": "002XWgfo0IKPOH",
+          "name": "借口",
+          "singer": "周杰伦"
+        }
+      ],
+      "name": "单曲",
+      "order": 0,
+      "type": 1
+    }
+  }
+}

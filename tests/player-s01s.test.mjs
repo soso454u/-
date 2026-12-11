@@ -51,7 +51,7 @@ function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, sa
     ${section('function metingSearchUrl', 'async function coverSearch')}
     ${section('function playbackSourceChoice', 'async function gdCover')}
     ${section('const playlistPlaybackOrigins=', 'function bindDesktopLyrics')}
-    ${section('async function musicApiFetch','async function gdTransportFetch')}
+    ${section('let musicProxyUnavailable=false;','async function gdTransportFetch')}
     ${section('const LX_SOURCES=', 'function parse(text')}
     return {play,playLxSource,searchMetingSource,cancel:()=>{playbackWanted=false;++playRequest;},playSaved:()=>{playPlaylistAt(savedSongs);return pendingPlay?.promise;},select:(song,source)=>playbackSources.set(song,source),quality:value=>settings.s01sQuality=value,timeline:()=>lyricTimeline};
   `);
@@ -167,7 +167,7 @@ test('S01S checks the second metadata provider when the first has only a cover',
   assert.deepEqual(mids,[songId]);assert.equal(api.urls.length,1);assert.equal(song.qqMid,songId);
 });
 
-test('S01S prefers version-preserving metadata for a requested live recording',async()=>{
+test('S01S restores v146 metadata priority for cross-platform recordings',async()=>{
   const searches=[];
   const song={...track,title:track.title+' (Live)'};
   const api=player(async url=>{
@@ -175,7 +175,7 @@ test('S01S prefers version-preserving metadata for a requested live recording',a
     searches.push(url.origin);return Response.json([searchRow(songId,{title:song.title})]);
   },true,()=>null,()=>{},[],{metadataBases:[meting,backupMeting],coverBases:[backupMeting,meting]});
   await api.play(song);
-  assert.deepEqual(searches,['https://backup.test']);assert.equal(api.urls.length,1);
+  assert.deepEqual(searches,['https://meting.test']);assert.equal(api.urls.length,1);
 });
 
 test('S01S continues to the backup provider after a search service error',async()=>{

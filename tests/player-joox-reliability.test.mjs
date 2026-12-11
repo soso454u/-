@@ -327,14 +327,16 @@ test('GD network failure recovers through the Tavern proxy without more direct r
   assert.equal(calls.length,2);assert.equal(calls[1][1],'same-origin');assert.equal(api.delays.length,0);
 });
 
-test('a disabled Tavern proxy produces a useful error without retrying it',async()=>{
-  let calls=0;
+test('a missing Tavern proxy does not stop direct retries and is not tried again',async()=>{
+  let direct=0,proxied=0;
   const api=requests(async url=>{
-    calls++;if(!String(url).startsWith('/proxy/'))throw TypeError('Failed to fetch');
-    return new Response('proxy disabled',{status:403});
+    if(String(url).startsWith('/proxy/')){proxied++;return new Response('missing',{status:404});}
+    if(++direct===1)throw TypeError('Failed to fetch');
+    return Response.json({url:'https://cdn.test/recovered.mp3'});
   },{rootExtras:{location:{protocol:'https:'},getContext:()=>({})}});
-  await assert.rejects(api.get({types:'url',source:'joox',id:'selected'}),error=>error.kind==='network'&&/酒馆代理不可用.*403/.test(error.message));
-  assert.equal(calls,2);
+  assert.equal((await api.get({types:'url',source:'joox',id:'selected'})).url,'https://cdn.test/recovered.mp3');
+  assert.equal(direct,2);assert.equal(proxied,1);
+  await api.get({types:'url',source:'netease',id:'another'});assert.equal(proxied,1);
 });
 
 test('caller cancellation never starts a proxy request',async()=>{

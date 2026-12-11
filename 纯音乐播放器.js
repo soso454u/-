@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.149';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.150';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -2311,6 +2311,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       signal?.addEventListener('abort',abort,{once:true});
     });
   }
+  let musicProxyUnavailable=false;
   async function musicApiFetch(target,options={}){
     try{return await fetch(target,options);}
     catch(error){
@@ -2318,13 +2319,17 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const url=new URL(target),host=url.hostname;
       const trusted=['music-api.gdstudio.xyz','selene-meting-api.onrender.com','api.i-meto.com','tang.api.s01s.cn'].includes(host);
       const inTavern=typeof ROOT.SillyTavern?.getContext==='function'||typeof ROOT.getContext==='function';
-      if(!trusted||!inTavern||!/^https?:$/.test(ROOT.location?.protocol||'')||error.name!=='TypeError'&&error.name!=='AbortError')throw error;
+      if(musicProxyUnavailable||!trusted||!inTavern||!/^https?:$/.test(ROOT.location?.protocol||'')||error.name!=='TypeError'&&error.name!=='AbortError')throw error;
       // Direct CORS/DNS failures need another route, rather than more identical requests.
       const headers=typeof playlistSameOriginHeaders==='function'?playlistSameOriginHeaders():{};
       let response;
       try{response=await fetch(`/proxy/${url.href}`,{...options,credentials:'same-origin',headers});}
       catch(cause){if(options.signal?.aborted)throw cause;throw Object.assign(Error('音乐接口直连与酒馆代理均连接失败',{cause}),{kind:'network',directError:error});}
-      if(!response.ok&&[401,403,404].includes(response.status))throw Object.assign(Error(`音乐接口直连失败，酒馆代理不可用（HTTP ${response.status}）`,{cause:error}),{kind:'network',status:response.status});
+      if(!response.ok&&[401,403,404].includes(response.status)){
+        musicProxyUnavailable=true;
+        // A missing/disabled proxy must not turn a transient direct failure into a terminal error.
+        throw error;
+      }
       return response;
     }
   }
@@ -2838,8 +2843,44 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   function metingPlaybackId(row,search,platform){
     const id=metingLinkId(row?.url,search,platform,'url');
-    if(platform==='tencent')return qqSongMid(row?.songmid,row?.songMid,row?.mid,id,row?.mediaId,row?.id);
+    if(platform==='tencent'){
+      const bases=[search,...(typeof METING_METADATA_APIS==='undefined'?[]:METING_METADATA_APIS),...(typeof METING_COVER_APIS==='undefined'?[]:METING_COVER_APIS)].map(base=>new URL(base));
+      const linkedIds=bases.flatMap(base=>[metingLinkId(row?.url,base,platform,'url'),metingLinkId(row?.lrc,base,platform,'lrc')]);
+      return qqSongMid(row?.qqMid,row?.songmid,row?.songMid,row?.song_mid,row?.mid,id,...linkedIds,row?.mediaId,row?.id);
+    }
     return LX_SOURCES[platform].id.test(id)?id:'';
+  }
+  let qqSuggestionRequest=0;
+  async function searchQqSuggestions(word,{limit=20,isActive=()=>true}={}){
+    if(!isActive()||typeof DOC.createElement!=='function')return [];
+    const data=await new Promise((resolve,reject)=>{
+      const callback=`__seleneQqSuggest_${Date.now()}_${++qqSuggestionRequest}`,script=DOC.createElement('script');
+      const controller=new ROOT.AbortController();let settled=false,timer;
+      const finish=(value,error)=>{
+        if(settled)return;settled=true;ROOT.clearTimeout(timer);script.remove();delete ROOT[callback];dataRequestControllers.delete(controller);
+        error?reject(error):resolve(value);
+      };
+      controller.signal.addEventListener('abort',()=>finish(null,Object.assign(Error('QQ 搜索已取消'),{name:'AbortError'})),{once:true});
+      ROOT[callback]=value=>finish(value);
+      script.onerror=()=>finish(null,Error('QQ 官方备用搜索连接失败'));
+      const url=new URL('https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg');
+      url.search=new URLSearchParams({key:word,format:'jsonp',jsonpCallback:callback});
+      script.src=url.href;script.async=true;script.referrerPolicy='no-referrer';
+      timer=ROOT.setTimeout(()=>finish(null,Error('QQ 官方备用搜索超时')),8000);dataRequestControllers.add(controller);
+      (DOC.head||DOC.documentElement).appendChild(script);
+    });
+    if(!isActive())return [];
+    if(Number(data?.code)!==0)throw Error('QQ 官方备用搜索暂不可用');
+    const rows=data?.data?.song?.itemlist;
+    if(!Array.isArray(rows))throw Error('QQ 官方备用搜索响应格式异常');
+    const tracks=new Map();
+    for(const row of rows){
+      const mediaId=qqSongMid(row.mid),title=getSongTitle(row);
+      if(!mediaId||!title||tracks.has(mediaId))continue;
+      tracks.set(mediaId,{id:`tencent:${mediaId}`,mediaId,qqMid:mediaId,title,artist:getSongArtist(row),source:'tencent',album:'',version:'',duration:0,cover:'',lyricId:mediaId,audio:'',lxSearch:true});
+      if(tracks.size>=limit)break;
+    }
+    return [...tracks.values()];
   }
   async function searchMetingSource(platform,word,{bases=METING_METADATA_APIS,limit=20,isActive=()=>true}={}){
     let failure,empty=false;
@@ -2867,6 +2908,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         throw Error('接口未返回有效的歌曲 ID');
       }catch(error){failure=error;}
     }
+    if(platform==='tencent')try{const rows=await searchQqSuggestions(word,{limit,isActive});if(rows.length)return rows;}catch(error){if(error.name==='AbortError')throw error;failure=error;}
+    if(platform==='tencent'&&empty&&failure)throw Error(`QQ 搜索未返回候选，备用搜索失败（${failure.message}）`);
     if(empty)return [];
     throw Error(`${GD_SOURCE_LABELS[platform]||platform}音乐搜索暂不可用（${failure?.message||'网络错误'}）`);
   }
@@ -2987,9 +3030,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const known=knownLxSongId(song,platform);if(known&&known!==excludedId)return known;
     if(!getSongTitle(song))throw Error('S01S 匹配需要歌曲名');
     const qqPlaylist=platform==='tencent'&&song.source==='tencent'&&!song.lxSearch;
-    // Prefer metadata that preserves QQ version suffixes, then try every provider on a miss.
-    const bases=platform==='tencent'?[...new Set([...METING_COVER_APIS,...METING_METADATA_APIS])]:[SELENE_METING_API];
-    let match,ambiguousScore=-Infinity,lastError,receivedRows=false;
+    // Preserve v2.10.146 provider preference; a miss still proceeds to the other services.
+    const bases=platform==='tencent'?[...new Set(qqPlaylist?[...METING_COVER_APIS,...METING_METADATA_APIS]:METING_METADATA_APIS)]:[SELENE_METING_API];
+    let match,ambiguousScore=-Infinity,lastError,receivedRows=false,candidateCount=0;
     const queries=qqPlaylist?recordingQueries(song):[...new Set([...recommendationQueries(song),...recordingQueries(song)])];
     for(const query of queries){
       for(const base of bases){
@@ -2997,7 +3040,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         let rows;
         try{rows=await searchMetingSource(platform,query,{bases:[base],limit:30,isActive});}
         catch(error){if(error.name==='AbortError'||!isActive())throw error;lastError=error;continue;}
-        receivedRows=true;
+        receivedRows=true;candidateCount+=rows.length;
         const ranked=rankedPlaybackHits(rows,song,qqPlaylist?scoreQqPlaylistHit:scoreS01sHit);
         const [candidate,next]=ranked.filter(hit=>hit.item.mediaId!==excludedId);
         const excluded=excludedId&&ranked.find(hit=>hit.item.mediaId===excludedId);
@@ -3010,6 +3053,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }
     }
     if(!receivedRows&&lastError)throw lastError;
+    if(!candidateCount)throw Error('QQ 搜索服务未返回歌曲候选，S01S 暂时无法匹配 MID');
     if(!match||match.score<=ambiguousScore)throw Error('S01S 未找到同一录音的可用平台 ID');
     return match.item.mediaId;
   }
