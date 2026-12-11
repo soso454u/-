@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.150';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.151';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -1527,9 +1527,26 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const mediaId=String(x.mediaId??x.id??'');
     return {id:`${source}:${mediaId}`,mediaId,title:getSongTitle(x),artist:getSongArtist(x),album:getSongAlbum(x),version:String(x.version||''),cover:x.pic||x.picUrl||x.album?.picUrl||x.cover||'',coverId:String(x.pic_id||x.coverId||''),lyricId:String(x.lyric_id||x.lyricId||mediaId),duration:songDuration(x),audio:'',source,gdSource:source,gdLyricId:String(x.lyric_id||x.lyricId||mediaId)};
   }
-  async function searchSource(source,word){
-    const data=await gdJson({types:'search',source,name:word,count:'20',pages:'1'}),rows=Array.isArray(data)?data:(data?.data||[]);
-    return rows.map(x=>gdSong(source,x)).filter(x=>x.mediaId&&x.title);
+  async function searchSource(source,word,{fallback=false,isActive=()=>true}={}){
+    let primaryError;
+    try{
+      const data=await gdJson({types:'search',source,name:word,count:'20',pages:'1'}),rows=Array.isArray(data)?data:(data?.data||[]);
+      if(!Array.isArray(rows))throw Error('音乐搜索接口返回异常数据');
+      const tracks=rows.map(x=>gdSong(source,x)).filter(x=>x.mediaId&&x.title);
+      if(tracks.length||!fallback||source!=='netease')return tracks;
+    }catch(error){
+      if(!fallback||source!=='netease'||error.name==='AbortError')throw error;
+      primaryError=error;
+    }
+    if(!isActive())return [];
+    try{
+      const rows=await searchMetingSource('netease',word,{isActive});
+      return isActive()?rows:[];
+    }catch(error){
+      if(!isActive())return [];
+      if(!primaryError||error.name==='AbortError')throw error;
+      throw new AggregateError([primaryError,error],`网易云主搜索失败：${primaryError.message}；备用搜索失败：${error.message}`);
+    }
   }
   function querySongHits(rows,word,preferredSong){
     if(preferredSong)return rows.filter(song=>Number.isFinite(scoreSongHit(song,preferredSong)));
@@ -1593,7 +1610,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       catch(error){lastError=error;}
     }else for(const source of sources){
       try{
-        const rows=await searchSource(source,word);if(request!==searchRequest||disposed)return;
+        const rows=await searchSource(source,word,{fallback:!strict,isActive:()=>request===searchRequest&&!disposed});if(request!==searchRequest||disposed)return;
         if(strict){found=querySongHits(rows,word,preferredSong);if(found.length)break;}
         else{
           found.push(...rows);
