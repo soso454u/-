@@ -360,7 +360,7 @@ test('full player runtime boots cleanly across mint, musicbox, and default skins
     vm.runInNewContext(source, win, { filename: '纯音乐播放器.js' });
     const state = win.__SELENE_MUSIC_PLAYER__?.getState?.();
     assert.equal(state?.loaded, true, `runtime failed to boot for skin ${skin}`);
-    assert.equal(state?.version, '2.10.146');
+    assert.equal(state?.version, JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8')).version);
     const storybookStyle = insertedHead.find(html => html.includes('id="safe-music-player-storybook-style"'));
     assert.ok(storybookStyle, `missing #safe-music-player-storybook-style for skin ${skin}`);
     assert.match(

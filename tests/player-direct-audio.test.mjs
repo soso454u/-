@@ -105,7 +105,7 @@ function importer(settings) {
     const PLAYLIST_IMPORT_LIMIT = 1000;
     const PLAYLIST_SOURCE_LABELS = { netease: '网易云音乐', tencent: 'QQ 音乐', kugou: '酷狗音乐' };
     const METING_COVER_APIS = ['https://meting.test/api'];
-    ${section('const LX_SOURCES=', 'const LX_URL_API')}
+    ${section('const LX_SOURCES=', 'const S01S_URL_API')}
     ${section('function normalizeSongText','// Share upstream cooldown')}
     ${section('function getResponseUrl','function sourceBitrates')}
     ${section('function playlistInputUrl','function playlistShareSource')}

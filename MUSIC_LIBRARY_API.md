@@ -28,7 +28,7 @@ const favorites = player()?.getMusicLibrary({ kind: 'favorites', offset: 0, limi
 
 ## 通用返回值
 
-除 `searchMusic()` 返回 Promise 外，新方法均同步返回普通对象。业务错误通过 `ok: false` 返回，不把请求、音频或内部异常对象传出。
+音乐库 v2 中只有 `searchMusic()` 返回 Promise。独立的 `getBeatMap()` 也返回 Promise，使用下文的节拍协议 v1。业务错误通过 `ok: false` 返回，不把请求、音频或内部异常对象传出。
 
 ```js
 // 成功：方法字段直接放在通用字段之后，没有额外 data 层。
@@ -110,7 +110,8 @@ const favorites = player()?.getMusicLibrary({ kind: 'favorites', offset: 0, limi
     addToQueue: true, toggleFavorite: true,
     getLyricsState: true, // 以下可选能力自播放器 2.10.110 起提供
     getPlayMode: true, setPlayMode: true,
-    getPlaybackSources: true, setPlaybackSource: true, setS01SQuality: true
+    getPlaybackSources: true, setPlaybackSource: true, setS01SQuality: true,
+    getBeatMap: true // 自 2.10.152 起提供，具体音源能否分析取决于调用结果
   },
   searchModes: ['gd', 'other'],
   maxPageSize: 100,
@@ -120,7 +121,7 @@ const favorites = player()?.getMusicLibrary({ kind: 'favorites', offset: 0, limi
 }
 ```
 
-首次调用任一新接口会建立音乐库变更快照并启用后续变更通知。仅使用旧播放接口时，不扫描音乐库；没有小手机或其他新接口消费者时，不增加音乐库轮询或后台搜索。初始化及卸载的可用性事件始终广播。
+首次调用音乐库 v2 接口会建立音乐库变更快照并启用后续变更通知。仅使用旧播放接口时，不扫描音乐库；没有小手机或其他新接口消费者时，不增加音乐库轮询或后台搜索。初始化及卸载的可用性事件始终广播。
 
 ### getMusicLibrary(options = {})
 
@@ -363,3 +364,47 @@ ROOT 事件 **`selene-music-playback-options-state`**：
 ```
 
 初始化、播放模式变化、切歌、音源/音质选择、实际来源确认或重置、S01S 配置变化及卸载时通知。原播放器按钮/设置与公开方法都能触发；相同状态去重，不随 `timeupdate` 或歌词高亮广播，也不携带音乐库。客户端收到事件后按需重新读取模式和选项。卸载时 `loaded:false、trackId:''、actualSource:''`；应清理歌曲选项并等待新实例。原播放、音乐库、歌词事件继续独立工作。
+
+
+## 月光琴阶 · 可选节拍协议 v1（2.10.152+）
+
+用户进入琴阶时按需调用。传 `getPlaybackState().trackId` 的原值，音乐库 v2 的 `track-N` 不能用于此处。播放源确认后可以暂停、拖动或变速。若处于首次加载，等播放状态可用后再请求。切歌、换源和重载后丢弃已有拍谱。打开琴阶或切换歌曲时可用递增编号防止旧请求覆盖新界面。
+
+```js
+let requestId = 0;
+async function loadBeats() {
+  const id = ++requestId;
+  const player = ROOT.__SELENE_MUSIC_PLAYER__;
+  const state = player?.getPlaybackState?.();
+  if (!state?.trackId || state.loading || typeof player.getBeatMap !== 'function') return null;
+  const result = await player.getBeatMap({ trackId: state.trackId });
+  if (id !== requestId || player !== ROOT.__SELENE_MUSIC_PLAYER__) return null;
+  if (!result.ok || result.confidence < 0.6 || result.trackId !== player.getPlaybackState().trackId) return null;
+  return result;
+}
+// 返回 null 时使用手动跟拍。离开琴阶时 ++requestId 并清空当前拍谱。
+```
+
+成功时一次返回整曲分析结果。以下为 4 秒测试音频的实测值。
+
+```js
+{ ok: true, protocolVersion: 1, trackId: 'fixed',
+  beats: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], bpm: 120, confidence: 1 }
+```
+
+- `beats` 至少四个有限秒数，从媒体零点起算，在 `[0, duration]` 内严格递增。直接与 `currentTime` 比较，不乘除 `playbackRate`。拖动后按新位置重新定位下一拍，停顿中不补拍。`bpm` 由局部拍间隔的中位数估计，只作参考。
+- `confidence` 在 0 到 1 之间，综合局部节奏稳定性和被选起音的能量占比。它是启发式评分。复杂切分、极弱鼓点、混合节拍或自由速度仍可能漏拍或出现半速、倍速误判。请保留手动入口。
+- `getBeatMap()` 不主动播放或切源，不修改播放状态、队列和存档。原事件不含拍点。并发请求共享同一次分析，成功后只保留当前曲目和音源这一份结果，各调用方取得独立数组。切歌、换源、停止或卸载时取消并清理。原生解码一旦开始需等待其结束，过期结果会丢弃。
+- 离线及 Safari 兼容播放读取播放器当前的 Blob。普通 HTTP(S) 音源可能需要额外下载一次当前文件，遵守 CORS，不携带凭据，不上传音频。使用离线上下文解码至 12 kHz，由 Worker 分析分频段起音并追踪局部节拍。未调用时不启动分析。
+- 移动或低配置设备预算为 240 秒、10 MiB，其他设备为 420 秒、18 MiB。时长与下载字节任一超过上限即停止。限制单次解码，最多双声道，分析超时 30 秒。文件大小限制不等于浏览器解码峰值内存。
+
+失败返回 `{ ok: false, error: { code, message } }`，不自动重试。
+
+| code | 处理方式 |
+| --- | --- |
+| `NO_SOURCE` | 无可用主曲目、播放尚未确认、视频窗口打开或播放器已卸载。等待有效音频。 |
+| `UNREADABLE` | 无跨域读取权限、文件不完整、流媒体清单或时长不匹配。使用手动跟拍。 |
+| `LOW_CONFIDENCE` | 起音不足、节奏不可靠或评分低于 0.6。使用手动跟拍。 |
+| `LIMIT` | 时长、字节、声道、解码并发或时间超出预算。使用手动跟拍。 |
+| `TRACK_CHANGED` | 曲目或音源变化。丢弃结果。 |
+| `ANALYSIS_FAILED` | 解码失败、Worker 受限或环境缺少必要能力。使用手动跟拍。 |

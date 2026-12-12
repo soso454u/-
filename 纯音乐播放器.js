@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.151';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.152';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -532,6 +532,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   const isVideoEntry=bilibili.isEntry;
   const bilibiliPlayer=bilibili.createPlayer({
     beforeOpen(){
+      invalidateBeatMap();
       setStatus('');
       playbackWanted=false;
       ++playRequest;
@@ -821,6 +822,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   function stopPlayback({release=true,stopBackground=false}={}){
     checkpointPlayback(true);
+    invalidateBeatMap();
     verifiedPlaybackSong=null;
     bilibiliPlayer.close();
     trackCompanionListeningTime({stop:true,saveNow:true});
@@ -3132,6 +3134,12 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return recovered?{...recovered,qqMid:replacement}:null;
   }
   let pendingPlay=null;
+  // One source generation, independent of playRequest (pause increments that too).
+  let beatJob=null;
+  function invalidateBeatMap(){
+    beatJob?.cancel?.('TRACK_CHANGED');
+    beatJob=null;
+  }
   let playbackLimitWarningUntil=0;
   function notifyPlaybackBlocked(){
     const message='浏览器阻止播放，请再次点击播放按钮';
@@ -3147,6 +3155,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const key=JSON.stringify([s.source,s.mediaId||s.id,s.title,s.artist,s.version,s.customAudio,playbackSourceChoice(s),s01sQuality()]);
     if(!recovering&&pendingPlay?.key===key&&pendingPlay.request===playRequest&&playbackWanted)return pendingPlay.promise;
     checkpointPlayback(true);
+    invalidateBeatMap();
     verifiedPlaybackSong=null;
     if(!resumeSaved&&!recovering)resumePoint=null;
     const pending={key,request:playRequest+1,promise:null};pendingPlay=pending;
@@ -8957,7 +8966,7 @@ ${latest.slice(-1500)}
   function getMusicCapabilities(){
     activateMusicLibrary();
     if(!musicLibraryLoaded())return musicLibraryError('UNLOADED','播放器已卸载或尚未就绪');
-    return musicLibraryResult({playbackProtocolVersion:1,capabilities:{getMusicLibrary:true,getQueueState:true,searchMusic:true,cancelMusicSearch:true,playTrack:true,playPlaylist:true,addToQueue:true,toggleFavorite:true,getLyricsState:true,getPlayMode:true,setPlayMode:true,getPlaybackSources:true,setPlaybackSource:true,setS01SQuality:true},searchModes:['gd','other'],maxPageSize:100,searchResultTtlMs:300000,maxSearchSessions:8,maxConcurrentSearches:4});
+    return musicLibraryResult({playbackProtocolVersion:1,capabilities:{getMusicLibrary:true,getQueueState:true,searchMusic:true,cancelMusicSearch:true,playTrack:true,playPlaylist:true,addToQueue:true,toggleFavorite:true,getLyricsState:true,getBeatMap:true,getPlayMode:true,setPlayMode:true,getPlaybackSources:true,setPlaybackSource:true,setS01SQuality:true},searchModes:['gd','other'],maxPageSize:100,searchResultTtlMs:300000,maxSearchSessions:8,maxConcurrentSearches:4});
   }
   function musicPage(rows,options,toItem){
     const offset=options.offset??0,limit=options.limit??30;
@@ -9458,6 +9467,287 @@ ${latest.slice(-1500)}
     if(dialog)defaultCompanionPosition(dialog,!!settings.companionMini);
     save();emitPublicState();return publicState();
   }
+  // Beat protocol v1. Self-contained so the standalone script needs no extra asset.
+  function analyseBeats(channels,rate){
+    const step=Math.round(rate*.005),frames=Math.ceil(channels[0].length/step);
+    const flux=new Float32Array(frames),energy=new Float32Array(frames);
+    // Positive changes in short-window bass, mid and treble energy. Keep L/R
+    // separate until after rectification so out-of-phase kicks survive.
+    for(const samples of channels){
+      let low=0,wide=0;
+      const history=new Float32Array(18),mean=[0,0,0],power=[0,0,0];
+      const bass=1-Math.exp(-2*Math.PI*160/rate),mid=1-Math.exp(-2*Math.PI*1600/rate);
+      for(let i=0;i<frames;i++){
+        power.fill(0);
+        const end=Math.min(samples.length,(i+1)*step);
+        for(let k=i*step;k<end;k++){
+          const s=samples[k];low+=bass*(s-low);wide+=mid*(s-wide);
+          power[0]+=low*low;power[1]+=(wide-low)**2;power[2]+=(s-wide)**2;
+        }
+        for(let b=0;b<3;b++){
+          const level=Math.sqrt(power[b]/step),slot=(i%6)*3+b;
+          flux[i]+=Math.max(0,level-mean[b]/6)*(b===0?1.6:b===1?1:.65);
+          energy[i]+=level;
+          mean[b]+=level-history[slot];history[slot]=level;
+        }
+      }
+    }
+    const peaks=[];
+    let max=0;
+    for(const value of flux)max=Math.max(max,value);
+    if(max<.0001)return null;
+    for(let i=0;i<frames;i++){
+      const value=flux[i];
+      if(value<max*.025||value<flux[i-1]||value<=flux[i+1])continue;
+      let noise=0,count=0,top=true;
+      for(let k=Math.max(0,i-36);k<=Math.min(frames-1,i+36);k++){
+        if(Math.abs(k-i)<=15){if(flux[k]>value||k<i&&flux[k]===value)top=false;}
+        else{noise+=flux[k];count++;}
+      }
+      if(!top||value<3.5*noise/count)continue;
+      let start=i;
+      while(start>0&&i-start<5&&flux[start-1]>value*.13)start--;
+      // A snare can be much quieter than the kick. Its sustained attack
+      // distinguishes it from a short tick between two stronger beats.
+      const sustain=((energy[i+4]||0)+(energy[i+5]||0))/2-(energy[i-3]??energy[i]);
+      peaks.push({time:start*step/rate,power:value,sustained:sustain>value*.3});
+    }
+    if(peaks.length<4)return null;
+    // Each edge connects two real transients. A path scores salience and
+    // agreement with its previous interval, allowing gradual tempo changes.
+    // Quiet gaps start a fresh path; there is no extrapolation into silence.
+    const median=values=>{
+      values.sort((a,b)=>a-b);
+      return (values[Math.floor((values.length-1)/2)]+values[Math.floor(values.length/2)])/2;
+    };
+    const beats=[],intervals=[];
+    let supported=0,total=0,regular=0,comparisons=0;
+    for(let start=0;start<peaks.length;){
+      let end=start+1;
+      while(end<peaks.length&&peaks[end].time-peaks[end-1].time<=1.1)end++;
+      const segment=peaks.slice(start,end);start=end;
+      let best=null;
+      for(let i=0;i<segment.length;i++){
+        const p=segment[i];p.edges=[];
+        let local=0;
+        for(let j=i;j>=0&&p.time-segment[j].time<1.2;j--)local=Math.max(local,segment[j].power);
+        for(let j=i+1;j<segment.length&&segment[j].time-p.time<1.2;j++)local=Math.max(local,segment[j].power);
+        p.weight=p.power/local;
+        if(p.sustained&&p.weight>.14)p.weight=Math.sqrt(p.weight);
+        total+=p.power**2;
+        for(let j=i-1;j>=0;j--){
+          const q=segment[j],dt=p.time-q.time;
+          if(dt>1.1)break;
+          if(dt<.28)continue;
+          // Penalize very long or short intervals more heavily when a
+          // competing period has consistent peaks on the offbeats.
+          const penalty=.13*Math.log2(dt/.51)**2;
+          const reward=p.weight-.23-penalty;
+          const edge={dt,i,j,prev:null,score:q.weight-.23+reward};
+          for(const prev of q.edges){
+            const change=Math.abs(Math.log(dt/prev.dt));
+            const score=prev.score+reward-Math.min(1.15,12*change*change);
+            if(score>edge.score){edge.score=score;edge.prev=prev;}
+          }
+          p.edges.push(edge);
+          if(!best||edge.score>best.score)best=edge;
+        }
+      }
+      if(!best?.prev)continue;
+      const path=[best.i];
+      for(let edge=best;edge;edge=edge.prev)path.push(edge.j);
+      // A weak pickup or last hit can lose the salience vote. Recover it only
+      // when an observed peak agrees with the adjacent local pulse.
+      path.reverse();
+      if(!segment[path[0]].time&&path.length>3){
+        const first=segment[path[1]].time,next=segment[path[2]].time-first;
+        if(Math.abs(first-next)>.06*next&&segment[path[0]].weight<.5)path.shift();
+      }
+      for(const side of [1,-1]){
+        const a=side===1?path[0]:path[path.length-1],b=side===1?path[1]:path[path.length-2];
+        const dt=segment[a].time-segment[b].time;
+        const match=segment.findIndex(p=>Math.abs(p.time-segment[a].time-dt)<Math.abs(dt)*.09);
+        if(match<0)continue;
+        // An unrelated sustained backing track often starts at sample zero.
+        if(!segment[match].time&&Math.abs(dt+segment[a].time)>.012)continue;
+        if(side===1)path.unshift(match);else path.push(match);
+      }
+      // A recurring midpoint plus extra subdivisions can make half-time
+      // ambiguous. Prefer manual input to a confident guess.
+      let ambiguous=0;
+      for(let k=1;k<path.length;k++){
+        const a=path[k-1],b=path[k],dt=segment[b].time-segment[a].time;
+        if(dt<.72)continue;
+        for(let j=a+1;j<b;j++){
+          const p=segment[j];
+          if(b-a>2&&p.weight>.07&&Math.abs(p.time-segment[a].time-dt/2)<.035){ambiguous++;break;}
+        }
+      }
+      if(ambiguous>=3&&ambiguous>.65*(path.length-1))return null;
+      let previous=0,previousDt=0;
+      for(const index of path){
+        const peak=segment[index];supported+=peak.power**2;
+        if(index!==path[0]){
+          const dt=peak.time-previous;
+          intervals.push(dt);
+          if(previousDt){
+            comparisons++;
+            regular+=Math.max(0,1-(Math.log(dt/previousDt)/.16)**2);
+          }
+          previousDt=dt;
+        }
+        previous=peak.time;
+        beats.push(Math.round(peak.time*10000)/10000);
+      }
+    }
+    if(beats.length<4||!comparisons)return null;
+    if(beats[beats.length-1]-beats[0]<.8*(peaks[peaks.length-1].time-peaks[0].time))return null;
+    if(beats.length>6&&comparisons<beats.length*.6)return null;
+    const confidence=Math.min(1,regular/comparisons*Math.sqrt(supported/total));
+    if(confidence<.6)return null;
+    return {beats,bpm:Math.round(600/median(intervals))/10,confidence:Math.round(confidence*1000)/1000};
+  }
+  const beatErrors={
+    NO_SOURCE:'当前没有可分析的音频，请先播放歌曲',UNREADABLE:'当前音源无法完整读取',
+    LOW_CONFIDENCE:'无法可靠识别节拍，请手动跟拍',LIMIT:'曲目或分析任务超出当前设备的资源预算',
+    TRACK_CHANGED:'曲目或播放音源已变化',ANALYSIS_FAILED:'此设备无法完成本次节拍分析',
+  };
+  const beatFailure=code=>({ok:false,error:{code,message:beatErrors[code]}});
+  let beatDecoding=false;
+  function beatBudget(){
+    const nav=ROOT.navigator;
+    const compact=nav.deviceMemory<=4||nav.hardwareConcurrency<=4||nav.maxTouchPoints>1||/iPhone|iPad|Android|Tauri/i.test(nav.userAgent);
+    return {seconds:compact?240:420,bytes:(compact?10:18)*1024*1024,rate:12000};
+  }
+  // Fetch the active object URL for offline/Safari Blob playback. This reads the
+  // existing Blob without looking up a potentially different recording by title.
+  async function readBeatAudio(job,budget){
+    const {url,controller}=job;
+    if(!/^https?:\/\//i.test(url)&&!(url.startsWith('blob:')&&url===currentCacheObjectUrl))throw 'UNREADABLE';
+    const response=await ROOT.fetch(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+    const length=Number(response.headers.get('content-length'));
+    if(length>budget.bytes)throw 'LIMIT';
+    if(response.status!==200||!response.body?.getReader||/text\/|json|mpegurl|dash\+xml/i.test(response.headers.get('content-type')||''))throw 'UNREADABLE';
+    const reader=response.body.getReader();
+    // A known size allows incremental writes without retaining both the whole
+    // response and its duplicate at decode time. Enforce the limit either way.
+    const target=Number.isSafeInteger(length)&&length>0&&!response.headers.get('content-encoding')?new Uint8Array(length):null;
+    const parts=[];
+    let size=0;
+    try{
+      while(true){
+        const {value,done}=await reader.read();
+        if(done)break;
+        size+=value.byteLength;
+        if(size>budget.bytes||parts.length>=16384)throw 'LIMIT';
+        if(target){
+          if(size>target.length)throw 'UNREADABLE';
+          target.set(value,size-value.byteLength);
+        }else parts.push(value);
+      }
+    }finally{reader.releaseLock();}
+    if(target&&target.length!==size)throw 'UNREADABLE';
+    if(target)return target.buffer;
+    if(!size)throw 'UNREADABLE';
+    if(parts.length===1&&parts[0].buffer.byteLength===size)return parts[0].buffer;
+    const data=new Uint8Array(size);
+    let offset=0;
+    for(const part of parts){data.set(part,offset);offset+=part.byteLength;}
+    return data.buffer;
+  }
+  async function decodeBeatAudio(buffer,rate){
+    // Native decoding cannot be aborted. Hold a single slot until it really
+    // settles, even if the public request has already returned TRACK_CHANGED.
+    const Offline=ROOT.OfflineAudioContext||ROOT.webkitOfflineAudioContext;
+    const context=new Offline(1,1,rate);
+    beatDecoding=true;
+    try{
+      return await new Promise((resolve,reject)=>{
+        const result=context.decodeAudioData(buffer,resolve,reject);
+        result?.then(resolve,reject);
+      });
+    }finally{beatDecoding=false;}
+  }
+  function trackBeatPeaks(job,pcm){
+    const script=`self.onmessage=({data})=>self.postMessage((${analyseBeats})(data.channels,data.rate))`;
+    job.workerUrl=ROOT.URL.createObjectURL(new ROOT.Blob([script],{type:'text/javascript'}));
+    const worker=job.worker=new ROOT.Worker(job.workerUrl);
+    const channels=[];
+    for(let i=0;i<pcm.numberOfChannels;i++){
+      const samples=new Float32Array(pcm.length);
+      pcm.copyFromChannel(samples,i);channels.push(samples);
+    }
+    return new Promise((resolve,reject)=>{
+      worker.onmessage=event=>resolve(event.data);
+      worker.onerror=worker.onmessageerror=()=>reject('ANALYSIS_FAILED');
+      job.controller.signal.addEventListener('abort',()=>reject('TRACK_CHANGED'),{once:true});
+      worker.postMessage({channels,rate:pcm.sampleRate},channels.map(channel=>channel.buffer));
+    });
+  }
+  function currentBeatSource(job){
+    return !disposed&&current===job.song&&verifiedPlaybackSong===current&&!audioPriming&&!pendingPlaybackSelection&&
+      !audio.error&&!bilibiliPlayer.isOpen()&&job.url===audio.currentSrc&&job.trackId===getPlaybackState().trackId;
+  }
+  async function runBeatJob(job,budget){
+    let data;
+    try{data=await readBeatAudio(job,budget);}
+    catch(error){throw error==='LIMIT'?'LIMIT':'UNREADABLE';}
+    if(job!==beatJob||!currentBeatSource(job))throw 'TRACK_CHANGED';
+    const pcm=await decodeBeatAudio(data,budget.rate);
+    if(job!==beatJob||!currentBeatSource(job))throw 'TRACK_CHANGED';
+    if(pcm.numberOfChannels>2||pcm.sampleRate!==budget.rate||pcm.length>budget.rate*(budget.seconds+1))throw 'LIMIT';
+    // The media element may count AAC padding removed by the decoder. Allow
+    // a small duration discrepancy but never stretch or shift detected beats.
+    if(Math.abs(pcm.duration-job.duration)>.15)throw 'UNREADABLE';
+    return trackBeatPeaks(job,pcm);
+  }
+  function startBeatJob(source,budget){
+    const controller=new ROOT.AbortController();
+    const job={...source,controller};
+    const cancelled=new Promise(resolve=>{
+      job.cancel=code=>{resolve(beatFailure(code));controller.abort();};
+    });
+    const timer=ROOT.setTimeout(()=>job.cancel('LIMIT'),30000);
+    beatJob=job;
+    const analysis=runBeatJob(job,budget).then(map=>{
+      if(!map||map.beats.length<4||map.confidence<.6)return beatFailure('LOW_CONFIDENCE');
+      if(!Number.isFinite(map.bpm)||map.bpm<=0||!Number.isFinite(map.confidence)||map.confidence>1||
+        map.beats.some((t,i,a)=>!Number.isFinite(t)||t<0||t>Math.min(job.duration,audio.duration)||i>0&&t<=a[i-1]))return beatFailure('ANALYSIS_FAILED');
+      return {ok:true,protocolVersion:1,trackId:job.trackId,...map};
+    }).catch(error=>beatFailure(typeof error==='string'&&Object.hasOwn(beatErrors,error)?error:'ANALYSIS_FAILED'));
+    job.promise=Promise.race([analysis,cancelled]).then(result=>{
+      ROOT.clearTimeout(timer);
+      controller.abort();
+      job.worker?.terminate();
+      if(job.workerUrl)ROOT.URL.revokeObjectURL(job.workerUrl);
+      job.worker=job.workerUrl=job.controller=job.cancel=null;
+      if(beatJob===job&&!result.ok)beatJob=null;
+      return result;
+    });
+    return job;
+  }
+  async function getBeatMap(options){
+    try{
+      // During source confirmation show() broadcasts the v1 state before
+      // recordPlaybackStart() finishes in the same turn.
+      if(current&&verifiedPlaybackSong!==current&&!pendingPlaybackSelection)await Promise.resolve();
+      const {trackId,loaded,duration}=getPlaybackState();
+      if(!loaded||!trackId||!options?.trackId)return beatFailure('NO_SOURCE');
+      if(options.trackId!==trackId)return beatFailure('TRACK_CHANGED');
+      const url=audio.currentSrc;
+      const source={trackId,url,song:current,duration};
+      if(!url||!duration||!currentBeatSource(source))return beatFailure('NO_SOURCE');
+      const budget=beatBudget();
+      if(duration>budget.seconds)return beatFailure('LIMIT');
+      if(beatJob&&(!currentBeatSource(beatJob)||beatJob.duration!==duration))invalidateBeatMap();
+      if(!beatJob&&beatDecoding)return beatFailure('LIMIT');
+      if(!ROOT.Worker||!ROOT.AbortController||!(ROOT.OfflineAudioContext||ROOT.webkitOfflineAudioContext))return beatFailure('ANALYSIS_FAILED');
+      const job=beatJob||startBeatJob(source,budget);
+      const result=await job.promise;
+      if(!currentBeatSource(job)||(result.ok&&(job!==beatJob||result.beats[result.beats.length-1]>audio.duration)))return beatFailure('TRACK_CHANGED');
+      return result.ok?{...result,beats:result.beats.slice()}:beatFailure(result.error.code);
+    }catch{return beatFailure('ANALYSIS_FAILED');}
+  }
   ROOT.__SELENE_MUSIC_PLAYER__={
     getState:publicState,
     getCapabilities:getMusicCapabilities,
@@ -9470,6 +9760,7 @@ ${latest.slice(-1500)}
     addToQueue:addPublicToQueue,
     toggleFavorite:togglePublicFavorite,
     getPlaybackState,
+    getBeatMap,
     getLyricsState,
     getPlayMode: getPublicPlayMode,
     setPlayMode: setPublicPlayMode,

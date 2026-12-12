@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.151';
+const PLAYER_MODULE_VERSION = '2.10.152';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.152', '为月光琴阶提供按需本地节拍分析，无法可靠识别时可手动跟拍。'],
   ['2.10.151', '网易云手动搜索失败或无结果时自动切换独立备用搜索服务。'],
-  ['2.10.150', 'QQ 搜索为空时使用官方备用搜索，恢复 S01S MID 匹配并修复代理 404 重试。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');

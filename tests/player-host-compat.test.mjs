@@ -8,7 +8,7 @@ const end = source.indexOf('  function events(){', start);
 function bindings(context) {
   const tasks = new Map(), warnings = [];
   const ROOT = { setTimeout: fn => { tasks.set(1, fn); return 1; }, clearTimeout: id => tasks.delete(id) };
-  const result = new Function('ROOT', 'context', 'recommendation', 'console', `let disposed=false,contextEventBindings=[],contextRecommendationTimer=0;
+  const result = new Function('ROOT', 'context', 'recommendation', 'console', `let disposed=false,contextEventBindings=[],contextRecommendationTimer=0,recommendPromptReady=false; const clearRecommendPrompt=()=>{};
     ${source.slice(start, end)}
     return {bindContextEvents,cleanupContextEvents,dispose(){disposed=true;},count:()=>contextEventBindings.length};`)(ROOT, () => context, () => tasks.set('ran', true), { warn: (...args) => warnings.push(args) });
   return { ...result, tasks, warnings };
