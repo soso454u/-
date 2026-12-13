@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.160';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.161';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -835,7 +835,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     bilibiliPlayer.close();
     trackCompanionListeningTime({stop:true,saveNow:true});
     ++playRequest;
-    cancelPlaybackProbe?.();audioPriming=false;playbackPhase='idle';
+    pendingPlay?.cancelLookup?.();cancelPlaybackProbe?.();audioPriming=false;playbackPhase='idle';
     playbackWanted=false;
     interruptionRetryCount=0;
     clearInterruptionRetry();
@@ -2744,7 +2744,12 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!isolated){if(!isNotAllowed(error)&&error.name!=='AbortError')failedPlaybackUrls.add(url);playbackPhase='idle';}
         if(!started){settled=true;reject(error);}else if(!isolated)recoverStuckPlayback(error,url);
       };
-      let playPending=false,interrupted=false,recovered=false;
+      let playPending=false,interrupted=false,recovered=false,stage='';
+      const showStage=message=>{
+        if(streamFallback&&!isolated&&!settled&&message!==stage){
+          stage=message;setStatus(`${label} · ${stage}`);
+        }
+      };
       const start=()=>{
         playPending=true;
         const rejected=error=>{
@@ -2785,7 +2790,18 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           }
           return;
         }
-        if(player.seeking||seeking){lastTime=time;lastProgress=now;return;}
+        // A queued seeking event from a previous URL may never be paired with
+        // seeked. Do not let it reset a new stream's startup clock indefinitely.
+        const cold=streamFallback&&!settled&&!resume&&!isolated;
+        if(cold&&!player.seeking)seeking=false;
+        if(player.seeking||seeking){
+          lastTime=time;
+          if(!cold){lastProgress=now;return;}
+        }
+        if(cold&&now-lastProgress>=800){
+          showStage(player.readyState<2?'正在等待音频数据…':player.seeking?'正在定位音频…':
+            player.paused?'正在等待浏览器播放…':'已收到音频，等待进度…');
+        }
         if(player.paused){lastTime=time;if(settled){lastProgress=now;return;}}
         const delta=time-lastTime;
         // Seeks and a single synthetic timeupdate are not proof of decoded playback.
@@ -2804,10 +2820,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         // Allow transient waiting/stalled; hidden-page timer throttling must not trigger fallback.
         if(DOC.visibilityState==='hidden'){lastProgress=now;return;}
         // Bound cold online candidates separately from genuine rebuffering.
-        const cold=streamFallback&&!settled&&!resume&&!isolated;
         const limit=cold?(player.readyState<2?5000:8000):20000;
         if(now-lastProgress>=limit){
-          const reason=player.readyState<2?'未收到可播放数据':'无播放进度';
+          const reason=player.readyState<2?'未收到可播放数据':player.seeking?'音频定位未完成':player.paused?'浏览器未开始播放':'无播放进度';
           const error=Error(`${label}持续 ${limit/1000} 秒${reason}`);
           error.media=state();error.startupTimeout=cold;
           // Stop the timed-out element before the next asynchronous lookup.
@@ -2834,6 +2849,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         cancelPlaybackProbe=cancel;
       }
       player.preload='auto';player.muted=false;
+      showStage('正在加载音频…');
       try{if(!resume)player.src=url;start();}
       catch(error){fail(error);}
     });
@@ -2987,11 +3003,11 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return LX_SOURCES[platform].id.test(id)?id:'';
   }
   let qqSuggestionRequest=0;
-  async function searchQqSuggestions(word,{limit=20,isActive=()=>true,timeout=8000}={}){
+  async function searchQqSuggestions(word,{limit=20,isActive=()=>true,timeout=8000,controller=new ROOT.AbortController()}={}){
     if(!isActive()||typeof DOC.createElement!=='function')return [];
     const data=await new Promise((resolve,reject)=>{
       const callback=`__seleneQqSuggest_${Date.now()}_${++qqSuggestionRequest}`,script=DOC.createElement('script');
-      const controller=new ROOT.AbortController();let settled=false,timer;
+      let settled=false,timer;
       const finish=(value,error)=>{
         if(settled)return;settled=true;ROOT.clearTimeout(timer);script.remove();delete ROOT[callback];dataRequestControllers.delete(controller);
         error?reject(error):resolve(value);
@@ -3018,13 +3034,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     return [...tracks.values()];
   }
-  async function searchMetingSource(platform,word,{bases=METING_METADATA_APIS,limit=20,isActive=()=>true,timeout=8000,suggestions=true}={}){
+  async function searchMetingSource(platform,word,{bases=METING_METADATA_APIS,limit=20,isActive=()=>true,timeout=8000,suggestions=true,controller}={}){
     let failure,empty=false;
     for(const base of bases){
       if(!isActive())return [];
       const search=metingSearchUrl(base,platform,{title:word});
       try{
-        const {response,data}=await requestLxJson(search,timeout);
+        const {response,data}=await requestLxJson(search,timeout,controller);
         if(!response.ok)throw Error(`HTTP ${response.status}`);
         const rows=Array.isArray(data)?data:data?.data;
         if(!Array.isArray(rows))throw Error('接口响应格式异常');
@@ -3119,8 +3135,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const headerDate=/[a-z]/i.test(header)?Date.parse(header):NaN;
     return headerDate>now?headerDate:0;
   }
-  async function requestLxJson(url,timeout=12000){
-    const controller=new ROOT.AbortController();
+  async function requestLxJson(url,timeout=12000,controller=new ROOT.AbortController()){
     let timedOut=false;
     const timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},timeout);
     dataRequestControllers.add(controller);
@@ -3163,8 +3178,41 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     // Bilingual display titles are aliases, while singer and version must still agree.
     return artistParts(getSongArtist(song)).length&&artistMatches(getSongArtist(item),getSongArtist(song))?scoreRecommendationHit(item,song):-Infinity;
   }
+  // Only race metadata. The winning recording still goes through a single
+  // S01S URL request and a single main audio element.
+  async function* lookupLxCandidates(platform,query,bases,isActive){
+    const pending=new Map(),owner=pendingPlay;
+    const cancel=()=>{for(const {controller} of pending.values())controller.abort();};
+    if(owner)owner.cancelLookup=cancel;
+    let next=0,timer;
+    const launch=base=>{
+      const controller=new ROOT.AbortController();
+      const options={limit:30,isActive,timeout:3500,controller};
+      const request=base?searchMetingSource(platform,query,{...options,bases:[base],suggestions:false}):searchQqSuggestions(query,options);
+      const result=request.then(rows=>({base,rows}),error=>({base,error}));
+      pending.set(base,{controller,result});
+    };
+    try{
+      while(isActive()&&(pending.size||next<bases.length)){
+        if(!pending.size)launch(bases[next++]);
+        const choices=Array.from(pending.values(),item=>item.result);
+        if(next<bases.length)choices.push(new Promise(resolve=>{timer=ROOT.setTimeout(()=>resolve(null),220);}));
+        const response=await Promise.race(choices);
+        ROOT.clearTimeout(timer);
+        if(!isActive())return;
+        if(!response){launch(bases[next++]);continue;}
+        pending.delete(response.base);
+        yield response;
+        if(isActive()&&next<bases.length)launch(bases[next++]);
+      }
+    }finally{
+      ROOT.clearTimeout(timer);cancel();
+      if(owner?.cancelLookup===cancel)delete owner.cancelLookup;
+    }
+  }
   async function findLxSongId(song,platform,isActive=()=>true,excludedId=''){
     const known=knownLxSongId(song,platform);if(known&&known!==excludedId)return known;
+    setStatus('S01S · 正在匹配 QQ 歌曲…');
     if(!getSongTitle(song))throw Error('S01S 匹配需要歌曲名');
     const qqPlaylist=platform==='tencent'&&song.source==='tencent'&&!song.lxSearch;
     // Preserve v2.10.146 provider preference; a miss still proceeds to the other services.
@@ -3173,17 +3221,15 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     let match,ambiguousScore=-Infinity,lastError,receivedRows=false,candidateCount=0;
     const queries=qqPlaylist?recordingQueries(song):[...new Set([...recommendationQueries(song),...recordingQueries(song)])];
     for(const query of queries){
-      // Each metadata host used to repeat the same QQ suggestion lookup.
-      // Run that fallback only once per query, after the metadata providers.
-      for(const base of platform==='tencent'?[...bases,null]:bases){
+      if(!isActive())return '';
+      const remaining=(platform==='tencent'?[...bases,null]:bases).filter(base=>!timedOutBases.has(base));
+      for await(const {base,rows,error} of lookupLxCandidates(platform,query,remaining,isActive)){
         if(!isActive())return '';
-        if(timedOutBases.has(base))continue;
-        let rows;
-        try{
-          const options={limit:30,isActive,timeout:3500};
-          rows=base?await searchMetingSource(platform,query,{...options,bases:[base],suggestions:false}):await searchQqSuggestions(query,options);
+        if(error){
+          if(error.name==='AbortError')throw error;
+          if(error.kind==='timeout')timedOutBases.add(base);
+          lastError=error;continue;
         }
-        catch(error){if(error.name==='AbortError'||!isActive())throw error;if(error.kind==='timeout')timedOutBases.add(base);lastError=error;continue;}
         if(!base&&!rows.length)continue;
         receivedRows=true;candidateCount+=rows.length;
         const ranked=rankedPlaybackHits(rows,song,qqPlaylist?scoreQqPlaylistHit:scoreS01sHit);
@@ -3208,6 +3254,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     checkLxCooldown();
     const quality=s01sQuality(),request=new URL(S01S_URL_API);
     request.search=new URLSearchParams({mid:songId});
+    setStatus('S01S · 正在获取播放地址…');
     const {response,data}=await requestLxJson(request,6500);
     if(!isActive())return null;
     if(response.status===429||Number(data?.code)===429){
@@ -3290,6 +3337,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     invalidateBeatMap();
     verifiedPlaybackSong=null;
     if(!resumeSaved&&!recovering)resumePoint=null;
+    pendingPlay?.cancelLookup?.();
     const pending={key,song:s,request:playRequest+1,promise:null};pendingPlay=pending;
     pending.promise=performPlay(s,recovering,companionPick,retryOnFailure).finally(()=>{if(pendingPlay===pending)pendingPlay=null;});return pending.promise;
   }
@@ -3343,7 +3391,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!played&&s.source!=='direct'){
           let gdRetryAt=0;
           const tryGd=async (sources,earlyFallback)=>{
-            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,source=>setStatus(`正在验证${GD_SOURCE_LABELS[source]||source}音源…`),earlyFallback);}
+            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,source=>setStatus(`${GD_SOURCE_LABELS[source]||source} · 正在查找播放地址…`),earlyFallback);}
             catch(error){gdRetryAt=error.retryAt||0;noteFailure(error);return null;}
           };
           const sources=playbackSourceOrder(fallbackSource);
@@ -5041,7 +5089,7 @@ ${latest.slice(-1500)}
       runSearch();
     };
   }
-  function bind(el){bindReliableTap(el.querySelector('.selene-player-close'),()=>{setPublicVisible(false);menu();});el.querySelector('.gear').onclick=settingsDialog;syncSearchPlaceholder(el);bindSearchForm(el.querySelector('.selene-search-form'));el.querySelector('[data-video-stop]').onclick=bilibiliPlayer.close;el.querySelector('.actions').onclick=e=>{const a=e.target.dataset.a;if(a==='rec')recommendation(true);if(a==='fav-queue'){const favorites=settings.favorites||[],known=new Set(queue.map(x=>x.id));let added=0;for(const song of favorites)if(!known.has(song.id)){queue.push(strip(song));known.add(song.id);added++;}count();setStatus(added?`已将 ${added} 首收藏加入播放队列`:'收藏歌曲已在播放队列中');}if(a==='playlist'){const link=ROOT.prompt?.('粘贴网易云、QQ 音乐或酷狗歌单链接');if(link)importPlaylist(link);}if(a==='offline')showOfflineSongs();if(a==='history')showPlaybackHistory();};el.querySelector('.controls').onclick=e=>{const c=e.target.dataset.c;if(c==='play'){if(!playbackWanted||audio.paused&&playbackPhase!=='loading'){void resumeMainAudioFromMediaSession();}else{playbackWanted=false;++playRequest;cancelPlaybackProbe?.();playbackPhase='idle';audio.pause();updatePlayButton();}}if(c==='mode'){settings.playMode={loop:'one',one:'shuffle',shuffle:'loop'}[settings.playMode]||'loop';updatePlayMode(true);save();}if(c==='prev'||c==='next')void switchMediaTrack(c==='next'?1:-1);if(c==='back'||c==='forward'){seekMediaTo(audio.currentTime+(c==='forward'?10:-10));paintTime();}};const progress=el.querySelector('.progress'),beginProgress=()=>{progress.classList.add('is-seeking');progressSeeking=true;pendingProgressValue=Number(progress.value)||0;},previewProgress=e=>{progressSeeking=true;pendingProgressValue=Math.max(0,Math.min(1000,Number(e.target.value)||0));progress.parentElement.style.setProperty('--range-fill',`${pendingProgressValue/10}%`);const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)el.querySelector('.time').textContent=`${clock(duration*pendingProgressValue/1000)} / ${clock(duration)}`;},commitProgress=()=>{progress.classList.remove('is-seeking');const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)audio.currentTime=duration*pendingProgressValue/1000;progressSeeking=false;updateMediaPosition(true);paintTime();},cancelProgress=()=>{progress.classList.remove('is-seeking');progressSeeking=false;paintTime();};progress.onpointerdown=beginProgress;progress.ontouchstart=beginProgress;progress.oninput=previewProgress;progress.onchange=commitProgress;progress.onpointerup=commitProgress;progress.ontouchend=commitProgress;progress.onpointercancel=cancelProgress;progress.ontouchcancel=cancelProgress;el.querySelector('.volume input').style.setProperty('--range-fill',`${settings.volume*100}%`);el.querySelector('.volume input').oninput=e=>{e.target.style.setProperty('--range-fill',`${e.target.value}%`);audio.volume=e.target.value/100;settings.volume=audio.volume;save();};let p;const head=el.querySelector('.selene-player-head');head.style.touchAction='none';head.onpointerdown=e=>{if(e.target.closest('button,.lyrics-tools')||(e.pointerType==='mouse'&&(e.button!==0||!e.isPrimary)))return;const rect=el.getBoundingClientRect();p={id:e.pointerId,x:e.clientX,y:e.clientY,l:rect.left,t:rect.top,mobile:isMobile()};head.setPointerCapture?.(e.pointerId);e.preventDefault();};head.onpointermove=e=>{if(!p||e.pointerId!==p.id||(e.pointerType==='mouse'&&(e.buttons&1)!==1))return;if(p.mobile){const width=ROOT.visualViewport?.width||ROOT.innerWidth,height=ROOT.visualViewport?.height||ROOT.innerHeight,left=Math.max(6,Math.min(width-el.offsetWidth-6,p.l+e.clientX-p.x)),top=Math.max(6,Math.min(height-el.offsetHeight-6,p.t+e.clientY-p.y));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');}else{el.style.right=`${Math.max(0,parseFloat(el.style.right)-e.clientX+p.x)}px`;el.style.bottom=`${Math.max(0,parseFloat(el.style.bottom)-e.clientY+p.y)}px`;p.x=e.clientX;p.y=e.clientY;}};const finish=()=>{if(!p)return;if(p.mobile){const rect=el.getBoundingClientRect();settings.mobilePosition={left:Math.round(rect.left),top:Math.round(rect.top/(ROOT.visualViewport?.height||ROOT.innerHeight)*100)};}else settings.position={right:parseFloat(el.style.right),bottom:parseFloat(el.style.bottom)};save();p=null;};head.onpointerup=finish;head.onpointercancel=finish;head.onlostpointercapture=finish;}
+  function bind(el){bindReliableTap(el.querySelector('.selene-player-close'),()=>{setPublicVisible(false);menu();});el.querySelector('.gear').onclick=settingsDialog;syncSearchPlaceholder(el);bindSearchForm(el.querySelector('.selene-search-form'));el.querySelector('[data-video-stop]').onclick=bilibiliPlayer.close;el.querySelector('.actions').onclick=e=>{const a=e.target.dataset.a;if(a==='rec')recommendation(true);if(a==='fav-queue'){const favorites=settings.favorites||[],known=new Set(queue.map(x=>x.id));let added=0;for(const song of favorites)if(!known.has(song.id)){queue.push(strip(song));known.add(song.id);added++;}count();setStatus(added?`已将 ${added} 首收藏加入播放队列`:'收藏歌曲已在播放队列中');}if(a==='playlist'){const link=ROOT.prompt?.('粘贴网易云、QQ 音乐或酷狗歌单链接');if(link)importPlaylist(link);}if(a==='offline')showOfflineSongs();if(a==='history')showPlaybackHistory();};el.querySelector('.controls').onclick=e=>{const c=e.target.dataset.c;if(c==='play'){if(!playbackWanted||audio.paused&&playbackPhase!=='loading'){void resumeMainAudioFromMediaSession();}else{playbackWanted=false;++playRequest;pendingPlay?.cancelLookup?.();cancelPlaybackProbe?.();playbackPhase='idle';audio.pause();updatePlayButton();}}if(c==='mode'){settings.playMode={loop:'one',one:'shuffle',shuffle:'loop'}[settings.playMode]||'loop';updatePlayMode(true);save();}if(c==='prev'||c==='next')void switchMediaTrack(c==='next'?1:-1);if(c==='back'||c==='forward'){seekMediaTo(audio.currentTime+(c==='forward'?10:-10));paintTime();}};const progress=el.querySelector('.progress'),beginProgress=()=>{progress.classList.add('is-seeking');progressSeeking=true;pendingProgressValue=Number(progress.value)||0;},previewProgress=e=>{progressSeeking=true;pendingProgressValue=Math.max(0,Math.min(1000,Number(e.target.value)||0));progress.parentElement.style.setProperty('--range-fill',`${pendingProgressValue/10}%`);const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)el.querySelector('.time').textContent=`${clock(duration*pendingProgressValue/1000)} / ${clock(duration)}`;},commitProgress=()=>{progress.classList.remove('is-seeking');const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)audio.currentTime=duration*pendingProgressValue/1000;progressSeeking=false;updateMediaPosition(true);paintTime();},cancelProgress=()=>{progress.classList.remove('is-seeking');progressSeeking=false;paintTime();};progress.onpointerdown=beginProgress;progress.ontouchstart=beginProgress;progress.oninput=previewProgress;progress.onchange=commitProgress;progress.onpointerup=commitProgress;progress.ontouchend=commitProgress;progress.onpointercancel=cancelProgress;progress.ontouchcancel=cancelProgress;el.querySelector('.volume input').style.setProperty('--range-fill',`${settings.volume*100}%`);el.querySelector('.volume input').oninput=e=>{e.target.style.setProperty('--range-fill',`${e.target.value}%`);audio.volume=e.target.value/100;settings.volume=audio.volume;save();};let p;const head=el.querySelector('.selene-player-head');head.style.touchAction='none';head.onpointerdown=e=>{if(e.target.closest('button,.lyrics-tools')||(e.pointerType==='mouse'&&(e.button!==0||!e.isPrimary)))return;const rect=el.getBoundingClientRect();p={id:e.pointerId,x:e.clientX,y:e.clientY,l:rect.left,t:rect.top,mobile:isMobile()};head.setPointerCapture?.(e.pointerId);e.preventDefault();};head.onpointermove=e=>{if(!p||e.pointerId!==p.id||(e.pointerType==='mouse'&&(e.buttons&1)!==1))return;if(p.mobile){const width=ROOT.visualViewport?.width||ROOT.innerWidth,height=ROOT.visualViewport?.height||ROOT.innerHeight,left=Math.max(6,Math.min(width-el.offsetWidth-6,p.l+e.clientX-p.x)),top=Math.max(6,Math.min(height-el.offsetHeight-6,p.t+e.clientY-p.y));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');}else{el.style.right=`${Math.max(0,parseFloat(el.style.right)-e.clientX+p.x)}px`;el.style.bottom=`${Math.max(0,parseFloat(el.style.bottom)-e.clientY+p.y)}px`;p.x=e.clientX;p.y=e.clientY;}};const finish=()=>{if(!p)return;if(p.mobile){const rect=el.getBoundingClientRect();settings.mobilePosition={left:Math.round(rect.left),top:Math.round(rect.top/(ROOT.visualViewport?.height||ROOT.innerHeight)*100)};}else settings.position={right:parseFloat(el.style.right),bottom:parseFloat(el.style.bottom)};save();p=null;};head.onpointerup=finish;head.onpointercancel=finish;head.onlostpointercapture=finish;}
   function ensureMenuStyle(){if(DOC.getElementById(`${ID}-menu-style`))return;DOC.head?.insertAdjacentHTML('beforeend',`<style id="${ID}-menu-style">#${ID}-menu{display:block!important;width:100%!important;min-width:0!important;padding:0!important;margin:0!important;color:inherit!important}#${ID}-menu>.selene-menu-item{box-sizing:border-box!important;display:flex!important;flex-flow:row nowrap!important;align-items:center!important;column-gap:10px!important;width:100%!important;min-width:0!important;padding:5px!important;color:inherit!important;cursor:pointer!important;white-space:nowrap!important;writing-mode:horizontal-tb!important}#${ID}-menu>.selene-menu-item>.extensionsMenuExtensionButton{display:flex!important;flex:0 0 20px!important;align-items:center!important;justify-content:center!important;width:20px!important;height:20px!important;padding:0!important;pointer-events:none!important}#${ID}-menu>.selene-menu-item>.selene-menu-label{display:block!important;min-width:0!important;padding:0!important;white-space:nowrap!important;writing-mode:horizontal-tb!important}#${ID}-menu>.selene-menu-item:hover{opacity:1!important}</style>`);}
   function styleMenuEntry(wrapper){
     const row=wrapper.firstElementChild,icon=row?.querySelector('.extensionsMenuExtensionButton'),label=row?.querySelector('.selene-menu-label');
@@ -9440,7 +9488,7 @@ ${latest.slice(-1500)}
   function pausePublicPlayback(){
     if(!disposed){
       // Same cancellation path as the main play/pause control, including pending sources.
-      playbackWanted=false;++playRequest;cancelPlaybackProbe?.();playbackPhase='idle';audio.pause();updatePlayButton();
+      playbackWanted=false;++playRequest;pendingPlay?.cancelLookup?.();cancelPlaybackProbe?.();playbackPhase='idle';audio.pause();updatePlayButton();
     }
     return getPlaybackState();
   }

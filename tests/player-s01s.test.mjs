@@ -281,3 +281,30 @@ test('cold S01S stalls yield to another host without a full song download',async
   assert.deepEqual(api.urls.map(x=>x.url),['https://cdn.test/default.m4a','https://cdn.test/hq','https://other.test/sq']);
   assert.ok(api.urls.every(x=>x.options.streamFallback&&!x.options.blobRetry));
 });
+
+test('a slow MID provider is cancelled after a strict alternate wins, with one URL and one play',async()=>{
+  let slow,urls=0;
+  const api=player(async(url,{signal})=>{
+    if(url.hostname==='tang.api.s01s.cn'){urls++;return Response.json(payload());}
+    if(url.hostname==='meting.test'){
+      slow=signal;
+      return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));
+    }
+    return Response.json([searchRow(songId)]);
+  },true,()=>null,()=>{},[],{metadataBases:[meting,backupMeting],delay:(fn,ms)=>setTimeout(fn,ms===220?1:ms)});
+  await api.play({...track});
+  assert.ok(slow.aborted);assert.equal(urls,1);assert.equal(api.urls.length,1);
+});
+
+test('changing tracks cancels an unfinished metadata lookup before it starts another provider',async()=>{
+  let started,signalSeen,metadata=0;
+  const ready=new Promise(resolve=>{started=resolve;});
+  const api=player(async(url,{signal})=>{
+    if(url.hostname==='tang.api.s01s.cn')return Response.json(payload());
+    signalSeen=signal;metadata++;started();
+    return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));
+  },true,()=>null,()=>{},[],{metadataBases:[meting,backupMeting]});
+  const old=api.play({...track});await ready;
+  await Promise.all([old,api.play(qqSong())]);
+  assert.ok(signalSeen.aborted);assert.equal(metadata,1);assert.equal(api.urls.length,1);
+});

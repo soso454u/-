@@ -416,7 +416,10 @@ test('Safari streams advance without full-file retry on network errors or cold s
       assert.equal(api.player.paused,true);
     }
     await assert.rejects(task,ready===0?/未收到可播放数据/:ready===3?/无播放进度/:/解码错误/);
-    assert.deepEqual(api.statuses,[]);assert.equal(api.timers.size,0);
+    assert.match(api.statuses[0],/正在加载音频/);
+    assert.ok(!api.statuses.some(message=>/直链|兼容播放/.test(message)));
+    if(ready!==4)assert.match(api.statuses.at(-1),ready===0?/等待音频数据/:/等待进度/);
+    assert.equal(api.timers.size,0);
   }
 });
 
@@ -426,4 +429,15 @@ test('online startup deadline never replaces normal playback buffering protectio
   api.player.emit('waiting');api.tick(9000,.21);
   assert.equal(api.recoveries.length,0);assert.equal(api.timers.size,1);
   api.tick(100,.32);api.tick(100,.44);assert.equal(api.phase(),'playing');api.cancel();
+});
+
+test('unpaired seeking events do not trap cold streams at zero or certify a seek as playback',async()=>{
+  const stale=playback(),first=stale.playUrl('https://cdn.test/new','GD',false,{streamFallback:true});
+  stale.player.emit('seeking');stale.tick(100,.1);stale.tick(100,.22);
+  await first;stale.cancel();
+  const stuck=playback(),second=stuck.playUrl('https://cdn.test/stuck','GD',false,{streamFallback:true});
+  stuck.player.seeking=true;stuck.player.emit('seeking');
+  stuck.tick(1000,.4);stuck.tick(1000,.8);
+  assert.equal(stuck.phase(),'loading');assert.match(stuck.statuses.at(-1),/定位/);
+  stuck.tick(6000,.8);await assert.rejects(second,/定位未完成/);assert.equal(stuck.timers.size,0);
 });
