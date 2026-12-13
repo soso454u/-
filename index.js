@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.156';
+const PLAYER_MODULE_VERSION = '2.10.157';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.157', '酒馆更新或重建扩展设置列表后，自动恢复 Selene 设置面板。'],
   ['2.10.156', '修复音游选曲、跳转和暂停恢复时的状态竞争，减少重复加载。'],
-  ['2.10.155', 'S01S 首选音质缺失或播放失败时，自动尝试同曲其他音质，再切换音源。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -43,6 +43,8 @@ const MENU_DEFAULT_KEY = 'selene-music-extension-menu-default-v1';
 let panelObserver;
 let panelMountObserver;
 let panelPlayer;
+let mountedPanel;
+const initializedPlayers = new WeakSet();
 const panelOwner = { detach: detachPanel };
 
 function api() {
@@ -127,15 +129,11 @@ function mountPanel() {
     }
     return;
   }
-  panelMountObserver?.disconnect();
-  panelMountObserver = undefined;
   const player = DOC.getElementById('safe-music-player');
   const previous = DOC.getElementById(PANEL_ID);
-  if (previous && panelPlayer === player) return;
-  if (previous) {
-    detachPanel();
-    previous.remove();
-  }
+  if (previous && previous === mountedPanel && panelPlayer === player) return;
+  detachPanel();
+  previous?.remove();
 
   $(container).append(`
     <div id="${PANEL_ID}" class="inline-drawer selene-music-drawer">
@@ -282,20 +280,24 @@ function mountPanel() {
     ROOT.toastr?.success?.('已重置角色陪听窗口位置');
   });
 
-  // Repair the old hidden-menu state once while still allowing extension users
-  // to change the preference afterwards. Fresh installs therefore start on.
-  if (!ROOT.localStorage.getItem(MENU_DEFAULT_KEY)) {
-    ROOT.localStorage.setItem(MENU_DEFAULT_KEY, '1');
-    api()?.setMenuEnabled(true);
-  }
+  // Reattaching settings must not reapply startup visibility during playback.
+  if (player && !initializedPlayers.has(player)) {
+    // Repair the old hidden-menu state once while still allowing extension users
+    // to change the preference afterwards. Fresh installs therefore start on.
+    if (!ROOT.localStorage.getItem(MENU_DEFAULT_KEY)) {
+      ROOT.localStorage.setItem(MENU_DEFAULT_KEY, '1');
+      api()?.setMenuEnabled(true);
+    }
 
-  if (!ROOT.localStorage.getItem(FIRST_RUN_KEY)) {
-    ROOT.localStorage.setItem(FIRST_RUN_KEY, '1');
-    api()?.setVisible(true);
-  } else if (api()?.getState().autoShow === false) {
-    api()?.setVisible(false, { persist: false });
-  } else {
-    api()?.setVisible(true, { persist: false });
+    if (!ROOT.localStorage.getItem(FIRST_RUN_KEY)) {
+      ROOT.localStorage.setItem(FIRST_RUN_KEY, '1');
+      api()?.setVisible(true);
+    } else if (api()?.getState().autoShow === false) {
+      api()?.setVisible(false, { persist: false });
+    } else {
+      api()?.setVisible(true, { persist: false });
+    }
+    initializedPlayers.add(player);
   }
 
   ROOT.addEventListener('selene-music-player-state', syncPanel);
@@ -304,7 +306,34 @@ function mountPanel() {
     panelObserver = new ROOT.MutationObserver(syncPanel);
     panelObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
   }
+  mountedPanel = DOC.getElementById(PANEL_ID);
+  watchPanel(mountedPanel);
   syncPanel();
+}
+
+function watchPanel(panel) {
+  if (!panel || typeof ROOT.MutationObserver !== 'function') return;
+  // Only observe the direct edges up to the document. Chat and lyric updates
+  // inside sibling subtrees must not trigger settings reconciliation.
+  const path = new Set();
+  const observer = new ROOT.MutationObserver(records => {
+    if (observer !== panelMountObserver || !lifecycleActive || ROOT.__SELENE_EXTENSION_PANEL_OWNER__ !== panelOwner) return;
+    if (!records.some(record => Array.from(record.removedNodes).some(node => path.has(node)))) return;
+    observer.disconnect();
+    if (panel.isConnected) {
+      // Hosts may reorder live drawers without destroying their handlers.
+      watchPanel(panel);
+      return;
+    }
+    detachPanel();
+    panel.remove();
+    mountPanel();
+  });
+  panelMountObserver = observer;
+  for (let node = panel; node.parentNode; node = node.parentNode) {
+    path.add(node);
+    observer.observe(node.parentNode, { childList: true });
+  }
 }
 
 async function ensurePlayer() {
@@ -361,6 +390,7 @@ function detachPanel() {
   panelObserver?.disconnect();
   panelObserver = undefined;
   panelPlayer = undefined;
+  mountedPanel = undefined;
   ROOT.removeEventListener('selene-music-player-state', syncPanel);
 }
 
