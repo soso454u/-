@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.163';
+const PLAYER_MODULE_VERSION = '2.10.164';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.164', '设置面板先于播放器加载，支持显示启动错误和原地重试。'],
   ['2.10.163', '改善 iPhone 选歌起播，自动恢复已加载却停在零秒的音频。'],
-  ['2.10.162', '保留已就绪但暂停的音频供点击起播，兼容部分简繁体歌名。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -23,7 +23,10 @@ const extensionAsset = file => {
 };
 const playerModuleUrl = () => extensionAsset('纯音乐播放器.js');
 let playerLoad;
-let playerLoadSequence = 0;
+let startupError = '';
+let readyPlayer;
+let retired = false;
+const previousOwner = ROOT.__SELENE_EXTENSION_PANEL_OWNER__;
 let lifecycleActive = true;
 let lifecycleEpoch = 0;
 function configureRuntimeAssets() {
@@ -45,13 +48,23 @@ let panelMountObserver;
 let panelPlayer;
 let mountedPanel;
 const initializedPlayers = new WeakSet();
-const panelOwner = { detach: detachPanel };
+const panelOwner = {
+  detach() {
+    retired = true;
+    lifecycleActive = false;
+    readyPlayer = undefined;
+    playerLoad = undefined;
+    detachPanel();
+  },
+};
+const ownsPanel = () => lifecycleActive && ROOT.__SELENE_EXTENSION_PANEL_OWNER__ === panelOwner;
 
 function api() {
   return ROOT.__SELENE_MUSIC_PLAYER__;
 }
 
 function setStatus(text, state = '') {
+  if (!ownsPanel()) return;
   const output = DOC.querySelector(`#${PANEL_ID} [data-selene-status]`);
   if (!output) return;
   output.textContent = text;
@@ -59,9 +72,17 @@ function setStatus(text, state = '') {
 }
 
 function syncPanel() {
-  const controls = api();
+  if (!ownsPanel() || !mountedPanel) return;
+  const controls = readyPlayer && readyPlayer === api() ? readyPlayer : null;
+  const retry = mountedPanel.querySelector('[data-selene-retry]');
+  retry.hidden = !startupError;
+  retry.style.display = startupError ? '' : 'none';
+  retry.disabled = !startupError;
+  for (const input of mountedPanel.querySelectorAll('input, select, button:not([data-selene-retry])')) {
+    if (input.disabled !== !controls) input.disabled = !controls;
+  }
   if (!controls) {
-    setStatus('播放器未加载，请刷新页面', 'error');
+    setStatus(startupError || '正在加载播放器…', startupError ? 'error' : 'loading');
     return;
   }
 
@@ -102,7 +123,7 @@ function bindSwitch(selector, setter) {
   $(selector).on('input', async function () {
     const controls = api();
     if (!controls) {
-      setStatus('播放器未加载，请刷新页面', 'error');
+      syncPanel();
       return;
     }
     await setter(controls, Boolean($(this).prop('checked')));
@@ -129,9 +150,8 @@ function mountPanel() {
     }
     return;
   }
-  const player = DOC.getElementById('safe-music-player');
   const previous = DOC.getElementById(PANEL_ID);
-  if (previous && previous === mountedPanel && panelPlayer === player) return;
+  if (previous && previous === mountedPanel) return;
   detachPanel();
   previous?.remove();
 
@@ -180,6 +200,7 @@ function mountPanel() {
           <button type="button" class="menu_button" data-selene-reset-window>重置窗口尺寸</button>
           <button type="button" class="menu_button" data-selene-reset-companion-position>重置角色陪听位置</button>
         </div>
+        <button type="button" class="menu_button" data-selene-retry hidden disabled>重试加载播放器</button>
         <small data-selene-status>正在检查播放器…</small>
         <small class="selene-keepalive-note">“回到保活”会让静音媒体手动接管；下次播放歌曲时会自动让位。</small>
         <div class="selene-panel-help">
@@ -235,7 +256,7 @@ function mountPanel() {
             </ul>
           </details>
         </div>
-        <small class="selene-version-footer" data-selene-version>版本加载中</small>
+        <small class="selene-version-footer" data-selene-version>v${PLAYER_MODULE_VERSION}</small>
       </div>
     </div>`);
 
@@ -249,7 +270,9 @@ function mountPanel() {
     syncPanel();
   });
 
-  api()?.attachKeepAliveControl?.(DOC.querySelector(`#${PANEL_ID} [data-selene-keepalive-native]`));
+  $(`#${PANEL_ID} [data-selene-retry]`).on('click', () => {
+    if (ownsPanel() && startupError) void activateRuntime({ retry: true });
+  });
   $(`#${PANEL_ID} [data-selene-return-keepalive]`).on('click', async () => {
     const controls = api();
     if (!controls?.returnToKeepAlive) {
@@ -280,6 +303,25 @@ function mountPanel() {
     ROOT.toastr?.success?.('已重置角色陪听窗口位置');
   });
 
+  ROOT.addEventListener('selene-music-player-state', syncPanel);
+  mountedPanel = DOC.getElementById(PANEL_ID);
+  watchPanel(mountedPanel);
+  connectPanel();
+  syncPanel();
+}
+
+function connectPanel() {
+  if (!readyPlayer || readyPlayer !== api()) return;
+  const player = DOC.getElementById('safe-music-player');
+  if (mountedPanel && player && panelPlayer !== player) {
+    panelObserver?.disconnect();
+    readyPlayer.attachKeepAliveControl?.(mountedPanel.querySelector('[data-selene-keepalive-native]'));
+    panelPlayer = player;
+    if (player && typeof ROOT.MutationObserver === 'function') {
+      panelObserver = new ROOT.MutationObserver(syncPanel);
+      panelObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
   // Reattaching settings must not reapply startup visibility during playback.
   if (player && !initializedPlayers.has(player)) {
     // Repair the old hidden-menu state once while still allowing extension users
@@ -299,16 +341,6 @@ function mountPanel() {
     }
     initializedPlayers.add(player);
   }
-
-  ROOT.addEventListener('selene-music-player-state', syncPanel);
-  panelPlayer = player;
-  if (player && typeof ROOT.MutationObserver === 'function') {
-    panelObserver = new ROOT.MutationObserver(syncPanel);
-    panelObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
-  }
-  mountedPanel = DOC.getElementById(PANEL_ID);
-  watchPanel(mountedPanel);
-  syncPanel();
 }
 
 function watchPanel(panel) {
@@ -336,52 +368,109 @@ function watchPanel(panel) {
   }
 }
 
-async function ensurePlayer() {
-  configureRuntimeAssets();
-  const state = api()?.getState?.();
-  if (state?.version === PLAYER_MODULE_VERSION && state.loaded) return;
-  if (!playerLoad) {
-    const url = playerModuleUrl();
-    url.searchParams.set('instance', String(++playerLoadSequence));
-    playerLoad = import(url.href).finally(() => { playerLoad = undefined; });
-  }
-  await playerLoad;
+function playerReady() {
+  let state;
+  try { state = api()?.getState?.(); }
+  catch { return false; }
+  return state?.version === PLAYER_MODULE_VERSION && state.loaded && DOC.getElementById('safe-music-player');
 }
 
-async function activateRuntime({ announce = false, forceVisible = false } = {}) {
+async function ensurePlayer(current) {
+  // The shared script also runs standalone. Serialize its side effects across
+  // entry URLs so a late import sees its own owner before touching globals.
+  while (ROOT.__SELENE_EXTENSION_IMPORT__) {
+    await ROOT.__SELENE_EXTENSION_IMPORT__.pending.catch(() => {});
+  }
+  if (!current()) return;
+  configureRuntimeAssets();
+  if (playerReady()) return;
+  const url = playerModuleUrl();
+  const seq = (ROOT.__SELENE_EXTENSION_SEQUENCE__ || 0) + 1;
+  ROOT.__SELENE_EXTENSION_SEQUENCE__ = seq;
+  url.searchParams.set('instance', String(seq));
+  const previousCleanup = ROOT.__SAFE_MUSIC_CLEANUP__;
+  const job = { current, pending: import(url.href) };
+  ROOT.__SELENE_EXTENSION_IMPORT__ = job;
+  try {
+    await job.pending;
+    if (current() && !playerReady()) throw Error(`播放器未完成注册（预期 v${PLAYER_MODULE_VERSION}）`);
+  } catch (error) {
+    // Only release a partially registered instance from this import.
+    if (current() && ROOT.__SAFE_MUSIC_CLEANUP__ !== previousCleanup) {
+      try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); }
+      catch (cleanupError) { console.warn('[Selene] 启动清理失败', cleanupError); }
+    }
+    throw error;
+  } finally {
+    if (ROOT.__SELENE_EXTENSION_IMPORT__ === job) delete ROOT.__SELENE_EXTENSION_IMPORT__;
+  }
+}
+
+async function activateRuntime({ announce = false, forceVisible = false, retry = false } = {}) {
+  if (retired) return;
   lifecycleActive = true;
   const epoch = lifecycleEpoch;
-  if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ !== panelOwner) {
+  const current = () => ownsPanel() && epoch === lifecycleEpoch;
+  if (!ownsPanel()) {
     ROOT.__SELENE_EXTENSION_PANEL_OWNER__?.detach();
     DOC.getElementById(PANEL_ID)?.remove();
     ROOT.__SELENE_EXTENSION_PANEL_OWNER__ = panelOwner;
   }
-  await ensurePlayer();
-  if (!lifecycleActive || epoch !== lifecycleEpoch || ROOT.__SELENE_EXTENSION_PANEL_OWNER__ !== panelOwner) return;
   mountPanel();
-  if (forceVisible) api()?.setVisible(true);
-  syncPanel();
+  if (startupError && !retry) return;
+  if (!playerLoad && (!readyPlayer || readyPlayer !== api() || !playerReady())) {
+    startupError = '';
+    readyPlayer = undefined;
+    syncPanel();
+    playerLoad = ensurePlayer(current).then(() => {
+      if (!current()) return;
+      readyPlayer = api();
+      connectPanel();
+      syncPanel();
+    }).catch(error => {
+      if (!current()) return;
+      readyPlayer = undefined;
+      startupError = `播放器加载失败（纯音乐播放器.js v${PLAYER_MODULE_VERSION}）：${error?.message || error}`;
+      console.error('[Selene]', startupError, error);
+      syncPanel();
+    }).finally(() => { if (current()) playerLoad = undefined; });
+  }
+  await playerLoad;
+  if (!current() || !readyPlayer) return;
+  if (forceVisible) readyPlayer.setVisible(true);
   if (announce) ROOT.toastr?.success?.('Selene 音乐播放器已加载');
 }
 
 jQuery(() => {
-  if (lifecycleActive) void activateRuntime().catch(error => console.error('[Selene] 播放器加载失败', error));
+  const owner = ROOT.__SELENE_EXTENSION_PANEL_OWNER__;
+  if (lifecycleActive && (!owner || owner === previousOwner || owner === panelOwner)) {
+    void activateRuntime().catch(error => console.error('[Selene] 面板初始化失败', error));
+  }
 });
 
 export async function onInstall() {
   await activateRuntime({ announce: true, forceVisible: true });
 }
 
-export async function onUpdate() {
-  await activateRuntime();
+// Hot Reload times hooks independently. The drawer owns asynchronous loading
+// and its retry UI, so the manager need not wait for the large player asset.
+function activateFromHook(context) {
+  const pending = activateRuntime();
+  if (context?.reason !== 'hot-update') return pending;
+  void pending.catch(error => console.error('[Selene] 面板初始化失败', error));
+}
+
+export async function onUpdate(context) {
+  if (lifecycleActive) await activateFromHook(context);
 }
 
 export async function onEnable() {
   await activateRuntime({ forceVisible: true });
 }
 
-export async function onActivate() {
-  await activateRuntime();
+export async function onActivate(context) {
+  if (!lifecycleActive && context?.reason !== 'extension-delete-rollback') return;
+  await activateFromHook(context);
 }
 
 function detachPanel() {
@@ -397,9 +486,10 @@ function detachPanel() {
 export async function onDisable() {
   lifecycleActive = false;
   lifecycleEpoch++;
-  // A pending dynamic import must settle before we declare the old runtime gone.
-  await playerLoad?.catch(() => {});
-  if (lifecycleActive || ROOT.__SELENE_EXTENSION_PANEL_OWNER__ !== panelOwner) return;
+  playerLoad = undefined;
+  readyPlayer = undefined;
+  startupError = '';
+  if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ !== panelOwner) return;
   detachPanel();
   delete ROOT.__SELENE_EXTENSION_PANEL_OWNER__;
   ROOT.__SAFE_MUSIC_CLEANUP__?.();
@@ -414,7 +504,8 @@ export async function onDisable() {
   delete ROOT.__SELENE_MINI_MASCOT_ASSET_BASE__;
 }
 
-export function onHotUnload() {
+export function onHotUnload(context) {
+  if (context?.reason === 'hot-update') retired = true;
   return onDisable();
 }
 

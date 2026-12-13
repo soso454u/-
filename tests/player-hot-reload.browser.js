@@ -10,7 +10,11 @@ async function runSeleneHotReloadRegression(entryUrl) {
   };
   const initialToken = `qa-initial-${Date.now()}`;
   const oldEntry = await load(initialToken);
-  await oldEntry.onActivate(); await oldEntry.onActivate();
+  const starting = Promise.all([oldEntry.onUpdate(), oldEntry.onActivate(), oldEntry.onActivate()]);
+  const panel = document.getElementById('selene-music-extension-settings');
+  assert(panel && !window.__SELENE_MUSIC_PLAYER__, 'settings exist before the runtime import finishes');
+  await starting;
+  assert(document.getElementById(panel.id) === panel, 'activation retains the original settings drawer');
   assert(document.querySelectorAll('#safe-music-player').length === 1, 'repeated activation keeps one player');
   assert(document.querySelectorAll('#selene-music-extension-settings').length === 1, 'repeated activation keeps one settings panel');
   window.__SELENE_MUSIC_PLAYER__.setCompanionVisible(true);
@@ -51,7 +55,10 @@ async function runSeleneHotReloadRegression(entryUrl) {
   const replacement = await load(`qa-replace-${Date.now()}`);
   await replacement.onUpdate();
   assert(!oldWindow.isConnected && window.__SELENE_MUSIC_PLAYER__ !== api, 'an old-version DOM is replaced on update');
+  const currentReplacement = window.__SELENE_MUSIC_PLAYER__;
   await racingEntry.onDisable();
+  await racingEntry.onActivate();
+  assert(window.__SELENE_MUSIC_PLAYER__ === currentReplacement, 'stale activation leaves the new API alone');
   assert(document.querySelectorAll('#safe-music-player').length === 1, 'a late disable cannot remove the replacement');
 
   // Provide the magic-wand host when the test page does not already have it.
@@ -86,5 +93,15 @@ async function runSeleneHotReloadRegression(entryUrl) {
   await new Promise(resolve => setTimeout(resolve, 160));
   assert(menuItem() && menuItem() !== oldMenu && document.querySelectorAll('#safe-music-player-menu').length === 1, 'a replaced menu host gets one live entry');
   await replacement.onHotUnload();
+  const nativeEntry = await import(new URL(entryUrl, location.href).href);
+  await new Promise(resolve => jQuery(resolve));
+  assert(document.getElementById('selene-music-extension-settings'), 'native jQuery startup mounts the panel without hooks');
+  await window.__SELENE_EXTENSION_IMPORT__?.pending;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert(window.__SELENE_MUSIC_PLAYER__?.getState().loaded, 'native initial load registers the player without a second navigation');
+  await nativeEntry.onDisable();
+  await nativeEntry.onActivate({ reason: 'extension-delete-rollback' });
+  assert(window.__SELENE_MUSIC_PLAYER__?.getState().loaded, 'a cancelled deletion can restore its runtime');
+  await nativeEntry.onDisable();
   return { passed: checks.length };
 }
