@@ -21,12 +21,12 @@ function requests(fetch,{fastDeadline=false,rootExtras={}}={}){
   `)(root,fetch,quiet);
   return {...api,delays,logs:()=>root.__SELENE_GD_DIAGNOSTICS__||[]};
 }
-function fallback(get,play=async()=>{},active=()=>true,requested=song,earlyFallback=null){
+function fallback(get,play=async()=>{},active=()=>true,requested=song,earlyFallback=null,quick=false){
   return new Function('gdJson','playUrl','console',`
     const GD_SOURCES=['netease','joox'],GD_SOURCE_LABELS={joox:'JOOX',netease:'网易云'},isNotAllowed=e=>e.name==='NotAllowedError';
     ${matching};${urls};${section('function gdSong','async function searchSource')};
     ${section('async function resolveGdSourceTracks','async function gdMetadata')};return gdFallback;
-  `)(get,play,quiet)(requested,0,active,new Set(),['joox','netease'],()=>{},earlyFallback);
+  `)(get,play,quiet)(requested,0,active,new Set(),['joox','netease'],()=>{},earlyFallback,quick);
 }
 
 test('signed and empty URL responses share only in-flight work, while searches retain caching',async()=>{
@@ -369,4 +369,16 @@ test('fast primary lookup gives way after one deadline',async()=>{
   }),{fastDeadline:true});
   await assert.rejects(api.get({types:'url',source:'netease',id:'one'},{quick:true}),{kind:'timeout'});
   assert.equal(calls,1);assert.equal(api.pending.size,0);
+});
+
+test('automatic GD fallback retains the short deadline after S01S has already run',async()=>{
+  const requests=[];
+  const track=await fallback(async(params,options)=>{
+    requests.push(options.quick);
+    return {url:'https://audio.test/'+params.br};
+  },async url=>{
+    if(url.endsWith('320'))throw Error('bad stream');
+  },()=>true,song,null,true);
+  assert.equal(track.requestedBitrate,'192');
+  assert.deepEqual(requests,[true,true]);
 });

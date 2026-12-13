@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.161';
+const PLAYER_MODULE_VERSION = '2.10.162';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.162', '保留已就绪但暂停的音频供点击起播，兼容部分简繁体歌名。'],
   ['2.10.161', '提前查询备用歌曲标识，显示播放加载阶段并修复启动卡在零秒的问题。'],
-  ['2.10.160', '加快启动失败后的换源，自动播放不再等待 Safari 整曲下载。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');

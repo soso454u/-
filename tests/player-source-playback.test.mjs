@@ -106,7 +106,7 @@ function playback({userAgent,fetchBlob=async()=>{throw Error('unexpected blob re
     let cancelPlaybackProbe=null,audioPriming=false,playbackPhase='idle',companionListeningAwaitingPlay=true,playbackBlobRetryUsed=false,currentCacheObjectUrl='';
     const failedPlaybackUrls=new Set(),isNotAllowed=e=>e.name==='NotAllowedError',mediaText=()=> '解码错误';
     ${section('function playUrl(','async function resolveGdSourceTracks')}
-    return {playUrl,cancel:()=>cancelPlaybackProbe?.(),phase:()=>playbackPhase,failed:()=>failedPlaybackUrls};
+    return {playUrl,tap:()=>cancelPlaybackProbe?.tap?.(),cancel:()=>cancelPlaybackProbe?.(),phase:()=>playbackPhase,failed:()=>failedPlaybackUrls};
   `)(ROOT,doc,player,{now:()=>now},x=>statuses.push(x),(error,url)=>recoveries.push({error,url}),()=>{},()=>{},{info(){}},fetchBlob);
   return {...api,player,doc,statuses,recoveries,tick(ms=250,time=player.currentTime){now+=ms;player.currentTime=time;for(const cb of [...callbacks.values()])cb();},timers:callbacks};
 }
@@ -440,4 +440,31 @@ test('unpaired seeking events do not trap cold streams at zero or certify a seek
   stuck.tick(1000,.4);stuck.tick(1000,.8);
   assert.equal(stuck.phase(),'loading');assert.match(stuck.statuses.at(-1),/定位/);
   stuck.tick(6000,.8);await assert.rejects(second,/定位未完成/);assert.equal(stuck.timers.size,0);
+});
+
+test('a gesture starts a ready paused stream without reloading or accepting stale rejection',async()=>{
+  const api=playback(),url='https://cdn.test/ready.m4a';
+  let rejectFirst;
+  api.player.play=()=>new Promise((_,reject)=>{rejectFirst=reject;});
+  const pending=api.playUrl(url,'S01S',false,{streamFallback:true});
+  const loads=api.player.loads;
+  api.tick(1000);
+  assert.match(api.statuses.at(-1),/音频已就绪/);
+  delete api.player.play;
+  api.tap();
+  assert.equal(api.player.paused,false);
+  rejectFirst(Error('old request'));await flush();
+  api.tick(250,.25);api.tick(250,.5);await pending;
+  assert.equal(api.player.loads,loads);assert.equal(api.player.src,url);
+  api.cancel();assert.equal(api.timers.size,0);
+});
+
+test('a pending play on a ready paused stream preserves the source at deadline',async()=>{
+  const api=playback(),url='https://cdn.test/ready.m4a';
+  api.player.play=()=>new Promise(()=>{});
+  const pending=api.playUrl(url,'S01S',false,{streamFallback:true});
+  api.tick(8000);
+  await assert.rejects(pending,{name:'AbortError',pausedAtStart:true});
+  assert.equal(api.player.src,url);assert.equal(api.failed().size,0);
+  assert.equal(api.recoveries.length,0);assert.equal(api.timers.size,0);
 });

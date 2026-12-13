@@ -308,3 +308,14 @@ test('changing tracks cancels an unfinished metadata lookup before it starts ano
   await Promise.all([old,api.play(qqSong())]);
   assert.ok(signalSeen.aborted);assert.equal(metadata,1);assert.equal(api.urls.length,1);
 });
+
+test('S01S matches a simplified QQ title while preserving the original display title',async()=>{
+  const song={title:'下完這場雨',artist:'后弦',source:'tencent',id:'tencent:下完這場雨'};
+  const api=player(async url=>url.hostname==='tang.api.s01s.cn'?Response.json(payload()):Response.json([
+    searchRow('001AT6MC1nTzDO',{title:'下完这场雨',author:'翻唱歌手'}),
+    searchRow(songId,{title:'下完这场雨',author:'后弦'}),
+  ]),true);
+  await api.play(song);
+  assert.equal(api.urls.length,1);assert.equal(song.qqMid,songId);
+  assert.equal(song.title,'下完這場雨');
+});
