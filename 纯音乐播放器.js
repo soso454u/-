@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.169';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.170';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -2342,13 +2342,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(gdRequests.has(requestKey))return gdRequests.get(requestKey);
     if(artwork&&Date.now()<gdRate.until)return {url:''};
     if(fresh)url.searchParams.set('_selene',String(nonce||Date.now()));
+    const autoNeteaseUrl=quick&&temporary&&params.source==='netease';
     const pending=(async()=>{
       for(let attempt=0;attempt<2;attempt++){
       let status,body='',timedOut=false,responseType,contentType;
       const startedAt=Date.now();
-      // WebKit can serialize media and API connections during a cold start. Do not
-      // turn the automatic-source shortcut into a shorter, single-attempt request.
-      const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},quick&&!webkit?5000:12000);dataRequestControllers.add(controller);
+      // Automatic Netease playback gets one normal deadline per quality.
+      const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},quick&&!webkit&&!autoNeteaseUrl?5000:12000);dataRequestControllers.add(controller);
       try{
         const response=await gdFetch(url,{signal:controller.signal,cache:'no-store',credentials:'omit'},!artwork);status=response.status;
         responseType=response.type;contentType=response.headers?.get?.('content-type');
@@ -2383,7 +2383,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         gdDiagnostic({...diagnostic,params:{...params},fresh,status:error.status,kind,name:error.name,message:error.message,body:error.body,retryAt:error.retryAt,limitSource:error.limitSource,requestCount:error.requestCount});
         console.warn('[音乐播放器] GD 请求失败',error);
         // A deadline needs a new controller; reusing the aborted signal cannot recover.
-        if(timedOut&&(!quick||webkit)&&attempt===0&&generation===dataCacheGeneration)continue;
+        if(timedOut&&!autoNeteaseUrl&&(!quick||webkit)&&attempt===0&&generation===dataCacheGeneration)continue;
         throw error;
       }finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);}
       }
@@ -2977,7 +2977,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function resolveGdSourceTrack(s,source){return(await resolveGdSourceTracks(s,source,false))[0]||null;}
   async function resolveGdTrack(s){for(const source of GD_SOURCES){const resolved=await resolveGdSourceTrack(s,source);if(resolved)return resolved;}return null;}
-  async function gdFallback(s,attempt=0,isActive=()=>true,excluded=new Set(),sources=GD_SOURCES,onSource=()=>{},earlyFallback=null,quick=false){
+  async function gdFallback(s,attempt=0,isActive=()=>true,excluded=new Set(),sources=GD_SOURCES,onSource=()=>{},quick=false){
     const tried=new Set(excluded),failures=new Map();
     const note=(source,reason,priority=0,evidence={})=>{
       let detail=failures.get(source);if(!detail){detail={source,reason,priority,attempts:[]};failures.set(source,detail);}
@@ -3003,8 +3003,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           const {bitrate,fresh}=qualities[index];
           if(!isActive())return null;
           let tracks;
-          try{tracks=await resolveGdSourceTracks(target,source,false,{bitrate,fresh,excludeIds,isActive,transportRetry,quick:quick||!!earlyFallback});}
-          catch(error){note(source,String(error.message||'请求失败').slice(0,100),error.retryAt?4:2,{kind:error.kind||'request',bitrate,fresh,error});if(error.retryAt)throw failure(error);noMatch=true;break;}
+          try{tracks=await resolveGdSourceTracks(target,source,false,{bitrate,fresh,excludeIds,isActive,transportRetry,quick});}
+          catch(error){
+            note(source,String(error.message||'请求失败').slice(0,100),error.retryAt?4:2,{kind:error.kind||'request',bitrate,fresh,error});
+            if(error.retryAt)throw failure(error);
+            if(source==='netease'&&error.params?.types==='url'&&error.name!=='AbortError'&&index+1<qualities.length)continue;
+            noMatch=true;break;
+          }
           if(!isActive())return null;
           identity=tracks.identity||identity;
           if(identity)target={...s,...identity};
@@ -3025,15 +3030,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
                 refreshable=true;
               }
             }
-          }
-          // Give an independent provider a turn before exhausting more qualities
-          // and alternate IDs. Continue this exact loop if it cannot start.
-          if(earlyFallback&&isActive()){
-            const alternative=await earlyFallback();
-            earlyFallback=null;
-            if(!isActive())return null;
-            if(alternative)return alternative;
-            onSource(source);
           }
           const refreshBitrate=source==='joox'&&refreshable?bitrates[0]:'';
           if(refreshBitrate&&candidate===0&&index===qualities.length-1&&identity?.mediaId&&!refreshed){refreshed=true;qualities.push({bitrate:refreshBitrate,fresh:true});}
@@ -3447,33 +3443,29 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         }
         if(!isActive())return;
         const autoLx=!requestedLx&&selectedSource==='auto'&&settings.lxMusicEnabled;
-        const preferQq=autoLx&&(s.source==='tencent'||knownLxSongId(s,'tencent'));
-        if(!played&&preferQq)played=await tryLx('tencent');
-        if(!isActive())return;
         const useSavedAudio=s.source==='direct'||fallbackSource===s.source||fallbackSource==='auto'&&['tencent','netease','kugou'].includes(s.source);
-        if(!played&&useSavedAudio&&!failedPlaybackUrls.has(s.audio)&&/^https?:\/\//i.test(String(s?.audio||''))&&s.audio!==s.customAudio){
-          setStatus('正在验证已保存音源…');
-          try{await playUrl(s.audio,'已保存音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true,expectedDuration:s.source==='direct'?0:songDuration(s)});played={...s,offline:false};}
-          catch(error){noteFailure(error);console.warn('[音乐播放器] 已保存音源播放失败，切换备用源',error);}
-        }
+        const trySaved=async()=>{
+          if(!played&&isActive()&&useSavedAudio&&!failedPlaybackUrls.has(s.audio)&&/^https?:\/\//i.test(String(s?.audio||''))&&s.audio!==s.customAudio){
+            setStatus('正在验证已保存音源…');
+            try{await playUrl(s.audio,'已保存音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true,expectedDuration:s.source==='direct'?0:songDuration(s)});played={...s,offline:false};}
+            catch(error){noteFailure(error);console.warn('[音乐播放器] 已保存音源播放失败，切换备用源',error);}
+          }
+        };
+        const deferSaved=selectedSource==='auto'&&['tencent','kugou'].includes(s.source);
+        if(!deferSaved)await trySaved();
         if(!isActive())return;
         if(!played&&s.source!=='direct'){
           let gdRetryAt=0;
-          const tryGd=async (sources,earlyFallback)=>{
-            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,source=>setStatus(`${GD_SOURCE_LABELS[source]||source} · 正在查找播放地址…`),earlyFallback,fallbackSource==='auto');}
+          const tryGd=async sources=>{
+            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,source=>setStatus(`${GD_SOURCE_LABELS[source]||source} · 正在查找播放地址…`),fallbackSource==='auto');}
             catch(error){gdRetryAt=error.retryAt||0;noteFailure(error);return null;}
           };
           const sources=playbackSourceOrder(fallbackSource);
-          if(autoLx&&!preferQq){
+          if(autoLx||deferSaved){
             const [primary,...remaining]=sources;
-            let attempted=false;
-            const earlyFallback=()=>{
-              if(attempted||!settings.lxMusicEnabled||!isActive())return null;
-              attempted=true;
-              return tryLx('tencent');
-            };
-            played=await tryGd([primary],earlyFallback);
-            if(!played)played=await earlyFallback();
+            played=await tryGd([primary]);
+            if(!played&&autoLx&&isActive()&&settings.lxMusicEnabled)played=await tryLx('tencent');
+            if(!played&&deferSaved)await trySaved();
             if(!played&&isActive()&&Date.now()>=gdRetryAt&&remaining.length)played=await tryGd(remaining);
           }else played=await tryGd(sources);
         }

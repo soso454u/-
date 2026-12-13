@@ -22,12 +22,12 @@ function requests(fetch,{fastDeadline=false,rootExtras={}}={}){
   `)(root,fetch,quiet);
   return {...api,delays,deadlines,logs:()=>root.__SELENE_GD_DIAGNOSTICS__||[]};
 }
-function fallback(get,play=async()=>{},active=()=>true,requested=song,earlyFallback=null,quick=false){
+function fallback(get,play=async()=>{},active=()=>true,requested=song,quick=false,sources=['joox','netease']){
   return new Function('gdJson','playUrl','console',`
     const GD_SOURCES=['netease','joox'],GD_SOURCE_LABELS={joox:'JOOX',netease:'网易云'},isNotAllowed=e=>e.name==='NotAllowedError';
     ${matching};${urls};${section('function gdSong','async function searchSource')};
     ${section('async function resolveGdSourceTracks','async function gdMetadata')};return gdFallback;
-  `)(get,play,quiet)(requested,0,active,new Set(),['joox','netease'],()=>{},earlyFallback,quick);
+  `)(get,play,quiet)(requested,0,active,new Set(),sources,()=>{},quick);
 }
 
 test('signed and empty URL responses share only in-flight work, while searches retain caching',async()=>{
@@ -285,13 +285,13 @@ test('switching song, choosing a source or cancelling supersedes the old selecti
 });
 
 
-test('WebKit automatic GD lookups keep the normal deadline and one fresh retry',async()=>{
+test('WebKit automatic GD searches keep the normal deadline and one fresh retry',async()=>{
   for(const [userAgent,standalone,webkit] of [['Chrome/132 Safari/537',false,false],['Version/18 Safari/605.1.15',false,true],['iPhone AppleWebKit/605.1.15 Mobile',true,true]]){
     let calls=0;
     const api=requests((_,{signal})=>{calls++;return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));},{
       fastDeadline:true,rootExtras:{navigator:{userAgent,standalone}},
     });
-    await assert.rejects(api.get({types:'url',source:'netease',id:'N-1'},{quick:true}),/GD 请求超时/);
+    await assert.rejects(api.get({types:'search',source:'netease',name:'N-1'},{quick:true}),/GD 请求超时/);
     assert.equal(calls,webkit?2:1);
     assert.deepEqual(api.deadlines,Array(webkit?2:1).fill(webkit?12000:5000));
   }
@@ -365,28 +365,30 @@ test('caller cancellation never starts a proxy request',async()=>{
   assert.equal(calls,1);
 });
 
-test('an independent source gets one turn after the first bad stream, then GD resumes at the next quality',async()=>{
-  for(const success of [true,false]){
+test('automatic Netease tries 128 after a 320 timeout, empty address or media failure',async()=>{
+  for(const mode of ['timeout','empty','media']){
     const order=[];
+    const requested={...song,source:'netease',gdSource:'netease',qqMid:'002FsceO4WxKyF'};
     const result=await fallback(async(params,options)=>{
-      order.push(params.br);assert.equal(options.quick,params.br==='320');
+      order.push(params.br);assert.equal(options.quick,true);
+      if(params.br==='320'&&mode==='timeout')throw Object.assign(Error('timeout'),{kind:'timeout',params});
+      if(params.br==='320'&&mode==='empty')return {url:''};
       return {url:'https://audio.test/'+params.br};
-    },async(url,label,isolated,options)=>{
-      assert.equal(options.streamFallback,true);assert.equal(options.blobRetry,true);
-      if(url.endsWith('320'))throw Error('bad stream');
-    },()=>true,song,async()=>{order.push('S01S');return success?{qqMid:'verified'}:null;});
-    assert.deepEqual(order,success?['320','S01S']:['320','S01S','192']);
-    assert.equal(success?result.qqMid:result.requestedBitrate,success?'verified':'192');
+    },async url=>{if(url.endsWith('320'))throw Error('bad stream');},()=>true,requested,true,['netease']);
+    assert.deepEqual(order,['320','128']);
+    assert.equal(result.requestedBitrate,'128');
   }
 });
 
-test('fast primary lookup gives way after one deadline',async()=>{
-  let calls=0;
-  const api=requests((url,{signal})=>new Promise((resolve,reject)=>{
-    calls++;signal.addEventListener('abort',()=>reject(signal.reason));
-  }),{fastDeadline:true});
-  await assert.rejects(api.get({types:'url',source:'netease',id:'one'},{quick:true}),{kind:'timeout'});
-  assert.equal(calls,1);assert.equal(api.pending.size,0);
+test('automatic Netease URL uses one 12s deadline per quality',async()=>{
+  for(const standalone of [false,true]){
+    let calls=0;
+    const api=requests((url,{signal})=>new Promise((resolve,reject)=>{
+      calls++;signal.addEventListener('abort',()=>reject(signal.reason));
+    }),{fastDeadline:true,rootExtras:{navigator:{standalone,userAgent:standalone?'iPhone AppleWebKit Mobile':'Chrome Safari'}}});
+    await assert.rejects(api.get({types:'url',source:'netease',id:'one'},{quick:true}),{kind:'timeout'});
+    assert.equal(calls,1);assert.equal(api.pending.size,0);assert.deepEqual(api.deadlines,[12000]);
+  }
 });
 
 test('automatic GD fallback retains the short deadline after S01S has already run',async()=>{
@@ -396,7 +398,7 @@ test('automatic GD fallback retains the short deadline after S01S has already ru
     return {url:'https://audio.test/'+params.br};
   },async url=>{
     if(url.endsWith('320'))throw Error('bad stream');
-  },()=>true,song,null,true);
+  },()=>true,song,true);
   assert.equal(track.requestedBitrate,'192');
   assert.deepEqual(requests,[true,true]);
 });

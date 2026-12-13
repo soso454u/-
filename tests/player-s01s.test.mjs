@@ -61,6 +61,26 @@ function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, sa
 const qqSong = () => ({ ...track, source: 'tencent', mediaId: songId, gdSource: 'tencent' });
 const payload = extra => ({ song_mid: songId, song_play_url: 'http://cdn.test/default.m4a', song_play_time: 226, song_lyric: '[00:01]为你弹奏萧邦的夜曲', ...extra });
 
+test('auto prioritizes Netease even with a cached QQ MID or saved QQ audio',async()=>{
+  for(const song of [{...track,source:'netease',qqMid:songId},{...qqSong(),audio:'https://cdn.test/saved'}]){
+    const api=player(async()=>Response.json(payload()),true,()=>({source:'netease',offline:false}));
+    await api.play(song);
+    assert.deepEqual(api.fallback,[['netease']]);assert.deepEqual(api.urls,[]);
+  }
+});
+
+test('auto falls back to QQ after Netease, manual QQ skips GD and cancellation stops fallback',async()=>{
+  for(const mode of ['auto','manual','cancel']){
+    const order=[],song={...track,source:'netease',qqMid:songId};
+    const api=player(async()=>{order.push('qq');return Response.json(payload());},true,sources=>{
+      order.push(...sources);if(mode==='cancel')api.cancel();return null;
+    });
+    if(mode==='manual')api.select(song,'lx-tencent');
+    await api.play(song);
+    assert.deepEqual(order,mode==='auto'?['netease','qq']:mode==='manual'?['qq']:['netease']);
+  }
+});
+
 test('S01S uses GET mid only, upgrades audio to HTTPS and uses the same response lyrics', async () => {
   let calls = 0;
   const api = player(async (url, options) => {
@@ -125,6 +145,7 @@ test('missing or mistimed S01S lyrics use the normal lyric fallback', async () =
 test('switching from S01S to another source clears its lyrics', async () => {
   const api = player(async () => Response.json(payload()), true, () => ({ source: 'netease', offline: false }));
   const song = qqSong();
+  api.select(song, 'lx-tencent');
   await api.play(song);
   api.select(song, 'netease');
   await api.play(song);
@@ -146,7 +167,7 @@ test('cancellation and browser playback denial do not apply the response lyrics'
   assert.deepEqual(api.timeline(), []);
 
   const denied = player(async () => Response.json(payload()), true, () => assert.fail('No fallback on browser denial'), () => { throw new DOMException('denied', 'NotAllowedError'); });
-  await denied.play(qqSong());
+  await denied.play({...qqSong(),lxSearch:true});
   assert.match(denied.statuses.at(-1), /浏览器阻止播放/);
   assert.deepEqual(denied.timeline(), []);
 });
@@ -251,9 +272,9 @@ test('missing HQ plays standard before GD, and the next song still prefers HQ',a
     song_play_url_standard:'https://cdn.test/standard',
   })),true,()=>assert.fail('GD should not be needed'));
   api.quality('hq');
-  await api.play(qqSong());
+  await api.play({...qqSong(),lxSearch:true});
   assert.match(api.statuses.at(-1),/标准/);
-  await api.play(qqSong());
+  await api.play({...qqSong(),lxSearch:true});
   assert.equal(calls,2);
   assert.deepEqual(api.urls.map(x=>x.url),['https://cdn.test/standard','https://cdn.test/hq']);
   assert.deepEqual(api.fallback,[]);
@@ -266,7 +287,7 @@ test('unplayable preferred audio skips duplicates and recovers without a second 
     song_play_url_standard:'https://cdn.test/ok',
   }));},true,()=>null,url=>{if(url.endsWith('/bad'))throw Error('decode');});
   api.quality('hq');
-  await api.play(qqSong());
+  await api.play({...qqSong(),lxSearch:true});
   assert.equal(calls,1);
   assert.deepEqual(api.urls.map(x=>x.url),['https://cdn.test/bad','https://cdn.test/ok']);
   assert.deepEqual(api.fallback,[]);
