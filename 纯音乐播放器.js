@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.168';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.169';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -2743,16 +2743,12 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     // Grant loading/playback on this element in the gesture, using a SHORT local PCM clip.
     // The ten-hour background keepalive must never be assigned to the main player.
     if(!audioPrimeUrl){
-      // On iOS the 100 ms clip ends before even a normal URL lookup completes.
-      // Keep the same element active through a typical lookup, without looping.
-      const mobileWebKit=/iPhone|iPad|iPod/i.test(ROOT.navigator.userAgent)||ROOT.navigator.platform==='MacIntel'&&ROOT.navigator.maxTouchPoints>1;
-      const rate=mobileWebKit?8000:44100,samples=mobileWebKit?rate*6:4410,buffer=new ArrayBuffer(44+samples*2),view=new DataView(buffer),write=(offset,text)=>{for(let i=0;i<text.length;i++)view.setUint8(offset+i,text.charCodeAt(i));};
-      write(0,'RIFF');view.setUint32(4,36+samples*2,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,samples*2,true);
+      const samples=4410,buffer=new ArrayBuffer(44+samples*2),view=new DataView(buffer),write=(offset,text)=>{for(let i=0;i<text.length;i++)view.setUint8(offset+i,text.charCodeAt(i));};
+      write(0,'RIFF');view.setUint32(4,36+samples*2,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,44100,true);view.setUint32(28,88200,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,samples*2,true);
       audioPrimeUrl=ROOT.URL.createObjectURL(new ROOT.Blob([buffer],{type:'audio/wav'}));
     }
     audioPriming=true;playbackPhase='loading';audio.muted=false;audio.src=audioPrimeUrl;
-    // Assigning src already starts resource selection. An extra load() resets it.
-    try{audio.play()?.catch(()=>{});}catch{}
+    try{audio.load();audio.play()?.catch(()=>{});}catch{}
   }
   function clearFailedPlayback(){
     cancelPlaybackProbe?.();audioPriming=false;pendingPlaybackSelection=true;playbackWanted=false;playbackPhase='idle';
@@ -2822,7 +2818,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           else playPending=false;
         }catch(error){rejected(error);}
       };
-      const pausedAtStart=()=>fail(Object.assign(Error('音频启动中断'),{name:'AbortError',pausedAtStart:true}));
+      // A paused online candidate does not cancel the user's selection.
+      const pausedAtStart=()=>fail(streamFallback&&!resume
+        ? Error('当前音源未能启动')
+        : Object.assign(Error('音频启动中断'),{name:'AbortError',pausedAtStart:true}));
       let pausedSince=null;
       const onPause=()=>{
         if(!closed&&!settled&&!isolated&&player.paused&&!player.ended&&!player.error)interrupted=true;
@@ -2879,7 +2878,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         // Allow the original 20 s for first progress, including after playing at 0.
         // Keep the shorter deadline only for a stalled initial seek.
         const limit=cold&&player.seeking?(player.readyState<2?5000:8000):20000;
-        if(readyPaused&&now-lastProgress>=(playPending?limit:8000)){pausedAtStart();return;}
+        if(!cold&&readyPaused&&now-lastProgress>=(playPending?limit:8000)){pausedAtStart();return;}
         if(now-lastProgress>=limit){
           const reason=player.readyState<2?'未收到可播放数据':player.seeking?'音频定位未完成':player.paused?'浏览器未开始播放':'无播放进度';
           const error=Error(`${label}持续 ${limit/1000} 秒${reason}`);

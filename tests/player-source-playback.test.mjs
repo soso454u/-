@@ -167,11 +167,11 @@ test('a short preview with correct metadata is rejected using the actual audio d
   const api=playback(),pending=api.playUrl('https://cdn.test/preview.mp3','预览',false,{expectedDuration:299});
   api.player.duration=30;api.tick(250,.25);await assert.rejects(pending,/时长/);assert.equal(api.timers.size,0);
 });
-for(const [userAgent,rate,duration] of [['Safari',44100,.1],['iPhone Safari',8000,6]])test(userAgent+' primes synchronously with bounded local PCM',async()=>{
+for(const [userAgent,rate,duration] of [['Safari',44100,.1],['iPhone AppleWebKit/605.1.15 Mobile',44100,.1]])test(userAgent+' primes synchronously with bounded local PCM',async()=>{
   const player=new FakeAudio();let called=false,blob;
   player.play=()=>{called=true;player.paused=false;return Promise.resolve();};
   const prime=new Function('ROOT','audio',`let disposed=false,audioPriming=false,audioPrimeUrl='',playbackPhase='idle';${section('function primeAudioFromGesture','function clearFailedPlayback')};return primeAudioFromGesture;`)({navigator:{userAgent,userActivation:{isActive:true}},Blob,URL:{createObjectURL:value=>{blob=value;return 'blob:short-prime';}}},player);
-  prime();assert.equal(called,true);assert.equal(player.src,'blob:short-prime');assert.equal(player.muted,false);assert.equal(player.loads,0);
+  prime();assert.equal(called,true);assert.equal(player.src,'blob:short-prime');assert.equal(player.muted,false);assert.equal(player.loads,1);
   const view=new DataView(await blob.arrayBuffer());assert.equal(view.getUint32(24,true),rate);assert.equal(view.getUint32(40,true)/2/rate,duration);await flush();assert.equal(player.paused,false);
 });
 test('post-start recovery is bounded to one source-resolution pass per user selection',()=>{
@@ -463,14 +463,44 @@ test('online streams keep the original play request through delayed first progre
   }
 });
 
-test('a pending play on a ready paused stream preserves the source at deadline',async()=>{
-  const api=playback(),url='https://cdn.test/ready.m4a';
-  api.player.play=()=>new Promise(()=>{});
-  const pending=api.playUrl(url,'S01S',false,{streamFallback:true});
-  api.tick(100);api.tick(600);api.tick(19299);assert.equal(api.phase(),'loading');api.tick(1);
-  await assert.rejects(pending,{name:'AbortError',pausedAtStart:true});
-  assert.equal(api.player.src,url);assert.equal(api.failed().size,0);
-  assert.equal(api.recoveries.length,0);assert.equal(api.timers.size,0);
+test('iPhone standalone: a paused first GD URL times out without cancelling the next quality',async()=>{
+  const api=playback({userAgent:'iPhone AppleWebKit/605.1.15 Mobile',standalone:true});
+  const attempts=[];
+  let finishFirst;
+  api.player.play=function(){
+    attempts.push(this.src);
+    if(attempts.length===1)return new Promise(resolve=>{finishFirst=resolve;});
+    this.paused=false;return Promise.resolve();
+  };
+  const fallback=new Function('playUrl','console',`
+    const GD_SOURCE_LABELS={joox:'JOOX'},isNotAllowed=e=>e.name==='NotAllowedError';
+    const sourceBitrates=()=>['320','192'],songDuration=()=>0;
+    const resolveGdSourceTracks=async(s,source,all,{bitrate})=>[{audio:'https://cdn.test/'+bitrate}];
+    ${section('async function gdFallback','async function gdMetadata')}
+    return gdFallback;
+  `)(api.playUrl,{warn(){}});
+  const task=fallback({source:'joox'},0,()=>true,api.failed(),['joox']);
+  await flush();api.player.emit('canplay');api.tick(19999);
+  assert.deepEqual(attempts,['https://cdn.test/320']);
+  api.tick(1);await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(attempts,['https://cdn.test/320','https://cdn.test/192']);
+  finishFirst();await flush();
+  api.tick(250,.25);api.tick(250,.5);
+  assert.equal((await task).audio,'https://cdn.test/192');
+  assert.equal(api.phase(),'playing');api.cancel();assert.equal(api.timers.size,0);
+});
+
+test('online interruptions fail one candidate while actual permission denial stops immediately',async()=>{
+  for(const denial of [false,true]){
+    const api=playback({userAgent:'iPhone AppleWebKit/605.1.15 Mobile',standalone:true});
+    let calls=0;
+    api.player.play=async()=>{calls++;throw new DOMException('blocked',denial?'NotAllowedError':'AbortError');};
+    const task=api.playUrl('https://cdn.test/track','S01S',false,{streamFallback:true,blobRetry:true});
+    await flush();api.tick();await flush();api.tick();
+    await assert.rejects(task,{name:denial?'NotAllowedError':'Error'});
+    assert.equal(calls,denial?1:2);assert.equal(api.failed().size,denial?0:1);
+    assert.equal(api.timers.size,0);
+  }
 });
 
 test('pending streams never restart on foregrounding or cancellation',async()=>{
