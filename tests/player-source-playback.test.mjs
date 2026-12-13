@@ -106,7 +106,7 @@ function playback({userAgent,fetchBlob=async()=>{throw Error('unexpected blob re
     let cancelPlaybackProbe=null,audioPriming=false,playbackPhase='idle',companionListeningAwaitingPlay=true,playbackBlobRetryUsed=false,currentCacheObjectUrl='';
     const failedPlaybackUrls=new Set(),isNotAllowed=e=>e.name==='NotAllowedError',mediaText=()=> '解码错误';
     ${section('function playUrl(','async function resolveGdSourceTracks')}
-    return {playUrl,tap:()=>cancelPlaybackProbe?.tap?.(),cancel:()=>cancelPlaybackProbe?.(),phase:()=>playbackPhase,failed:()=>failedPlaybackUrls};
+    return {playUrl,cancel:()=>cancelPlaybackProbe?.(),phase:()=>playbackPhase,failed:()=>failedPlaybackUrls};
   `)(ROOT,doc,player,{now:()=>now},x=>statuses.push(x),(error,url)=>recoveries.push({error,url}),()=>{},()=>{},{info(){}},fetchBlob);
   return {...api,player,doc,statuses,recoveries,tick(ms=250,time=player.currentTime){now+=ms;player.currentTime=time;for(const cb of [...callbacks.values()])cb();},timers:callbacks};
 }
@@ -165,12 +165,12 @@ test('a short preview with correct metadata is rejected using the actual audio d
   const api=playback(),pending=api.playUrl('https://cdn.test/preview.mp3','预览',false,{expectedDuration:299});
   api.player.duration=30;api.tick(250,.25);await assert.rejects(pending,/时长/);assert.equal(api.timers.size,0);
 });
-test('Safari priming grants play synchronously using a 100ms PCM clip, not the ten-hour keepalive',async()=>{
+for(const [userAgent,rate,duration] of [['Safari',44100,.1],['iPhone Safari',8000,6]])test(userAgent+' primes synchronously with bounded local PCM',async()=>{
   const player=new FakeAudio();let called=false,blob;
   player.play=()=>{called=true;player.paused=false;return Promise.resolve();};
-  const prime=new Function('ROOT','audio',`let disposed=false,audioPriming=false,audioPrimeUrl='',playbackPhase='idle';${section('function primeAudioFromGesture','function clearFailedPlayback')};return primeAudioFromGesture;`)({navigator:{userActivation:{isActive:true}},Blob,URL:{createObjectURL:value=>{blob=value;return 'blob:short-prime';}}},player);
+  const prime=new Function('ROOT','audio',`let disposed=false,audioPriming=false,audioPrimeUrl='',playbackPhase='idle';${section('function primeAudioFromGesture','function clearFailedPlayback')};return primeAudioFromGesture;`)({navigator:{userAgent,userActivation:{isActive:true}},Blob,URL:{createObjectURL:value=>{blob=value;return 'blob:short-prime';}}},player);
   prime();assert.equal(called,true);assert.equal(player.src,'blob:short-prime');assert.equal(player.muted,false);assert.equal(player.loads,0);
-  const view=new DataView(await blob.arrayBuffer());assert.equal(view.getUint32(24,true),44100);assert.equal(view.getUint32(40,true)/2/44100,.1);await flush();assert.equal(player.paused,false);
+  const view=new DataView(await blob.arrayBuffer());assert.equal(view.getUint32(24,true),rate);assert.equal(view.getUint32(40,true)/2/rate,duration);await flush();assert.equal(player.paused,false);
 });
 test('post-start recovery is bounded to one source-resolution pass per user selection',()=>{
   let resolutions=0,pauses=0;const statuses=[];
@@ -442,16 +442,16 @@ test('unpaired seeking events do not trap cold streams at zero or certify a seek
   stuck.tick(6000,.8);await assert.rejects(second,/定位未完成/);assert.equal(stuck.timers.size,0);
 });
 
-test('a gesture starts a ready paused stream without reloading or accepting stale rejection',async()=>{
+test('a ready paused stream automatically starts without reloading or accepting stale rejection',async()=>{
   const api=playback(),url='https://cdn.test/ready.m4a';
   let rejectFirst;
   api.player.play=()=>new Promise((_,reject)=>{rejectFirst=reject;});
   const pending=api.playUrl(url,'S01S',false,{streamFallback:true});
   const loads=api.player.loads;
-  api.tick(1000);
-  assert.match(api.statuses.at(-1),/音频已就绪/);
+  api.tick(100);
+  assert.ok(!api.statuses.some(x=>x.includes('轻点')));
   delete api.player.play;
-  api.tap();
+  api.tick(600);
   assert.equal(api.player.paused,false);
   rejectFirst(Error('old request'));await flush();
   api.tick(250,.25);api.tick(250,.5);await pending;
@@ -463,8 +463,21 @@ test('a pending play on a ready paused stream preserves the source at deadline',
   const api=playback(),url='https://cdn.test/ready.m4a';
   api.player.play=()=>new Promise(()=>{});
   const pending=api.playUrl(url,'S01S',false,{streamFallback:true});
-  api.tick(8000);
+  api.tick(100);api.tick(600);api.tick(7300);
   await assert.rejects(pending,{name:'AbortError',pausedAtStart:true});
   assert.equal(api.player.src,url);assert.equal(api.failed().size,0);
   assert.equal(api.recoveries.length,0);assert.equal(api.timers.size,0);
+});
+
+test('pending stream recovery respects background, cancellation and a single retry budget',async()=>{
+  const api=playback();let calls=0;
+  api.player.play=()=>{calls++;return new Promise(()=>{});};
+  const pending=api.playUrl('https://cdn.test/ready.m4a','S01S',false,{streamFallback:true});
+  api.doc.visibilityState='hidden';api.tick(100);api.tick(1000);
+  assert.equal(calls,1);
+  api.doc.visibilityState='visible';api.tick(100);api.tick(600);api.tick(1000);
+  assert.equal(calls,2);
+  api.cancel();api.tick(1000);
+  await assert.rejects(pending,{name:'AbortError'});
+  assert.equal(calls,2);assert.equal(api.timers.size,0);
 });
