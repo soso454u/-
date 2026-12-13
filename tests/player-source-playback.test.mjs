@@ -98,17 +98,19 @@ class FakeAudio extends EventTarget{
   pause(){this.paused=true;}
   emit(event){this.dispatchEvent(new Event(event));}
 }
-function playback({userAgent,fetchBlob=async()=>{throw Error('unexpected blob retry');}}={}){
+function playback({userAgent,standalone=false,fetchBlob=async()=>{throw Error('unexpected blob retry');}}={}){
   const player=new FakeAudio(),doc=new EventTarget(),callbacks=new Map(),statuses=[],recoveries=[];doc.visibilityState='visible';
   let now=0,next=0;
-  const ROOT={Audio:FakeAudio,navigator:{userAgent},URL:{createObjectURL:()=> 'blob:safari-transport'},setInterval:cb=>{callbacks.set(++next,cb);return next;},clearInterval:id=>callbacks.delete(id)};
-  const api=new Function('ROOT','DOC','audio','Date','setStatus','recoverStuckPlayback','releaseOfflineObjectUrl','updatePlayButton','console','fetchCacheBlob',`
+  const warnings=[],revoked=[];
+  const ROOT={Audio:FakeAudio,navigator:{userAgent,standalone},URL:{revokeObjectURL:url=>revoked.push(url),createObjectURL:()=> 'blob:safari-transport'},setInterval:cb=>{callbacks.set(++next,cb);return next;},clearInterval:id=>callbacks.delete(id)};
+  const api=new Function('ROOT','DOC','audio','Date','setStatus','recoverStuckPlayback','updatePlayButton','console','fetchCacheBlob',`
     let cancelPlaybackProbe=null,audioPriming=false,playbackPhase='idle',companionListeningAwaitingPlay=true,playbackBlobRetryUsed=false,currentCacheObjectUrl='';
     const failedPlaybackUrls=new Set(),isNotAllowed=e=>e.name==='NotAllowedError',mediaText=()=> '解码错误';
+    ${section('function releaseOfflineObjectUrl(', 'async function playOfflineSong')}
     ${section('function playUrl(','async function resolveGdSourceTracks')}
     return {playUrl,cancel:()=>cancelPlaybackProbe?.(),phase:()=>playbackPhase,failed:()=>failedPlaybackUrls};
-  `)(ROOT,doc,player,{now:()=>now},x=>statuses.push(x),(error,url)=>recoveries.push({error,url}),()=>{},()=>{},{info(){}},fetchBlob);
-  return {...api,player,doc,statuses,recoveries,tick(ms=250,time=player.currentTime){now+=ms;player.currentTime=time;for(const cb of [...callbacks.values()])cb();},timers:callbacks};
+  `)(ROOT,doc,player,{now:()=>now},x=>statuses.push(x),(error,url)=>recoveries.push({error,url}),()=>{},{info(){},warn:(_,data)=>warnings.push(data)},fetchBlob);
+  return {...api,player,doc,statuses,recoveries,warnings,revoked,tick(ms=250,time=player.currentTime){now+=ms;player.currentTime=time;for(const cb of [...callbacks.values()])cb();},timers:callbacks};
 }
 async function flush(){await Promise.resolve();await Promise.resolve();}
 test('play promise, metadata and playing cannot certify a frozen Safari clock',async()=>{
@@ -480,4 +482,75 @@ test('pending stream recovery respects background, cancellation and a single ret
   api.cancel();api.tick(1000);
   await assert.rejects(pending,{name:'AbortError'});
   assert.equal(calls,2);assert.equal(api.timers.size,0);
+});
+
+test('Safari and iOS standalone preserve play rejection before one bounded online retry',async()=>{
+  for(const standalone of [false,true]){
+    const userAgent=standalone?'iPhone AppleWebKit/605.1.15 Mobile/15E148':'Version/18 Safari/605.1.15';
+    const api=playback({userAgent,standalone,fetchBlob:async({audio},timeout,controller,max)=>{
+      assert.equal(audio,'https://cdn.test/signed');assert.equal(timeout,6000);assert.equal(max,16*1024*1024);
+      assert.equal(controller.signal.aborted,false);api.player.denial=null;return new Blob(['audio']);
+    }});
+    api.player.readyState=0;api.player.networkState=3;
+    api.player.denial=new DOMException('The operation is not supported','NotSupportedError');
+    const task=api.playUrl('https://cdn.test/signed','GD',false,{streamFallback:true,blobRetry:true});
+    assert.equal(api.player.src,'https://cdn.test/signed');
+    await flush();await flush();
+    const log=api.warnings[0];
+    assert.equal(log.phase,'play');assert.equal(log.name,'NotSupportedError');
+    assert.equal(log.media.networkState,3);assert.equal(log.media.readyState,0);
+    assert.equal(api.player.src,'blob:safari-transport');
+    api.tick(250,.25);api.tick(250,.5);await task;
+    const next=api.playUrl('https://cdn.test/next');
+    assert.deepEqual(api.revoked,['blob:safari-transport']);api.cancel();await assert.rejects(next);
+  }
+});
+
+test('only Safari unsupported media triggers the online retry and a failed Blob is released',async()=>{
+  for(const [agent,code,expected] of [['Chrome/132 Safari/537',4,0],['Safari',2,0],['Safari',3,0],['Safari',4,1]]){
+    let calls=0;
+    const api=playback({userAgent:agent,fetchBlob:async()=>{calls++;return new Blob(['audio']);}});
+    const task=api.playUrl('https://cdn.test/song','S01S',false,{streamFallback:true,blobRetry:true});
+    api.player.error={code};api.player.emit('error');await flush();await flush();
+    assert.equal(calls,expected);
+    if(expected){api.player.error={code:3};api.player.emit('error');}
+    await assert.rejects(task,e=>e.media.code===code&&(!expected||e.blobFailure.media.code===3));
+    assert.equal(api.revoked.length,expected);
+  }
+});
+
+test('bounded playback fetch enforces CORS, type, declared and streamed size, and deadline',async()=>{
+  const get=new Function('ROOT','fetch',section('async function fetchCacheBlob','async function cacheSong')+';return fetchCacheBlob;');
+  const run=(reply,timeout=1000)=>get({setTimeout,clearTimeout},(_,options)=>{
+    assert.equal(options.mode,'cors');assert.equal(options.credentials,'omit');return reply(options.signal);
+  })({audio:'https://cdn.test/song'},timeout,new AbortController(),9000);
+  const response=(size,length,type='audio/mpeg')=>new Response(new Uint8Array(size),{headers:{'content-type':type,...(length?{'content-length':length}:{})}});
+  assert.equal((await run(()=>response(8192))).size,8192);
+  await assert.rejects(run(()=>response(8192,9001)),/大小限制/);
+  await assert.rejects(run(()=>response(9001)),/大小限制/);
+  await assert.rejects(run(()=>response(9001,8192)),/大小限制/);
+  await assert.rejects(run(()=>response(8192,null,'text/html')),/非音频/);
+  await assert.rejects(run(()=>{throw TypeError('Load failed');}),/Load failed/);
+  await assert.rejects(run(signal=>new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason))),1),{name:'AbortError'});
+});
+
+test('Safari media event before play rejection keeps the original media snapshot',async()=>{
+  const api=playback({userAgent:'Safari'});
+  api.player.denial=new DOMException('The operation is not supported','NotSupportedError');
+  const task=api.playUrl('https://cdn.test/song');
+  api.player.error={code:4};api.player.emit('error');api.player.error=null;
+  await assert.rejects(task,e=>e.media.code===4);
+  assert.deepEqual(api.warnings.map(w=>[w.phase,w.name,w.media.code]),[['media','Error',4],['play','NotSupportedError',4]]);
+});
+
+test('switching songs aborts a Safari download even if its response resolves late',async()=>{
+  let finish,signal;
+  const api=playback({userAgent:'Safari',fetchBlob:(_,ms,controller)=>{
+    signal=controller.signal;return new Promise(resolve=>{finish=resolve;});
+  }});
+  const old=api.playUrl('https://cdn.test/song','GD',false,{streamFallback:true,blobRetry:true});
+  api.player.error={code:4};api.player.emit('error');await flush();api.player.error=null;
+  const next=api.playUrl('https://cdn.test/next');
+  assert.ok(signal.aborted);finish(new Blob(['audio']));await assert.rejects(old,{name:'AbortError'});
+  assert.equal(api.player.src,'https://cdn.test/next');api.tick(250,.25);api.tick(250,.5);await next;api.cancel();
 });

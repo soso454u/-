@@ -279,7 +279,7 @@ test('cold S01S stalls yield to another host without a full song download',async
   })),true,()=>null,url=>{if(url.includes('cdn.test'))throw Object.assign(Error('stall'),{startupTimeout:true});});
   api.quality('auto');await api.play(qqSong());
   assert.deepEqual(api.urls.map(x=>x.url),['https://cdn.test/default.m4a','https://cdn.test/hq','https://other.test/sq']);
-  assert.ok(api.urls.every(x=>x.options.streamFallback&&!x.options.blobRetry));
+  assert.ok(api.urls.every(x=>x.options.streamFallback&&x.options.blobRetry));
 });
 
 test('a slow MID provider is cancelled after a strict alternate wins, with one URL and one play',async()=>{

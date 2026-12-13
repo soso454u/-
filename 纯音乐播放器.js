@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.164';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.165';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -900,19 +900,39 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return String(error?.message||'下载失败').slice(0,80);
   }
   const isExpiredAudioError=error=>[403,404,410].includes(Number(error?.status));
-  async function fetchCacheBlob(candidate,timeout=45000,controller=new AbortController()){
+  async function fetchCacheBlob(candidate,timeout=45000,controller=new AbortController(),maxBytes=0){
     const timer=ROOT.setTimeout(()=>controller.abort(),timeout);
     try{
-      const response=await fetch(candidate.audio,{cache:'no-store',credentials:'omit',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
+      const response=await fetch(candidate.audio,{mode:'cors',cache:'no-store',credentials:'omit',redirect:'follow',referrerPolicy:'no-referrer',signal:controller.signal});
       if(!response.ok){const error=Error(`HTTP ${response.status}`);error.status=response.status;throw error;}
       const type=String(response.headers.get('content-type')||'').toLowerCase(),length=response.headers.get('content-length');
       if(length!==null&&Number(length)===0){const error=Error('空文件');error.code='empty';throw error;}
       if(/(?:text\/html|application\/(?:json|xml)|text\/plain)/i.test(type)){const error=Error(`非音频响应 ${type}`);error.code='not-audio';throw error;}
-      const blob=await response.blob();
+      let blob;
+      if(maxBytes){
+        // Playback only. A missing or inaccurate Content-Length must never bypass the limit.
+        const mime=type.split(';')[0].trim();
+        if(response.status!==200||response.type==='opaque'||!response.body?.getReader||
+          !/^(audio\/(?!.*mpegurl)[\w.+-]+|application\/octet-stream|video\/mp4)$/.test(mime))throw Error('不适合音频兼容重试');
+        if(Number(length)>maxBytes)throw Error('音频超过兼容重试大小限制');
+        const reader=response.body.getReader(),chunks=[];
+        let size=0;
+        try{
+          while(true){
+            const {done,value}=await reader.read();
+            if(done)break;
+            size+=value.byteLength;
+            if(size>maxBytes)throw Error('音频超过兼容重试大小限制');
+            chunks.push(value);
+          }
+        }finally{reader.releaseLock();}
+        blob=new Blob(chunks,{type:mime==='application/octet-stream'?'':mime});
+      }else blob=await response.blob();
       if(!blob.size||blob.size<8192){const error=Error('音频文件为空或不完整');error.code='empty';throw error;}
       if(blob.type&&/(?:text\/|json|xml|html)/i.test(blob.type)){const error=Error(`非音频文件 ${blob.type}`);error.code='not-audio';throw error;}
       return blob;
-    }finally{ROOT.clearTimeout(timer);}
+    }catch(error){if(maxBytes)controller.abort();throw error;}
+    finally{ROOT.clearTimeout(timer);}
   }
   async function cacheSong(song,{quiet=false}={}){
     if(isVideoEntry(song)){if(!quiet)setStatus('B 站视频通过官方播放器打开',true);return false;}
@@ -2321,10 +2341,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(fresh)url.searchParams.set('_selene',String(nonce||Date.now()));
     const pending=(async()=>{
       for(let attempt=0;attempt<2;attempt++){
-      let status,body='',timedOut=false;
+      let status,body='',timedOut=false,responseType,contentType;
+      const startedAt=Date.now();
       const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},quick?5000:12000);dataRequestControllers.add(controller);
       try{
         const response=await gdFetch(url,{signal:controller.signal,cache:'no-store',credentials:'omit'},!artwork);status=response.status;
+        responseType=response.type;contentType=response.headers?.get?.('content-type');
+        if(responseType==='opaque')throw Object.assign(Error('GD 跨域响应不可读'),{kind:'opaque'});
         // Keep the actual error body, including non-JSON gateway responses.
         let value;
         if(typeof response.text==='function'){body=await response.text();if(response.ok)try{value=JSON.parse(body);}catch(cause){throw Object.assign(Error('GD 接口返回非 JSON 响应'),{kind:'invalid-response',cause});}}
@@ -2347,9 +2370,12 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         while(gdResponses.size>100)gdResponses.delete(gdResponses.keys().next().value);return value;
       }catch(error){
         const kind=error.kind||(error.retryAt?'rate-limit':timedOut?'timeout':controller.signal.aborted||error.name==='AbortError'?'abort':'network');
+        const cause=error.directError||error.cause||error;
+        const diagnostic={phase:'gd-request',elapsedMs:Date.now()-startedAt,responseType,contentType,
+          causeName:cause.name,causeMessage:cause.message,possibleCors:kind==='network'&&status==null&&cause.name==='TypeError'&&url.origin!==ROOT.location?.origin};
         if(timedOut)error=Object.assign(Error('GD 请求超时，请稍后重试',{cause:error}),{kind,gdTimeoutHandled:true});
         Object.assign(error,{kind,params:{...params},status:error.status??status,body:error.body||body.slice(0,1600),requestUrl:url.href});
-        gdDiagnostic({params:{...params},fresh,status:error.status,kind,name:error.name,message:error.message,body:error.body,retryAt:error.retryAt,limitSource:error.limitSource,requestCount:error.requestCount});
+        gdDiagnostic({...diagnostic,params:{...params},fresh,status:error.status,kind,name:error.name,message:error.message,body:error.body,retryAt:error.retryAt,limitSource:error.limitSource,requestCount:error.requestCount});
         console.warn('[音乐播放器] GD 请求失败',error);
         // A deadline needs a new controller; reusing the aborted signal cannot recover.
         if(timedOut&&!quick&&attempt===0&&generation===dataCacheGeneration)continue;
@@ -2747,8 +2773,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const state=()=>({currentSrc:player.currentSrc,code:player.error?.code,message:player.error?.message,networkState:player.networkState,readyState:player.readyState,currentTime:player.currentTime});
       const close=()=>{if(closed)return;closed=true;ROOT.clearInterval(timer);events.forEach(([name,handler])=>player.removeEventListener(name,handler));DOC.removeEventListener('visibilitychange',visibility);if(!isolated&&cancelPlaybackProbe===cancel)cancelPlaybackProbe=null;};
       const cancel=()=>{close();if(!settled){settled=true;reject(Object.assign(Error('播放已取消'),{name:'AbortError'}));}};
-      const fail=error=>{
-        if(closed)return;const started=settled;close();
+      let failedMedia;
+      const fail=(error,phase='media')=>{
+        if(closed)return;
+        error.media??=state();
+        error.phase=phase;failedMedia=error.media;
+        console.warn?.('[音乐播放器] 音频播放失败',{label,phase,name:error.name,message:error.message,media:error.media});
+        const started=settled;close();
         if(!isolated){if(!isNotAllowed(error)&&error.name!=='AbortError')failedPlaybackUrls.add(url);playbackPhase='idle';}
         if(!started){settled=true;reject(error);}else if(!isolated)recoverStuckPlayback(error,url);
       };
@@ -2765,13 +2796,17 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         const rejected=error=>{
           if(id!==attempt)return;
           playPending=false;
-          if(closed||settled)return;
+          if(closed||settled){
+            // WebKit may dispatch error before rejecting play(). The element can already have a new src.
+            if(failedMedia)console.warn?.('[音乐播放器] play() 拒绝',{label,phase:'play',name:error.name,message:error.message,media:failedMedia});
+            return;
+          }
           if(!isActive()){cancel();return;}
           if(!isolated&&error.name==='AbortError'&&player.paused&&!player.ended&&!player.error){
             interrupted=true;
             return;
           }
-          fail(error);
+          fail(error,'play');
         };
         try{
           const result=player.play();
@@ -2871,18 +2906,32 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       catch(error){fail(error);}
     });
     return pending.catch(async error=>{
-      const agent=ROOT.navigator?.userAgent||'',safari=/Safari/i.test(agent)&&!/Chrome|Chromium|Edg|CriOS|FxiOS/i.test(agent);
-      if(!blobRetry||isolated||resume||!safari||playbackBlobRetryUsed||isNotAllowed(error)||error.name==='AbortError'||!isActive()||!/^https?:\/\//i.test(url)||![2,4,undefined].includes(error.media?.code)||!error.media&&!/无播放进度|network|load|not.supported/i.test(error.message))throw error;
-      playbackBlobRetryUsed=true;setStatus('正在加载直链音频…');
-      const controller=new AbortController(),abort=()=>controller.abort();
+      const agent=ROOT.navigator?.userAgent||'';
+      const safari=(/Safari/i.test(agent)||ROOT.navigator?.standalone===true&&/AppleWebKit/i.test(agent))&&
+        !/Chrome|Chromium|Edg|CriOS|FxiOS|OPiOS|Android/i.test(agent);
+      const code=error.media?.code;
+      const unsupported=code===4||!code&&error.name==='NotSupportedError';
+      const directNetwork=!streamFallback&&(code===2||!code&&/无播放进度|network|load failed/i.test(error.message));
+      if(!blobRetry||isolated||resume||!safari||playbackBlobRetryUsed||isNotAllowed(error)||error.name==='AbortError'||
+        !isActive()||!/^https?:\/\//i.test(url)||!unsupported&&!directNetwork)throw error;
+      playbackBlobRetryUsed=true;setStatus('正在尝试兼容播放…');
+      let objectUrl,cancelled=false;
+      const controller=new AbortController(),abort=()=>{cancelled=true;controller.abort();};
       cancelPlaybackProbe=abort;
       try{
-        const blob=await fetchCacheBlob({audio:url},6000,controller);
+        const blob=await fetchCacheBlob({audio:url},6000,controller,16*1024*1024);
         if(controller.signal.aborted||!isActive())throw Object.assign(Error('播放已取消'),{name:'AbortError'});
         if(cancelPlaybackProbe===abort)cancelPlaybackProbe=null;
-        const objectUrl=ROOT.URL.createObjectURL(blob);releaseOfflineObjectUrl();currentCacheObjectUrl=objectUrl;
-        await playUrl(objectUrl,label,false,{isActive,expectedDuration,blobRetry:false});
-      }catch(fallbackError){if(isNotAllowed(fallbackError)||fallbackError.pausedAtStart||!isActive()&&fallbackError.name==='AbortError')throw fallbackError;throw error;}
+        objectUrl=ROOT.URL.createObjectURL(blob);releaseOfflineObjectUrl();currentCacheObjectUrl=objectUrl;
+        await playUrl(objectUrl,label,false,{isActive,expectedDuration,streamFallback,blobRetry:false});
+      }catch(fallbackError){
+        if(objectUrl&&currentCacheObjectUrl===objectUrl)releaseOfflineObjectUrl();
+        if(cancelled||!isActive())throw Object.assign(Error('播放已取消'),{name:'AbortError'});
+        if(isNotAllowed(fallbackError)||fallbackError.pausedAtStart||objectUrl&&fallbackError.name==='AbortError')throw fallbackError;
+        error.blobFailure={name:fallbackError.name,message:fallbackError.message,media:fallbackError.media};
+        console.warn?.('[音乐播放器] 兼容播放失败',error.blobFailure);
+        throw error;
+      }
       finally{if(cancelPlaybackProbe===abort)cancelPlaybackProbe=null;}
     });
   }
@@ -2963,7 +3012,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           for(const track of tracks){
             if(!track.audio||tried.has(track.audio))continue;
             tried.add(track.audio);
-            try{await playUrl(track.audio,`${GD_SOURCE_LABELS[source]||source}音源`,false,{isActive,streamFallback:true,expectedDuration:songDuration(s)||songDuration(track)});return isActive()?{...track,offline:false}:null;}
+            try{await playUrl(track.audio,`${GD_SOURCE_LABELS[source]||source}音源`,false,{isActive,streamFallback:true,blobRetry:true,expectedDuration:songDuration(s)||songDuration(track)});return isActive()?{...track,offline:false}:null;}
             catch(error){
               if(isNotAllowed(error)||error.pausedAtStart){error.track=track;throw error;}if(error.name==='AbortError')throw error;
               const evidence={kind:'media',id:track.mediaId,bitrate,fresh,url:track.audio,media:error.media,error};
@@ -3297,7 +3346,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(seen.has(url.href)||failedPlaybackUrls.has(url.href)||stalls.get(url.host)>=2)continue;
       seen.add(url.href);
       const label=`${lxSourceLabel()} · ${S01S_QUALITIES[candidate].label}`;
-      try{await playUrl(url.href,label,false,{isActive,streamFallback:true,expectedDuration:songDuration(song)||Number(payload.song_play_time)||0});}
+      try{await playUrl(url.href,label,false,{isActive,streamFallback:true,blobRetry:true,expectedDuration:songDuration(song)||Number(payload.song_play_time)||0});}
       catch(error){
         if(isNotAllowed(error)||error.name==='AbortError')throw error;
         if(error.startupTimeout)stalls.set(url.host,(stalls.get(url.host)||0)+1);
@@ -3390,7 +3439,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!isActive())return;
         if(!played&&s.customAudio&&!failedPlaybackUrls.has(s.customAudio)){
           setStatus('正在验证手动音源…');
-          try{await playUrl(s.customAudio,'手动音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:s.source==='direct'});played={...s,audio:s.customAudio,offline:false};}
+          try{await playUrl(s.customAudio,'手动音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true});played={...s,audio:s.customAudio,offline:false};}
           catch(error){noteFailure(error);}
         }
         if(!isActive())return;
@@ -3401,8 +3450,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         const useSavedAudio=s.source==='direct'||fallbackSource===s.source||fallbackSource==='auto'&&['tencent','netease','kugou'].includes(s.source);
         if(!played&&useSavedAudio&&!failedPlaybackUrls.has(s.audio)&&/^https?:\/\//i.test(String(s?.audio||''))&&s.audio!==s.customAudio){
           setStatus('正在验证已保存音源…');
-          try{await playUrl(s.audio,'已保存音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:s.source==='direct',expectedDuration:s.source==='direct'?0:songDuration(s)});played={...s,offline:false};}
-          catch(error){noteFailure(error);console.warn('[音乐播放器] 已保存音源失效，切换备用源',error);}
+          try{await playUrl(s.audio,'已保存音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true,expectedDuration:s.source==='direct'?0:songDuration(s)});played={...s,offline:false};}
+          catch(error){noteFailure(error);console.warn('[音乐播放器] 已保存音源播放失败，切换备用源',error);}
         }
         if(!isActive())return;
         if(!played&&s.source!=='direct'){

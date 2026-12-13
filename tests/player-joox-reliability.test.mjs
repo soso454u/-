@@ -59,7 +59,12 @@ test('HTTP bodies, Safari Load failed, empty URL and malformed responses remain 
   for(const item of cases){const api=requests(item.fetch);await assert.rejects(api.get({types:'url',source:'joox',id:'selected'}),error=>{
     assert.equal(error.kind,item.kind);assert.equal(error.status,item.status);assert.equal(error.params.id,'selected');
     if(item.body)assert.match(error.body,item.body);if(item.message)assert.match(error.message,item.message);return true;
-  });assert.equal(api.logs()[0].kind,item.kind);}
+  });
+    const log=api.logs()[0];
+    assert.equal(log.kind,item.kind);assert.equal(log.phase,'gd-request');
+    assert.equal(log.possibleCors,item.kind==='network');
+    if(log.possibleCors)assert.equal(log.causeName,'TypeError');
+  }
   const api=requests(async()=>new Response('{"url":"","message":"not available"}'));await api.get({types:'url',source:'joox',id:'selected'});
   assert.equal(api.logs()[0].kind,'empty-url');assert.match(api.logs()[0].body,/not available/);
 });
@@ -354,7 +359,7 @@ test('an independent source gets one turn after the first bad stream, then GD re
       order.push(params.br);assert.equal(options.quick,params.br==='320');
       return {url:'https://audio.test/'+params.br};
     },async(url,label,isolated,options)=>{
-      assert.equal(options.streamFallback,true);
+      assert.equal(options.streamFallback,true);assert.equal(options.blobRetry,true);
       if(url.endsWith('320'))throw Error('bad stream');
     },()=>true,song,async()=>{order.push('S01S');return success?{qqMid:'verified'}:null;});
     assert.deepEqual(order,success?['320','S01S']:['320','S01S','192']);
