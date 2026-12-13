@@ -271,3 +271,13 @@ test('unplayable preferred audio skips duplicates and recovers without a second 
   assert.deepEqual(api.urls.map(x=>x.url),['https://cdn.test/bad','https://cdn.test/ok']);
   assert.deepEqual(api.fallback,[]);
 });
+
+test('cold S01S stalls yield to another host without a full song download',async()=>{
+  const api=player(async()=>Response.json(payload({
+    song_play_url_hq:'https://cdn.test/hq',song_play_url_standard:'https://cdn.test/standard',
+    song_play_url_sq:'https://other.test/sq',
+  })),true,()=>null,url=>{if(url.includes('cdn.test'))throw Object.assign(Error('stall'),{startupTimeout:true});});
+  api.quality('auto');await api.play(qqSong());
+  assert.deepEqual(api.urls.map(x=>x.url),['https://cdn.test/default.m4a','https://cdn.test/hq','https://other.test/sq']);
+  assert.ok(api.urls.every(x=>x.options.streamFallback&&!x.options.blobRetry));
+});

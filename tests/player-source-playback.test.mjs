@@ -169,7 +169,7 @@ test('Safari priming grants play synchronously using a 100ms PCM clip, not the t
   const player=new FakeAudio();let called=false,blob;
   player.play=()=>{called=true;player.paused=false;return Promise.resolve();};
   const prime=new Function('ROOT','audio',`let disposed=false,audioPriming=false,audioPrimeUrl='',playbackPhase='idle';${section('function primeAudioFromGesture','function clearFailedPlayback')};return primeAudioFromGesture;`)({navigator:{userActivation:{isActive:true}},Blob,URL:{createObjectURL:value=>{blob=value;return 'blob:short-prime';}}},player);
-  prime();assert.equal(called,true);assert.equal(player.src,'blob:short-prime');assert.equal(player.muted,false);assert.equal(player.loads,1);
+  prime();assert.equal(called,true);assert.equal(player.src,'blob:short-prime');assert.equal(player.muted,false);assert.equal(player.loads,0);
   const view=new DataView(await blob.arrayBuffer());assert.equal(view.getUint32(24,true),44100);assert.equal(view.getUint32(40,true)/2/44100,.1);await flush();assert.equal(player.paused,false);
 });
 test('post-start recovery is bounded to one source-resolution pass per user selection',()=>{
@@ -256,9 +256,9 @@ test('title-only discovery includes later sources without guessing who the origi
 test('Safari direct audio gets one CORS-permitted Blob retry per selection',async()=>{
   let fetched=0;
   const api=playback({userAgent:'Version/26.0 Safari/605.1.15',fetchBlob:async()=>{fetched++;return new Blob(['audio data']);}});
-  const pending=api.playUrl('https://cdn.test/remote.mp3');api.player.error={code:2};api.player.emit('error');await flush();await flush();
+  const pending=api.playUrl('https://cdn.test/remote.mp3','direct',false,{blobRetry:true});api.player.error={code:2};api.player.emit('error');await flush();await flush();
   assert.equal(api.player.src,'blob:safari-transport');api.player.error=null;api.tick(250,.25);api.tick(250,.5);await pending;assert.equal(fetched,1);api.cancel();
-  const next=api.playUrl('https://cdn.test/another.mp3');api.player.error={code:2};api.player.emit('error');await assert.rejects(next);assert.equal(fetched,1);
+  const next=api.playUrl('https://cdn.test/another.mp3','direct',false,{blobRetry:true});api.player.error={code:2};api.player.emit('error');await assert.rejects(next);assert.equal(fetched,1);
 });
 
 test('playlist queues keep every entry and shuffle excludes the same recording in a different object',()=>{
@@ -402,4 +402,28 @@ test('a brief source-switch pause or interrupted play promise does not manufactu
     api.player.paused=false;api.player.emit('playing');api.tick(250,.25);api.tick(250,.5);
     await start;assert.equal(api.phase(),'playing');assert.equal(api.failed().size,0);api.cancel();
   }
+});
+
+test('Safari streams advance without full-file retry on network errors or cold stalls',async()=>{
+  for(const ready of [0,3,4]){
+    const api=playback({userAgent:'Version/26.0 Safari/605.1.15'});
+    const task=api.playUrl('https://cdn.test/a.m4a','S01S',false,{streamFallback:true});
+    api.player.readyState=ready;
+    if(ready===4){api.player.error={code:2};api.player.emit('error');}
+    else {
+      const limit=ready===0?5000:8000;
+      api.tick(limit-1);assert.equal(api.phase(),'loading');api.tick(1);
+      assert.equal(api.player.paused,true);
+    }
+    await assert.rejects(task,ready===0?/未收到可播放数据/:ready===3?/无播放进度/:/解码错误/);
+    assert.deepEqual(api.statuses,[]);assert.equal(api.timers.size,0);
+  }
+});
+
+test('online startup deadline never replaces normal playback buffering protection',async()=>{
+  const api=playback(),task=api.playUrl('https://cdn.test/a.m4a','GD',false,{streamFallback:true});
+  api.tick(100,.10);api.tick(100,.21);await task;
+  api.player.emit('waiting');api.tick(9000,.21);
+  assert.equal(api.recoveries.length,0);assert.equal(api.timers.size,1);
+  api.tick(100,.32);api.tick(100,.44);assert.equal(api.phase(),'playing');api.cancel();
 });

@@ -21,12 +21,12 @@ function requests(fetch,{fastDeadline=false,rootExtras={}}={}){
   `)(root,fetch,quiet);
   return {...api,delays,logs:()=>root.__SELENE_GD_DIAGNOSTICS__||[]};
 }
-function fallback(get,play=async()=>{},active=()=>true,requested=song){
+function fallback(get,play=async()=>{},active=()=>true,requested=song,earlyFallback=null){
   return new Function('gdJson','playUrl','console',`
     const GD_SOURCES=['netease','joox'],GD_SOURCE_LABELS={joox:'JOOX',netease:'网易云'},isNotAllowed=e=>e.name==='NotAllowedError';
     ${matching};${urls};${section('function gdSong','async function searchSource')};
     ${section('async function resolveGdSourceTracks','async function gdMetadata')};return gdFallback;
-  `)(get,play,quiet)(requested,0,active,new Set(),['joox','netease']);
+  `)(get,play,quiet)(requested,0,active,new Set(),['joox','netease'],()=>{},earlyFallback);
 }
 
 test('signed and empty URL responses share only in-flight work, while searches retain caching',async()=>{
@@ -345,4 +345,28 @@ test('caller cancellation never starts a proxy request',async()=>{
     {rootExtras:{location:{protocol:'https:'},getContext:()=>({})}});
   await assert.rejects(api.fetch(new URL('https://music-api.gdstudio.xyz/api.php'),{signal:controller.signal}),{name:'AbortError'});
   assert.equal(calls,1);
+});
+
+test('an independent source gets one turn after the first bad stream, then GD resumes at the next quality',async()=>{
+  for(const success of [true,false]){
+    const order=[];
+    const result=await fallback(async(params,options)=>{
+      order.push(params.br);assert.equal(options.quick,params.br==='320');
+      return {url:'https://audio.test/'+params.br};
+    },async(url,label,isolated,options)=>{
+      assert.equal(options.streamFallback,true);
+      if(url.endsWith('320'))throw Error('bad stream');
+    },()=>true,song,async()=>{order.push('S01S');return success?{qqMid:'verified'}:null;});
+    assert.deepEqual(order,success?['320','S01S']:['320','S01S','192']);
+    assert.equal(success?result.qqMid:result.requestedBitrate,success?'verified':'192');
+  }
+});
+
+test('fast primary lookup gives way after one deadline',async()=>{
+  let calls=0;
+  const api=requests((url,{signal})=>new Promise((resolve,reject)=>{
+    calls++;signal.addEventListener('abort',()=>reject(signal.reason));
+  }),{fastDeadline:true});
+  await assert.rejects(api.get({types:'url',source:'netease',id:'one'},{quick:true}),{kind:'timeout'});
+  assert.equal(calls,1);assert.equal(api.pending.size,0);
 });
