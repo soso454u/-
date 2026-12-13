@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.153';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.154';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -1204,7 +1204,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       @keyframes selene-mini-kick{from{transform:rotate(-13deg)}to{transform:rotate(15deg)}}
       @keyframes selene-mini-sway{0%,50%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
     </style>`);
-    el.dataset.miniShape=playerMiniShape(); el.classList.toggle('touch-layout',isMobile()); el.classList.toggle('pinned',!!settings.windowPinned); el.classList.toggle('immersive',!!settings.immersive); el.classList.toggle('mini',!!settings.miniMode); el.style.right = `${settings.position.right}px`; el.style.bottom = `${settings.position.bottom}px`; applyPlayerSize(el); if(settings.windowSize&&!settings.miniMode){el.style.setProperty('width',`${settings.windowSize.width}px`,'important');el.style.setProperty('height',`${settings.windowSize.height}px`,'important');} applyMobilePosition(el); applyTheme(el); applySkin(el); el.querySelector('.actions').style.flexWrap='wrap'; bind(el); bindCurrentFavorite(el); bindCompanionLyrics(el); bindWindowFeatures(el); bindAdaptiveWindow(el); observeMobileWindow(el); bindQuickLyrics(el); bindPlaybackSources(el); bindUiPresetOnly(el); bindScaleSettings(el); bindWindowResetSetting(el); applyCustomScales(el); bindFloatingSkinMenu(el); bindMiniPlayer(el); bindMiniMascot(el); bindTitleGesture(el); bindListHeadingActions(el); bindWorldRecommendations(el); const picker=el.querySelector('.skin-picker');picker.onclick=e=>{const skin=e.target.dataset.skin;if(!skin)return;settings.skin=skin;applySkin(el);picker.classList.add('hidden');save();}; bindDesktopLyrics(); updateLyricsLock(); updatePlayMode(); audio.volume = settings.volume; updatePlayButton(); updateKeepAliveUI(); if(settings.keepAlive)ROOT.setTimeout(()=>startKeepAlive({persist:false,notify:false}),0);
+    el.dataset.miniShape=playerMiniShape(); el.classList.toggle('touch-layout',isMobile()); el.classList.toggle('pinned',!!settings.windowPinned); el.classList.toggle('immersive',!!settings.immersive); el.classList.toggle('mini',!!settings.miniMode); el.style.right = `${settings.position.right}px`; el.style.bottom = `${settings.position.bottom}px`; applyPlayerSize(el); if(settings.windowSize&&!settings.miniMode&&!isMobile()){el.style.setProperty('width',`${settings.windowSize.width}px`,'important');el.style.setProperty('height',`${settings.windowSize.height}px`,'important');} applyMobilePosition(el); applyTheme(el); applySkin(el); el.querySelector('.actions').style.flexWrap='wrap'; bind(el); bindCurrentFavorite(el); bindCompanionLyrics(el); bindWindowFeatures(el); bindAdaptiveWindow(el); observeMobileWindow(el); bindQuickLyrics(el); bindPlaybackSources(el); bindUiPresetOnly(el); bindScaleSettings(el); bindWindowResetSetting(el); applyCustomScales(el); bindFloatingSkinMenu(el); bindMiniPlayer(el); bindMiniMascot(el); bindTitleGesture(el); bindListHeadingActions(el); bindWorldRecommendations(el); const picker=el.querySelector('.skin-picker');picker.onclick=e=>{const skin=e.target.dataset.skin;if(!skin)return;settings.skin=skin;applySkin(el);picker.classList.add('hidden');save();}; bindDesktopLyrics(); updateLyricsLock(); updatePlayMode(); audio.volume = settings.volume; updatePlayButton(); updateKeepAliveUI(); if(settings.keepAlive)ROOT.setTimeout(()=>startKeepAlive({persist:false,notify:false}),0);
     return el;
   }
   let playbackNoticeTimer=0;
@@ -1322,7 +1322,19 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(el.hidden||el.classList.contains('pointer-interacting'))return true;
     restoreMiniGeometry(el,settings[playerMiniPositionKey()]||el.getBoundingClientRect());return true;
   }
-  function applyPlayerSize(el=DOC.getElementById(ID)){if(!el||preserveMiniGeometry(el))return;const mobile=isMobile();const widths=settings.skin==='winter'?{s:360,m:440,l:500}:settings.skin==='musicbox'?{s:356,m:396,l:446}:settings.skin==='mint'?{s:356,m:404,l:468}:LIBRARY_SHELL_SKINS.includes(settings.skin)&&!mobile?{s:565,m:685,l:820}:{s:310,m:365,l:430};const preferredWidth=widths[settings.playerSize]||widths.m;if(mobile){refreshStableMobileViewport(el);const viewportWidth=ROOT.visualViewport?.width||ROOT.innerWidth||DOC.documentElement.clientWidth||390,maxWidth=Math.max(0,viewportWidth-28),width=Math.min(preferredWidth,maxWidth);el.style.setProperty('width',`${width}px`,'important');el.style.setProperty('max-width',`${maxWidth}px`,'important');el.style.setProperty('min-width','0','important');return;}el.style.width=`min(${preferredWidth}px,calc(100vw - 24px))`;el.style.maxWidth='calc(100vw - 24px)';}
+  function applyPlayerSize(el=DOC.getElementById(ID)){if(!el||preserveMiniGeometry(el))return;const mobile=isMobile();const widths=settings.skin==='winter'?{s:360,m:440,l:500}:settings.skin==='musicbox'?{s:356,m:396,l:446}:settings.skin==='mint'?{s:356,m:404,l:468}:LIBRARY_SHELL_SKINS.includes(settings.skin)&&!mobile?{s:565,m:685,l:820}:{s:310,m:365,l:430};const preferredWidth=widths[settings.playerSize]||widths.m;if(mobile){
+      const vh=refreshStableMobileViewport(el),vw=ROOT.visualViewport?.width||ROOT.innerWidth||DOC.documentElement.clientWidth||390;
+      const maxWidth=Math.max(1,vw-12),maxHeight=Math.max(1,vh-12);
+      const size=settings.windowSize,preset=settings.playerSize;
+      const width=Math.min(maxWidth,Number(size?.width)||Math.min(preferredWidth,vw-(preset==='l'?12:preset==='s'?52:28)));
+      const height=Number(size?.height)||(preset==='s'?Math.min(520,vh*.69):preset==='l'?Math.min(760,vh*.92):0);
+      el.style.setProperty('width',Math.max(Math.min(280,maxWidth),width)+'px','important');
+      el.style.setProperty('max-width',maxWidth+'px','important');
+      el.style.setProperty('min-width',Math.min(280,maxWidth)+'px','important');
+      if(height&&!el.classList.contains('immersive'))el.style.setProperty('height',Math.min(height,maxHeight)+'px','important');
+      else if(!size)el.style.removeProperty('height');
+      return;
+    }el.style.width=`min(${preferredWidth}px,calc(100vw - 24px))`;el.style.maxWidth='calc(100vw - 24px)';}
   function isMobile(){const media=ROOT.matchMedia?.bind(ROOT),width=ROOT.visualViewport?.width||ROOT.innerWidth||0,height=ROOT.visualViewport?.height||ROOT.innerHeight||0,touch=Number(ROOT.navigator?.maxTouchPoints||0)>0,touchTablet=touch&&Math.min(width,height)<=1024&&Math.max(width,height)<=1400;return !!(media?.('(max-width:480px)').matches||media?.('(max-width:1024px) and (hover:none) and (pointer:coarse)').matches||touchTablet);}
   let mobileWindowObserver;
   function observeMobileWindow(el){
@@ -4836,7 +4848,7 @@ ${latest.slice(-1500)}
       if(button.dataset.mintTheme)settings.mintTheme=button.dataset.mintTheme;
       if(button.dataset.mintFeel)settings.mintFeel=button.dataset.mintFeel;
       if(button.dataset.storybookSize){
-        settings.playerSize=button.dataset.storybookSize;
+        settings.playerSize=button.dataset.storybookSize;settings.windowSize=null;
         if(f.elements.playerSize)f.elements.playerSize.value=settings.playerSize;
         bindUiPresetOnly(host);applyPlayerSize(host);fitPlayerWindow(host);
       }
@@ -4874,7 +4886,7 @@ ${latest.slice(-1500)}
         syncSearchPlaceholder(host);
       }
       if(input.name==='searchSource')settings.searchSource=GD_SOURCES.includes(input.value)?input.value:'auto';
-      if(input.name==='playerSize'){settings.playerSize=input.value;bindUiPresetOnly(host);applyPlayerSize(host);fitPlayerWindow(host);syncStorybookAppearance(host);}
+      if(input.name==='playerSize'){settings.playerSize=input.value;settings.windowSize=null;bindUiPresetOnly(host);applyPlayerSize(host);fitPlayerWindow(host);syncStorybookAppearance(host);}
       if(input.name==='audioSessionMode')setPublicAudioSessionMode(input.value);
       save();
     };
@@ -8020,10 +8032,14 @@ ${latest.slice(-1500)}
       #${ID} .settings-panel input[type="checkbox"]{-webkit-appearance:none!important;appearance:none!important;display:inline-block!important;width:22px!important;height:22px!important;min-width:22px!important;min-height:22px!important;margin:0 7px 0 0!important;vertical-align:-5px!important;border:2px solid #555966!important;border-radius:50%!important;background-color:#15161d!important;background-image:none!important;box-shadow:inset 0 1px 3px #000d,0 0 0 3px #262832!important;filter:none!important;opacity:1!important;cursor:pointer!important}
       #${ID} .settings-panel input[type="checkbox"]:checked{border-color:#686d7b!important;background-color:#171820!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.2 4.2L19 7' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:center!important;background-size:18px 18px!important;box-shadow:inset 0 1px 2px #ffffff12,0 0 0 3px #2a2c36!important}
       #${ID} .settings-panel input[type="checkbox"]:focus-visible{outline:2px solid #f2cf70!important;outline-offset:3px!important}
+      #${ID}.touch-layout:not(.mini)>.resize-handle:is(.sw,.se,.nw,.ne){width:24px!important;height:24px!important}
+      #${ID}.touch-layout:not(.mini)>.resize-handle:is(.e,.w){width:12px!important}
+      #${ID}.touch-layout:not(.mini)>.resize-handle:is(.n,.s){height:12px!important}
+      #${ID}.touch-layout.pointer-interacting{transition:none!important}
       #${ID} .resize-handle.n,#${ID} .resize-handle.s{height:8px!important}
       #${ID} .resize-handle.e,#${ID} .resize-handle.w{width:8px!important}
       #${ID} .resize-handle.ne,#${ID} .resize-handle.se,#${ID} .resize-handle.sw,#${ID} .resize-handle.nw{width:14px!important;height:14px!important}
-      @media(max-width:480px),(max-width:1024px) and (hover:none) and (pointer:coarse){#${ID}:not(.mini){min-width:min(280px,calc(100vw - 12px))!important;min-height:min(520px,calc(var(--selene-stable-vh,100vh) - 12px))!important}#${ID}.pointer-interacting,#${ID}.pointer-interacting>.selene-player-head,#${ID}.pointer-interacting>.body{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}#${ID}.pointer-interacting:after{filter:blur(8px) saturate(1.15)!important;opacity:.28!important}}
+      @media(max-width:480px),(max-width:1024px) and (hover:none) and (pointer:coarse){#${ID}:not(.mini){min-width:min(280px,calc(100vw - 12px))!important;min-height:min(452px,calc(var(--selene-stable-vh,100vh) - 12px))!important}#${ID}.pointer-interacting,#${ID}.pointer-interacting>.selene-player-head,#${ID}.pointer-interacting>.body{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}#${ID}.pointer-interacting:after{filter:blur(8px) saturate(1.15)!important;opacity:.28!important}}
 
       /* Rounded controls are scoped here so host button borders cannot square them off. */
       #${ID} button,#${ID}-skin-float button{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-width:1px!important;border-style:solid!important;border-radius:12px!important;box-shadow:none!important;background-image:none!important;text-shadow:none!important;transition:background-color .16s,border-color .16s,opacity .16s!important}
@@ -8421,7 +8437,7 @@ ${latest.slice(-1500)}
       handle.onpointermove=e=>{
         if(!resize||e.pointerId!==resize.id)return;
         const dx=e.clientX-resize.x,dy=e.clientY-resize.y,west=resize.dir.includes('w'),north=resize.dir.includes('n'),east=resize.dir.includes('e'),south=resize.dir.includes('s'),view=viewport();
-        const width=Math.max(220,Math.min(view.width-12,resize.width+(east?dx:west?-dx:0))),height=Math.max(190,Math.min(view.height-12,resize.height+(south?dy:north?-dy:0)));
+        const width=Math.min(view.width-12,Math.max(isMobile()?280:220,resize.width+(east?dx:west?-dx:0))),height=Math.min(view.height-12,Math.max(isMobile()?452:190,resize.height+(south?dy:north?-dy:0)));
         place(west?resize.left+resize.width-width:resize.left,north?resize.top+resize.height-height:resize.top,width,height,true);e.preventDefault();e.stopPropagation();
       };
       const endResize=e=>{if(!resize||e?.pointerId!==undefined&&e.pointerId!==resize.id)return;const state=resize;resize=null;try{handle.releasePointerCapture?.(state.id);}catch{}persist(true);};
