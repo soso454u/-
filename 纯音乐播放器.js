@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.166';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.167';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -2332,6 +2332,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     logs.push({time:Date.now(),...entry});if(logs.length>80)logs.splice(0,logs.length-80);
   }
   async function gdJson(params,{fresh=false,nonce='',quick=false}={}){
+    const agent=ROOT.navigator?.userAgent||'';
+    const webkit=(/Safari/i.test(agent)||ROOT.navigator?.standalone===true&&/AppleWebKit/i.test(agent))&&
+      !/Chrome|Chromium|Edg|CriOS|FxiOS|OPiOS|Android/i.test(agent);
     const url=new URL(GD_API);for(const [key,value] of Object.entries(params))url.searchParams.set(key,value);
     const key=url.href,cached=gdResponses.get(key),generation=dataCacheGeneration,temporary=params.types==='url',artwork=params.types==='pic';
     if(!temporary&&!fresh&&cached&&cached.until>Date.now())return cached.value;
@@ -2343,7 +2346,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       for(let attempt=0;attempt<2;attempt++){
       let status,body='',timedOut=false,responseType,contentType;
       const startedAt=Date.now();
-      const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},quick?5000:12000);dataRequestControllers.add(controller);
+      // WebKit can serialize media and API connections during a cold start. Do not
+      // turn the automatic-source shortcut into a shorter, single-attempt request.
+      const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},quick&&!webkit?5000:12000);dataRequestControllers.add(controller);
       try{
         const response=await gdFetch(url,{signal:controller.signal,cache:'no-store',credentials:'omit'},!artwork);status=response.status;
         responseType=response.type;contentType=response.headers?.get?.('content-type');
@@ -2378,7 +2383,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         gdDiagnostic({...diagnostic,params:{...params},fresh,status:error.status,kind,name:error.name,message:error.message,body:error.body,retryAt:error.retryAt,limitSource:error.limitSource,requestCount:error.requestCount});
         console.warn('[音乐播放器] GD 请求失败',error);
         // A deadline needs a new controller; reusing the aborted signal cannot recover.
-        if(timedOut&&!quick&&attempt===0&&generation===dataCacheGeneration)continue;
+        if(timedOut&&(!quick||webkit)&&attempt===0&&generation===dataCacheGeneration)continue;
         throw error;
       }finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);}
       }
@@ -2834,7 +2839,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!available)pausedSince=null;
         else if(pausedSince===null)pausedSince=now;
         if(!player.paused)interrupted=false;
-        const stuck=available&&!resume&&now-pausedSince>=600&&(!playPending||streamFallback);
+        // A second play() can interrupt WebKit's original request even when the
+        // element is ready. Let that request settle instead of replacing it.
+        const stuck=available&&!resume&&now-pausedSince>=600&&(!playPending||streamFallback&&!safari);
         const interruptedReady=interrupted&&!playPending&&player.readyState>=3;
         if(!event&&available&&(interruptedReady||stuck&&!recovered)){
           interrupted=false;
@@ -2874,10 +2881,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(DOC.visibilityState==='hidden'){lastProgress=now;return;}
         // Bound cold online candidates separately from genuine rebuffering.
         // A loaded, paused element is not evidence of a broken provider.
-        if(readyPaused&&now-lastProgress>=8000){pausedAtStart();return;}
-        // Safari may probe bytes 0-1 before fetching the audio. Keep the original
-        // 20 s deadline through the first playing event, which can still be at 0.
-        if(cold&&safari&&playPending&&player.networkState===2&&player.readyState<2&&
+        if(readyPaused&&!(safari&&playPending)&&now-lastProgress>=8000){pausedAtStart();return;}
+        // Safari may probe bytes 0-1, or become ready while play() is still pending.
+        // Both states retain the 20 s startup deadline through the first progress.
+        if(cold&&safari&&playPending&&(readyPaused||player.networkState===2&&player.readyState<2)&&
           !player.error&&!player.seeking&&now-lastProgress>=5000)slowSafariLoad=true;
         const limit=cold&&!slowSafariLoad?(player.readyState<2?5000:8000):20000;
         if(now-lastProgress>=limit){

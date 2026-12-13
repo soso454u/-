@@ -569,6 +569,21 @@ test('Safari can finish two sequential range requests while the original play is
   }
 });
 
+test('Safari does not restart or interrupt a ready stream while its original play is pending',async()=>{
+  for(const standalone of [false,true]){
+    const api=playback({userAgent:standalone?'iPhone AppleWebKit/605.1.15 Mobile':'Version/18 Safari/605.1.15',standalone});
+    let accept,calls=0;
+    api.player.play=()=>{calls++;return new Promise(resolve=>{accept=resolve;});};
+    api.player.readyState=4;api.player.networkState=1;
+    const task=api.playUrl('https://cdn.test/ready','GD',false,{streamFallback:true,blobRetry:true});
+    api.tick(600);api.tick(19300);
+    assert.equal(calls,1);assert.equal(api.phase(),'loading');assert.equal(api.failed().size,0);
+    api.player.paused=false;accept();await flush();
+    api.tick(100,.1);api.tick(100,.2);await task;
+    assert.equal(api.phase(),'playing');api.cancel();
+  }
+});
+
 test('only pending Safari loads get the baseline deadline and switching still cancels immediately',async()=>{
   for(const [agent,limit] of [['Chrome/132 Safari/537',5000],['Safari',20000],['Safari',null]]){
     const api=playback({userAgent:agent});

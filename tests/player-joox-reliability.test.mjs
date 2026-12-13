@@ -9,8 +9,9 @@ const urls=section('function getResponseUrl','async function gdCover');
 const song={title:'夜曲',artist:'周杰倫',source:'joox',gdSource:'joox',mediaId:'selected'};
 const quiet={warn(){}};
 function requests(fetch,{fastDeadline=false,rootExtras={}}={}){
-  const delays=[];
+  const delays=[],deadlines=[];
   const root={...rootExtras,AbortController,clearTimeout,setTimeout(fn,delay){
+    deadlines.push(delay);
     if(delay<2000){delays.push(delay);return setTimeout(fn,0);}
     return setTimeout(fn,fastDeadline?0:delay);
   }};
@@ -19,7 +20,7 @@ function requests(fetch,{fastDeadline=false,rootExtras={}}={}){
     ${urls};${section('const gdResponses=','async function lyricJson')};
     return {get:gdJson,fetch:gdFetch,cache:gdResponses,pending:gdRequests,rate:gdRate};
   `)(root,fetch,quiet);
-  return {...api,delays,logs:()=>root.__SELENE_GD_DIAGNOSTICS__||[]};
+  return {...api,delays,deadlines,logs:()=>root.__SELENE_GD_DIAGNOSTICS__||[]};
 }
 function fallback(get,play=async()=>{},active=()=>true,requested=song,earlyFallback=null,quick=false){
   return new Function('gdJson','playUrl','console',`
@@ -283,6 +284,18 @@ test('switching song, choosing a source or cancelling supersedes the old selecti
   const api=playerHarness(),old=api.play(song);api.cancel();api.pending[0](null);await old;assert.equal(api.warnings.length,0);
 });
 
+
+test('WebKit automatic GD lookups keep the normal deadline and one fresh retry',async()=>{
+  for(const [userAgent,standalone,webkit] of [['Chrome/132 Safari/537',false,false],['Version/18 Safari/605.1.15',false,true],['iPhone AppleWebKit/605.1.15 Mobile',true,true]]){
+    let calls=0;
+    const api=requests((_,{signal})=>{calls++;return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));},{
+      fastDeadline:true,rootExtras:{navigator:{userAgent,standalone}},
+    });
+    await assert.rejects(api.get({types:'url',source:'netease',id:'N-1'},{quick:true}),/GD 请求超时/);
+    assert.equal(calls,webkit?2:1);
+    assert.deepEqual(api.deadlines,Array(webkit?2:1).fill(webkit?12000:5000));
+  }
+});
 
 test('a browser abort with an active caller signal recovers through transport retry',async()=>{
   let calls=0;
