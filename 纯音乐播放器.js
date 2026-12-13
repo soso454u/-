@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.157';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.158';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -804,7 +804,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }
     }catch(error){
       if(disposed||request!==playRequest||!playbackWanted)return;
-      if(isNotAllowed(error)){playbackWanted=false;playbackPhase='idle';audio.pause();updatePlayButton();notifyPlaybackBlocked();}
+      if(isNotAllowed(error)||error.pausedAtStart){playbackWanted=false;playbackPhase='idle';audio.pause();updatePlayButton();notifyPlaybackBlocked(error);}
       else recoverStuckPlayback(error,audio.currentSrc||audio.src);
     }
   }
@@ -2743,11 +2743,20 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!isolated){if(!isNotAllowed(error)&&error.name!=='AbortError')failedPlaybackUrls.add(url);playbackPhase='idle';}
         if(!started){settled=true;reject(error);}else if(!isolated)recoverStuckPlayback(error,url);
       };
-      const sample=()=>{
+      let pausedSamples=0;
+      const sample=event=>{
         if(closed)return;if(!isActive()){cancel();return;}
         const now=Date.now(),time=Number(player.currentTime),duration=Number(player.duration);
         if(expectedDuration>0&&Number.isFinite(duration)&&duration>0&&Math.abs(duration-expectedDuration)>Math.max(10,expectedDuration*.05)){fail(Error('音源时长与匹配歌曲不符，可能为试听或其他版本'));return;}
         if(player.ended){ended();return;}
+        // Only consecutive visible watchdog ticks can confirm a silent pause.
+        // canplay, pause and timeupdate can arrive together during a source switch.
+        if(isolated||settled||!player.paused||player.seeking||seeking||player.error||
+          player.readyState<2||DOC.visibilityState==='hidden'||time!==lastTime)pausedSamples=0;
+        else if(!event&&++pausedSamples>=2){
+          fail(Object.assign(Error('播放已暂停，请点击继续'),{name:'AbortError',pausedAtStart:true}));
+          return;
+        }
         if(player.seeking||seeking){lastTime=time;lastProgress=now;return;}
         if(player.paused){lastTime=time;if(settled){lastProgress=now;return;}}
         const delta=time-lastTime;
@@ -2773,20 +2782,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       };
       const bad=()=>{if(!player.error)return;const error=Error(mediaText(player.error?.code));error.media=state();fail(error);};
       const ended=()=>{if(!player.ended)return;if(!settled)fail(Error('音源未开始播放即结束'));else close();};
-      // WebViews can pause without rejecting play(). Leave the URL available
-      // for the caller's gesture instead of blacklisting it or starting another retry.
-      const paused=()=>{
-        if(!closed&&!isolated&&!settled&&isActive()&&player.paused&&!player.ended&&!player.error&&player.readyState>=2)
-          fail(Object.assign(Error('播放已暂停，请点击继续'),{name:'NotAllowedError'}));
-      };
-      const events=[['pause',paused],['canplay',paused],['playing',sample],['timeupdate',sample],['waiting',buffering],['stalled',buffering],['error',bad],['seeking',()=>{seeking=true;evidence=0;progressSamples=0;}],['seeked',()=>{seeking=false;lastTime=Number(player.currentTime);lastProgress=Date.now();}],['ended',ended]];
-      const visibility=()=>{lastProgress=Date.now();lastTime=Number(player.currentTime);};
+      const events=[['playing',sample],['timeupdate',sample],['waiting',buffering],['stalled',buffering],['error',bad],['seeking',()=>{seeking=true;evidence=0;progressSamples=0;}],['seeked',()=>{seeking=false;lastTime=Number(player.currentTime);lastProgress=Date.now();}],['ended',ended]];
+      const visibility=()=>{pausedSamples=0;lastProgress=Date.now();lastTime=Number(player.currentTime);};
       DOC.addEventListener('visibilitychange',visibility);events.forEach(([name,handler])=>player.addEventListener(name,handler));
       timer=ROOT.setInterval(sample,250);if(!isolated)cancelPlaybackProbe=cancel;
       player.preload='auto';player.muted=false;
       try{if(!resume)player.src=url;player.play()?.catch(error=>{
         if(!isActive())cancel();
-        else if(error.name==='AbortError'&&!settled&&player.paused&&!player.ended&&player.readyState>=2&&!player.error&&!isolated)paused();
+        else if(error.name==='AbortError'&&!settled&&player.paused&&!player.ended&&player.readyState>=2&&!player.error&&!isolated)pausedSamples=0;
         else fail(error);
       });}
       catch(error){fail(error);}
@@ -2799,7 +2802,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         const blob=await fetchCacheBlob({audio:url},20000);if(!isActive())throw Object.assign(Error('播放已取消'),{name:'AbortError'});
         const objectUrl=ROOT.URL.createObjectURL(blob);releaseOfflineObjectUrl();currentCacheObjectUrl=objectUrl;
         await playUrl(objectUrl,label,false,{isActive,expectedDuration,blobRetry:false});
-      }catch(fallbackError){if(isNotAllowed(fallbackError)||!isActive()&&fallbackError.name==='AbortError')throw fallbackError;throw error;}
+      }catch(fallbackError){if(isNotAllowed(fallbackError)||fallbackError.pausedAtStart||!isActive()&&fallbackError.name==='AbortError')throw fallbackError;throw error;}
     });
   }
   async function resolveGdSourceTracks(s,source,allBitrates=true,{fresh=false,nonce='',bitrate='320',excludeIds=new Set(),isActive=()=>true,transportRetry=null}={}){
@@ -2881,7 +2884,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
             tried.add(track.audio);
             try{await playUrl(track.audio,`${GD_SOURCE_LABELS[source]||source}音源`,false,{isActive,expectedDuration:songDuration(s)||songDuration(track)});return isActive()?{...track,offline:false}:null;}
             catch(error){
-              if(isNotAllowed(error)){error.track=track;throw error;}if(error.name==='AbortError')throw error;
+              if(isNotAllowed(error)||error.pausedAtStart){error.track=track;throw error;}if(error.name==='AbortError')throw error;
               const evidence={kind:'media',id:track.mediaId,bitrate,fresh,url:track.audio,media:error.media,error};
               note(source,String(error.message||'音频无法播放').slice(0,100),3,evidence);console.warn('[音乐播放器] 音源候选失败',evidence);
               // A network/unsupported URL may have expired; the media element cannot prove expiry.
@@ -3197,9 +3200,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     beatJob=null;
   }
   let playbackLimitWarningUntil=0;
-  function notifyPlaybackBlocked(){
-    const message='浏览器阻止播放，请再次点击播放按钮';
-    setStatus(message,true);toast('warning',message);
+  function notifyPlaybackBlocked(error){
+    setStatus(isNotAllowed(error)?'浏览器阻止播放，请再次点击播放按钮':'播放已暂停，点击播放继续',true);
   }
   function play(s,recovering=false,{companionPick=false,retryOnFailure=false,resumeSaved=false}={}){
     if(isVideoEntry(s))return;
@@ -3299,7 +3301,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         return true;
       }
       lastError=lastError||Error('没有找到可播放音源');
-    }catch(error){if(!isActive())return;if(isNotAllowed(error)){if(error.track)Object.assign(s,error.track);pendingPlaybackSelection=false;playbackWanted=false;playbackPhase='idle';audio.pause();resetLyrics('请再次点击播放');updatePlayButton();paintTime();show(s);notifyPlaybackBlocked();return;}lastError=error;console.warn('[音乐播放器] 音源播放失败',error);}
+    }catch(error){if(!isActive())return;if(isNotAllowed(error)||error.pausedAtStart){if(error.track)Object.assign(s,error.track);pendingPlaybackSelection=false;playbackWanted=false;playbackPhase='idle';audio.pause();resetLyrics('请再次点击播放');updatePlayButton();paintTime();show(s);notifyPlaybackBlocked(error);return;}lastError=error;console.warn('[音乐播放器] 音源播放失败',error);}
     if(!isActive())return;
     if(retryOnFailure&&!lxRateLimited&&!(lastError?.retryAt>Date.now())&&lastError?.name!=='AbortError'){
       setStatus('暂未开始播放，正在重试当前歌曲…');

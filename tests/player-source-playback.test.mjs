@@ -337,7 +337,8 @@ test('an obsolete recommendation search does not use fallback or play its result
 test('a ready WebView paused before verification keeps the URL for a tap without retrying',async()=>{
   const api=playback(),url='https://cdn.test/track.m4a',start=api.playUrl(url);
   api.player.pause();api.player.emit('pause');
-  await assert.rejects(start,{name:'NotAllowedError'});
+  api.tick();api.tick();
+  await assert.rejects(start,{name:'AbortError',pausedAtStart:true});
   assert.equal(api.timers.size,0);assert.equal(api.failed().size,0);assert.equal(api.recoveries.length,0);
   const resume=api.playUrl(url,'resume',false,{resume:true});
   api.player.emit('ended');api.tick(250,.25);api.tick(250,.5);await resume;
@@ -358,4 +359,16 @@ test('first gesture after blocked autoplay verifies the existing source once and
   `)(calls);
   await resume();await resume();
   assert.deepEqual(calls,[['blob:cached',true],'verified',['blob:cached',true]]);
+});
+
+test('a brief source-switch pause or interrupted play promise does not manufacture permission denial',async()=>{
+  for(const interrupted of [false,true]){
+    const api=playback();
+    if(interrupted)api.player.denial=new DOMException('interrupted','AbortError');
+    const start=api.playUrl('https://cdn.test/song.m4a');
+    api.player.pause();api.player.emit('pause');api.player.emit('canplay');await flush();
+    api.player.emit('timeupdate');api.tick();api.player.emit('timeupdate');
+    api.player.paused=false;api.player.emit('playing');api.tick(250,.25);api.tick(250,.5);
+    await start;assert.equal(api.phase(),'playing');assert.equal(api.failed().size,0);api.cancel();
+  }
 });
