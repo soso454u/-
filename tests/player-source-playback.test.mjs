@@ -413,7 +413,7 @@ test('Safari streams advance without full-file retry on network errors or cold s
     api.player.readyState=ready;
     if(ready===4){api.player.error={code:2};api.player.emit('error');}
     else {
-      const limit=ready===0?5000:8000;
+      const limit=20000;
       api.tick(limit-1);assert.equal(api.phase(),'loading');api.tick(1);
       assert.equal(api.player.paused,true);
     }
@@ -444,44 +444,46 @@ test('unpaired seeking events do not trap cold streams at zero or certify a seek
   stuck.tick(6000,.8);await assert.rejects(second,/定位未完成/);assert.equal(stuck.timers.size,0);
 });
 
-test('a ready paused stream automatically starts without reloading or accepting stale rejection',async()=>{
-  const api=playback(),url='https://cdn.test/ready.m4a';
-  let rejectFirst;
-  api.player.play=()=>new Promise((_,reject)=>{rejectFirst=reject;});
-  const pending=api.playUrl(url,'S01S',false,{streamFallback:true});
-  const loads=api.player.loads;
-  api.tick(100);
-  assert.ok(!api.statuses.some(x=>x.includes('轻点')));
-  delete api.player.play;
-  api.tick(600);
-  assert.equal(api.player.paused,false);
-  rejectFirst(Error('old request'));await flush();
-  api.tick(250,.25);api.tick(250,.5);await pending;
-  assert.equal(api.player.loads,loads);assert.equal(api.player.src,url);
-  api.cancel();assert.equal(api.timers.size,0);
+test('online streams keep the original play request through delayed first progress',async()=>{
+  for(const userAgent of ['Chrome/132 Safari/537','Version/18 Safari/605.1.15']){
+    for(const paused of [true,false]){
+      const api=playback({userAgent}),url='https://cdn.test/ready.m4a';
+      let accept,calls=0;
+      api.player.play=()=>{calls++;api.player.paused=paused;return new Promise(resolve=>{accept=resolve;});};
+      const pending=api.playUrl(url,'S01S',false,{streamFallback:true});
+      api.player.emit('canplay');api.tick(100);api.tick(600);
+      assert.equal(calls,1);
+      api.tick(8300);assert.equal(api.phase(),'loading');
+      api.player.paused=false;accept();await flush();api.player.emit('playing');
+      api.tick(1000);assert.equal(api.phase(),'loading');
+      api.tick(250,.25);api.tick(250,.5);await pending;
+      assert.equal(api.failed().size,0);assert.equal(api.player.src,url);
+      api.cancel();assert.equal(api.timers.size,0);
+    }
+  }
 });
 
 test('a pending play on a ready paused stream preserves the source at deadline',async()=>{
   const api=playback(),url='https://cdn.test/ready.m4a';
   api.player.play=()=>new Promise(()=>{});
   const pending=api.playUrl(url,'S01S',false,{streamFallback:true});
-  api.tick(100);api.tick(600);api.tick(7300);
+  api.tick(100);api.tick(600);api.tick(19299);assert.equal(api.phase(),'loading');api.tick(1);
   await assert.rejects(pending,{name:'AbortError',pausedAtStart:true});
   assert.equal(api.player.src,url);assert.equal(api.failed().size,0);
   assert.equal(api.recoveries.length,0);assert.equal(api.timers.size,0);
 });
 
-test('pending stream recovery respects background, cancellation and a single retry budget',async()=>{
+test('pending streams never restart on foregrounding or cancellation',async()=>{
   const api=playback();let calls=0;
   api.player.play=()=>{calls++;return new Promise(()=>{});};
   const pending=api.playUrl('https://cdn.test/ready.m4a','S01S',false,{streamFallback:true});
   api.doc.visibilityState='hidden';api.tick(100);api.tick(1000);
   assert.equal(calls,1);
   api.doc.visibilityState='visible';api.tick(100);api.tick(600);api.tick(1000);
-  assert.equal(calls,2);
+  assert.equal(calls,1);
   api.cancel();api.tick(1000);
   await assert.rejects(pending,{name:'AbortError'});
-  assert.equal(calls,2);assert.equal(api.timers.size,0);
+  assert.equal(calls,1);assert.equal(api.timers.size,0);
 });
 
 test('Safari and iOS standalone preserve play rejection before one bounded online retry',async()=>{
@@ -584,8 +586,8 @@ test('Safari does not restart or interrupt a ready stream while its original pla
   }
 });
 
-test('only pending Safari loads get the baseline deadline and switching still cancels immediately',async()=>{
-  for(const [agent,limit] of [['Chrome/132 Safari/537',5000],['Safari',20000],['Safari',null]]){
+test('pending online loads get the baseline deadline and switching still cancels immediately',async()=>{
+  for(const [agent,limit] of [['Chrome/132 Safari/537',20000],['Safari',20000],['Safari',null]]){
     const api=playback({userAgent:agent});
     let reject;
     api.player.play=()=>{api.player.paused=false;return new Promise((_,fail)=>{reject=fail;});};

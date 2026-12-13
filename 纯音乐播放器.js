@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.167';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.168';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -2791,7 +2791,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!isolated){if(!isNotAllowed(error)&&error.name!=='AbortError')failedPlaybackUrls.add(url);playbackPhase='idle';}
         if(!started){settled=true;reject(error);}else if(!isolated)recoverStuckPlayback(error,url);
       };
-      let playPending=false,interrupted=false,recovered=false,slowSafariLoad=false,stage='';
+      let playPending=false,interrupted=false,recovered=false,stage='';
       const showStage=message=>{
         if(streamFallback&&!isolated&&!settled&&message!==stage){
           stage=message;setStatus(`${label} · ${stage}`);
@@ -2832,16 +2832,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         const now=Date.now(),time=Number(player.currentTime),duration=Number(player.duration);
         if(expectedDuration>0&&Number.isFinite(duration)&&duration>0&&Math.abs(duration-expectedDuration)>Math.max(10,expectedDuration*.05)){fail(Error('音源时长与匹配歌曲不符，可能为试听或其他版本'));return;}
         if(player.ended){ended();return;}
-        // WebKit can stay paused with playable data and an unresolved play().
-        // Recover once on this element, sharing the interruption retry budget.
         const readyPaused=!isolated&&!settled&&player.paused&&!player.error&&!player.seeking&&player.readyState>=2;
         const available=readyPaused&&DOC.visibilityState!=='hidden'&&ROOT.navigator?.audioSession?.state!=='interrupted';
         if(!available)pausedSince=null;
         else if(pausedSince===null)pausedSince=now;
         if(!player.paused)interrupted=false;
-        // A second play() can interrupt WebKit's original request even when the
-        // element is ready. Let that request settle instead of replacing it.
-        const stuck=available&&!resume&&now-pausedSince>=600&&(!playPending||streamFallback&&!safari);
+        // Never supersede a pending play() on the same element.
+        const stuck=available&&!resume&&!playPending&&now-pausedSince>=600;
         const interruptedReady=interrupted&&!playPending&&player.readyState>=3;
         if(!event&&available&&(interruptedReady||stuck&&!recovered)){
           interrupted=false;
@@ -2879,14 +2876,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         lastTime=time;
         // Allow transient waiting/stalled; hidden-page timer throttling must not trigger fallback.
         if(DOC.visibilityState==='hidden'){lastProgress=now;return;}
-        // Bound cold online candidates separately from genuine rebuffering.
-        // A loaded, paused element is not evidence of a broken provider.
-        if(readyPaused&&!(safari&&playPending)&&now-lastProgress>=8000){pausedAtStart();return;}
-        // Safari may probe bytes 0-1, or become ready while play() is still pending.
-        // Both states retain the 20 s startup deadline through the first progress.
-        if(cold&&safari&&playPending&&(readyPaused||player.networkState===2&&player.readyState<2)&&
-          !player.error&&!player.seeking&&now-lastProgress>=5000)slowSafariLoad=true;
-        const limit=cold&&!slowSafariLoad?(player.readyState<2?5000:8000):20000;
+        // Allow the original 20 s for first progress, including after playing at 0.
+        // Keep the shorter deadline only for a stalled initial seek.
+        const limit=cold&&player.seeking?(player.readyState<2?5000:8000):20000;
+        if(readyPaused&&now-lastProgress>=(playPending?limit:8000)){pausedAtStart();return;}
         if(now-lastProgress>=limit){
           const reason=player.readyState<2?'未收到可播放数据':player.seeking?'音频定位未完成':player.paused?'浏览器未开始播放':'无播放进度';
           const error=Error(`${label}持续 ${limit/1000} 秒${reason}`);
