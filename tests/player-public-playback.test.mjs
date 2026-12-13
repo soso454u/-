@@ -10,14 +10,14 @@ function harness(){
   const DOC={getElementById:()=>({}),querySelector:()=>({getAttribute:()=> 'https://cdn.test/cover.jpg'})};
   const api=new Function('ROOT','DOC','audio','calls',`
     const emitPlaybackOptionsState=()=>{};const ID='qa';let playbackPublicReady=true,lastPlaybackStateKey='',disposed=false,current=null,
-      audioPriming=false,pendingPlaybackSelection=false,resumePoint=null,playbackWanted=false,playbackPhase='idle',playRequest=0;
+      audioPriming=false,pendingPlaybackSelection=false,resumePoint=null,playbackWanted=false,playbackPhase='idle',playRequest=0,pendingPlay=null;
     const cancelPlaybackProbe=()=>calls.push('cancel'),updatePlayButton=()=>emitPlaybackState(),
       resumeMainAudioFromMediaSession=async()=>{calls.push('resume');playbackWanted=true;playbackPhase='loading';},
       switchMediaTrack=step=>calls.push(['switch',step]),seekMediaTo=value=>{calls.push(['seek',value]);audio.currentTime=Math.max(0,Math.min(audio.duration,value));};
     ${section('  // Read only the existing main-track runtime','  function publicState()')}
     return {getPlaybackState,emitPlaybackState,handlePublicPlaybackEvent,play:playPublicPlayback,pause:pausePublicPlayback,
       togglePlayback:togglePublicPlayback,previousTrack:previousPublicTrack,nextTrack:nextPublicTrack,seekTo:seekPublicPlayback,
-      set(values){if('current'in values)current=values.current;if('phase'in values)playbackPhase=values.phase;
+      pending(promise){return pendingPlay={request:playRequest,song:current,promise};},set(values){if('current'in values)current=values.current;if('phase'in values)playbackPhase=values.phase;
         if('wanted'in values)playbackWanted=values.wanted;if('priming'in values)audioPriming=values.priming;
         if('pending'in values)pendingPlaybackSelection=values.pending;if('saved'in values)resumePoint=values.saved;
         if('disposed'in values)disposed=values.disposed;},request:()=>playRequest};
@@ -71,4 +71,32 @@ test('broadcasts use ROOT, deduplicate unchanged progress, force seeks and publi
   api.set({phase:'loading'});api.emitPlaybackState();assert.equal(api.events.at(-1).detail.loading,true);
   api.set({disposed:true});api.emitPlaybackState(true);
   assert.deepEqual(Object.fromEntries(['loaded','playing','loading'].map(k=>[k,api.events.at(-1).detail[k]])),{loaded:false,playing:false,loading:false});
+});
+
+test('priming end and failed candidates keep loading, play joins selection and the latest seek wins',async()=>{
+  const api=harness();
+  api.set({current:song,phase:'loading',pending:true,priming:true,wanted:true});
+  api.audio.ended=true;
+  assert.equal(api.getPlaybackState().loading,true);
+  api.set({priming:false});api.audio.error={code:4};
+  assert.equal(api.getPlaybackState().loading,true);
+  let finish,returned=false;
+  const task=api.pending(new Promise(resolve=>{finish=resolve;}));
+  const result=api.play().then(()=>{returned=true;});
+  api.seekTo(8.125);api.seekTo(0);
+  await Promise.resolve();
+  assert.equal(returned,false);assert.equal(task.seek,0);
+  assert.deepEqual(api.calls,[]);
+  api.pause();api.seekTo(23);assert.equal(task.seek,0);
+  finish();await result;assert.equal(api.getPlaybackState().loading,false);
+});
+
+test('native seeking suspends the playing clock until seeked and preserves fractional media time',async()=>{
+  const api=harness();api.set({current:song,wanted:true,phase:'playing'});
+  Object.assign(api.audio,{paused:false,seeking:true,playbackRate:1.75});
+  const state=api.seekTo(1.23456);
+  assert.equal(state.playing,false);assert.equal(state.loading,true);assert.equal(api.events.length,0);
+  api.audio.seeking=false;api.handlePublicPlaybackEvent({type:'seeked'});await Promise.resolve();
+  const confirmed=api.events.at(-1).detail;
+  assert.equal(confirmed.playing,true);assert.equal(confirmed.currentTime,1.23456);assert.equal(confirmed.playbackRate,1.75);
 });

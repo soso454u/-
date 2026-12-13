@@ -16,7 +16,9 @@ function harness(provider=async()=>[]){
     const strip=s=>({...s}),currentIsFavorite=s=>(settings.favorites||[]).some(x=>x.id===s.id);
     const save=()=>{calls.push('save');scheduleMusicLibraryState();},refreshLibraryHearts=()=>{},setStatus=()=>{},toast=()=>{};
     const syncPlaybackQueue=()=>calls.push('persistQueue'),count=()=>{syncPlaybackQueue();scheduleMusicLibraryState('queue');};
-    const playListEntry=s=>{calls.push(['play',s.id]);current=s;};
+    let pendingPlay=null,playRequest=0,playbackWanted=false,verifiedPlaybackSong=null,pendingPlaybackSelection=false,audioPriming=false;
+    const audio={currentSrc:'blob:test',readyState:4},bilibiliPlayer={isOpen:()=>false},seekPublicPlayback=t=>calls.push(['seek',t]);
+    const playListEntry=s=>{calls.push(['play',s.id]);current=s;pendingPlaybackSelection=true;playbackWanted=true;pendingPlay={song:s,request:++playRequest};};
     const searchSource=async(source,query)=>{calls.push(['search',source,query]);return provider(source,query);};
     const searchMetingSource=async(source,query,options)=>{calls.push(['meting',source,query]);return provider(source,query,options);};
     const querySongHits=(rows,query)=>rows.filter(s=>s.title===query),normalizeSongText=s=>s.toLowerCase(),rankSearchResults=rows=>rows;
@@ -27,7 +29,7 @@ function harness(provider=async()=>[]){
     return {getCapabilities:getMusicCapabilities,getMusicLibrary:getPublicMusicLibrary,getQueueState:getPublicQueueState,searchMusic:searchPublicMusic,cancelMusicSearch:cancelPublicMusicSearch,
       playTrack:playPublicTrack,playPlaylist:playPublicPlaylist,addToQueue:addPublicToQueue,toggleFavorite:togglePublicFavorite,
       scheduleMusicLibraryState,flushMusicLibraryState,session:()=>publicMusicLibrary,unload(){disposed=true;disposeMusicLibrary();playbackPublicReady=false;},
-      reverse(){settings.favorites.reverse();save();},changeSettings(){settings.theme='black';save();},state:()=>({current,queue,queueIndex}),
+      reverse(){settings.favorites.reverse();save();},changeSettings(){settings.theme='black';save();},confirm(){pendingPlaybackSelection=false;pendingPlay=null;verifiedPlaybackSong=current;},state:()=>({current,queue,queueIndex}),
     };
   `)(ROOT,DOC,settings,calls,provider);
   return {...api,events,calls,settings};
@@ -132,4 +134,13 @@ test('unloading in-flight searches settles callers immediately and late response
 test('an unavailable provider with no fallback results returns a structured failure instead of a false empty success',async()=>{
   const api=harness(async provider=>{if(provider==='netease')throw Error('provider unavailable');return [];});
   assert.equal((await api.searchMusic('empty fallback')).error.code,'SEARCH_FAILED');
+});
+
+test('repeat playlist taps share the active queue copy and verified replay reuses its media',()=>{
+  const api=harness(),ref=api.getMusicLibrary({kind:'playlist',playlistId:'list'}).items[0].trackRef;
+  const first=api.playTrack(ref),queue=api.state().queue;
+  assert.equal(first.ok,true);assert.equal(api.playTrack(ref).trackId,first.trackId);
+  assert.equal(api.state().queue,queue);api.confirm();
+  assert.equal(api.playTrack(ref).trackId,first.trackId);assert.equal(api.state().queue,queue);
+  assert.deepEqual(api.calls.filter(Array.isArray),[['play','netease:3'],['seek',0]]);
 });

@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.155';
+const PLAYER_MODULE_VERSION = '2.10.156';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.156', '修复音游选曲、跳转和暂停恢复时的状态竞争，减少重复加载。'],
   ['2.10.155', 'S01S 首选音质缺失或播放失败时，自动尝试同曲其他音质，再切换音源。'],
-  ['2.10.154', '修复手机拖动缩放后宽度回弹，扩大触摸区域并调整大小预设。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');

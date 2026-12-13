@@ -78,9 +78,9 @@ test('silence, sparse transients, sustained tones, noise and irregular hits fail
 
 // Real protocol, analyzer and stream reader. Control the three async boundaries
 // independently to exercise cancellation without relying on wall-clock races.
-function player({read,decode,holdWorker=false}={}){
+function player({read,decode,holdWorker=false,channels=1}={}){
   const times=Array.from({length:16},(_,i)=>.235+i*.5),samples=pulses(times);
-  const pcm={duration:samples.length/rate,sampleRate:rate,length:samples.length,numberOfChannels:1,copyFromChannel:out=>out.set(samples)};
+  const pcm={duration:samples.length/rate,sampleRate:rate,length:samples.length,numberOfChannels:channels,copyFromChannel:(out,i,offset)=>out.set(samples.subarray(offset,offset+out.length))};
   const audio={currentSrc:'https://audio.test/current',duration:pcm.duration,paused:false,volume:.42,playbackRate:1,currentTime:.6};
   const stats={reads:0,decodes:0,workers:0,urls:0,timers:0};
   let timeout,signal;
@@ -156,4 +156,16 @@ test('switch, timeout and unload release the fetch signal, worker and temporary 
     const x=player({holdWorker:true});const result=x.map();await tick();assert.equal(x.stats.workers,1);
     x[method]();assert.equal((await result).error.code,method==='timeout'?'LIMIT':'TRACK_CHANGED');clean(x);assert.equal(x.cache(),null);
   }
+});
+
+test('small duration corrections reuse beats and cancellation during stereo transfer cannot leak a worker',async()=>{
+  const p=player();check(await p.map(),p.times);
+  p.audio.duration+=.02;check(await p.map(),p.times);
+  assert.equal(p.stats.decodes,1);clean(p);
+  const stereo=player({channels:2});
+  let release;
+  stereo.ROOT.scheduler={yield:()=>new Promise(resolve=>{release=resolve;})};
+  const task=stereo.map();await tick();assert.equal(typeof release,'function');
+  stereo.invalidateBeatMap();assert.equal((await task).error.code,'TRACK_CHANGED');
+  release();await tick();clean(stereo);
 });

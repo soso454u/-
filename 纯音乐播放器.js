@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.155';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.156';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -718,7 +718,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   function scheduleInterruptionRecovery(delay=900){
     clearInterruptionRetry();
     if(settings.audioSessionMode!=='priority'||!playbackWanted||!current||disposed)return;
-    interruptionRetryTimer=ROOT.setTimeout(async()=>{interruptionRetryTimer=0;if(!playbackWanted||!current||!audio.paused)return;interruptionRetryCount++;try{applyAudioSessionMode();await resumeMainAudioFromMediaSession();}catch(error){console.info('[音乐播放器] 系统暂未允许恢复播放',error);if(interruptionRetryCount<5)scheduleInterruptionRecovery(Math.min(5000,900*interruptionRetryCount));else setStatus('系统仍在占用媒体焦点，返回播放器点播放可再次恢复');}},delay);
+    const request=playRequest;
+    interruptionRetryTimer=ROOT.setTimeout(async()=>{interruptionRetryTimer=0;if(disposed||request!==playRequest||!playbackWanted||!current||!audio.paused||pendingPlaybackSelection||audioPriming||audio.ended)return;interruptionRetryCount++;try{applyAudioSessionMode();await resumeMainAudioFromMediaSession();}catch(error){console.info('[音乐播放器] 系统暂未允许恢复播放',error);if(interruptionRetryCount<5)scheduleInterruptionRecovery(Math.min(5000,900*interruptionRetryCount));else setStatus('系统仍在占用媒体焦点，返回播放器点播放可再次恢复');}},delay);
   }
   function handleAudioSessionState(){
     if(audioSession?.state==='interrupted'){
@@ -786,14 +787,21 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       else{syncKeepAliveWithPlayback();setStatus('请先选择一首歌，或把歌曲加入播放队列');}
       return;
     }
+    if(playbackWanted&&pendingPlay?.request===playRequest)return pendingPlay.promise;
+    if(playbackWanted&&!audio.paused&&!audio.ended&&cancelPlaybackProbe)return;
     if(resumePoint?.song===current){await play(current,false,{resumeSaved:true});return;}
     playbackWanted=true;applyAudioSessionMode();pauseKeepAliveForTrack();updateMediaMetadata(current,true);
     if(pendingPlaybackSelection||audioPriming||audio.error||!audio.currentSrc&&!audio.src){await play(current);return;}
     const request=playRequest,song=current;
     try{
       await playUrl(audio.currentSrc||audio.src,'继续播放',false,{resume:true,isActive:()=>!disposed&&playbackWanted&&request===playRequest});
-      if(request!==playRequest||current!==song)return;
-      if(song.source!=='direct'){applyCurrentCover(song,request);loadLyrics(song,request);}
+      if(disposed||!playbackWanted||request!==playRequest||current!==song)return;
+      // A gesture can be the first successful start after Safari denied play().
+      if(verifiedPlaybackSong!==song){recordPlaybackStart(song);emitPlaybackOptionsState();}
+      if(song.source!=='direct'){
+        if(!song.cover)applyCurrentCover(song,request);
+        if(!lyricTimeline.length)loadLyrics(song,request);
+      }
     }catch(error){
       if(disposed||request!==playRequest||!playbackWanted)return;
       if(isNotAllowed(error)){playbackWanted=false;playbackPhase='idle';audio.pause();updatePlayButton();notifyPlaybackBlocked();}
@@ -805,8 +813,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!mediaSession)return;
     audio.addEventListener('playing',updatePlayButton);
     setMediaAction('play',()=>resumeMainAudioFromMediaSession());
-    setMediaAction('pause',()=>{playbackWanted=false;cancelPlaybackProbe?.();audio.pause();updateMediaPlaybackState(true);scheduleKeepAliveSync();});
-    setMediaAction('stop',()=>{playbackWanted=false;cancelPlaybackProbe?.();audio.pause();seekMediaTo(0);scheduleKeepAliveSync();});
+    setMediaAction('pause',()=>pausePublicPlayback());
+    setMediaAction('stop',()=>{pausePublicPlayback();seekPublicPlayback(0);});
     setMediaAction('previoustrack',()=>switchMediaTrack(-1));
     setMediaAction('nexttrack',()=>switchMediaTrack(1));
     setMediaAction('seekbackward',details=>seekMediaTo(audio.currentTime-(Number(details?.seekOffset)||10)));
@@ -1518,7 +1526,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   function renderDesktopLyrics(words='',index=activeLyricIndex(audio.currentTime),now=audio.currentTime){
     const el=DOC.getElementById(`${ID}-desktop-lyrics`);if(!el)return;
-    updateQuickLyricsButton();
     const mobile=isMobile(),currentWords=words.trim(),visible=settings.floatingLyrics&&!!currentWords;
     el.classList.toggle('hidden',!visible);
     if(!visible){stopFloatingLyricAnimation();return;}
@@ -2072,10 +2079,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const position=audio.ended?0:Number(audio.currentTime);
     return Number.isFinite(position)&&position>0?Math.floor(position*10)/10:0;
   }
-  function recordPlaybackStart(song){
-    const position=resumePoint?.song===song?resumePoint.position:0,duration=Number(audio.duration);
+  function recordPlaybackStart(song,seek){
+    const explicit=Number.isFinite(seek),position=explicit?seek:resumePoint?.song===song?resumePoint.position:0,duration=Number(audio.duration);
     resumePoint=null;
-    if(position>0&&Number.isFinite(duration)&&position<duration-.5)try{seekMediaTo(position);}catch{}
+    if(explicit||position>0&&Number.isFinite(duration)&&position<duration-.5)try{seekMediaTo(position);}catch{}
     const track=playbackRecordTrack(song);
     verifiedPlaybackSong=track?song:null;
     if(!track)return;
@@ -2085,7 +2092,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     lastProgressSave=Date.now();
     syncPlaybackQueue();
     if(DOC.querySelector(`#${ID} .list [data-history-back]`))showPlaybackHistory();
-    return position>0;
+    return !explicit&&position>0;
   }
   function loadPlaybackRecord(){
     playbackRecordStore=openPlaybackRecordStore();
@@ -2620,14 +2627,17 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   function paintTime(){
     const el=DOC.getElementById(ID);if(!el)return;
     const preparing=audioPriming||pendingPlaybackSelection,duration=preparing?songDuration(current):audio.duration,now=resumePoint?.song===current?resumePoint.position:preparing?0:audio.currentTime,usableDuration=Number.isFinite(duration)&&duration>0,progress=el.querySelector('.progress');
-    if(!progressSeeking)progress.value=usableDuration?Math.round(now/duration*1000):0;
-    progress.parentElement.style.setProperty('--range-fill',`${Math.max(0,Math.min(100,Number(progress.value)/10))}%`);
+    const value=usableDuration?Math.round(now/duration*1000):0;
+    if(!progressSeeking&&Number(progress.value)!==value)progress.value=value;
+    const fill=String(Math.max(0,Math.min(100,Number(progress.value)/10)))+'%',style=progress.parentElement.style;
+    if(style.getPropertyValue('--range-fill')!==fill)style.setProperty('--range-fill',fill);
+    const paintText=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
     const shownNow=progressSeeking&&usableDuration?duration*pendingProgressValue/1000:now;
-    el.querySelector('.time').textContent=`${clock(shownNow)} / ${clock(usableDuration?duration:0)}`;
+    paintText(el.querySelector('.time'),`${clock(shownNow)} / ${clock(usableDuration?duration:0)}`);
     const index=activeLyricIndex(now);
     if(el.classList?.contains('skin-winter')){
       const time=el.querySelector('.selene-winter-time');
-      if(time){time.firstElementChild.textContent=clock(shownNow);time.lastElementChild.textContent=clock(usableDuration?duration:0);}
+      if(time){paintText(time.firstElementChild,clock(shownNow));paintText(time.lastElementChild,clock(usableDuration?duration:0));}
       const preview=el.querySelector('.selene-winter-queue-lyric');
       if(preview)preview.textContent=audio.ended?'':lyricTimeline[index]?.lines?.find(Boolean)||'';
       const activeRow=el.dataset.velvetSection==='queue'&&el.classList.contains('velvet-library')&&current&&queue[queueIndex]?.id===current.id?
@@ -2637,7 +2647,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     if(el.classList?.contains('skin-musicbox')){
       const mTime=el.querySelector('.selene-musicbox-time');
-      if(mTime){mTime.firstElementChild.textContent=clock(shownNow);mTime.lastElementChild.textContent=clock(usableDuration?duration:0);}
+      if(mTime){paintText(mTime.firstElementChild,clock(shownNow));paintText(mTime.lastElementChild,clock(usableDuration?duration:0));}
       const mSrc=el.querySelector('.selene-musicbox-source');
       if(mSrc){
         const srcText=current?(GD_SOURCE_LABELS[current.gdSource||current.source]||(current.source==='direct'?'直链':current.source==='tencent'?'QQ音乐':current.source==='kugou'?'酷狗':'')||''):'';
@@ -2654,7 +2664,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }
     }
     const active=lyricTimeline[index],words=audio.ended?'':active?.lines?.filter(Boolean).join('\n')||'';
-    currentLyricWords=words;el.querySelector('.lyrics').textContent=words||(lyricTimeline.length?'♪':lyricState);renderStorybookLyrics(el,index);renderImmersiveLyrics(audio.ended?-1:index);renderDesktopLyrics(words,index,now);maybeMidSongCompanion();const companionLine=DOC.querySelector(`#${ID}-companion .companion-song`);if(companionLine){const song=companionSongContext();companionLine.textContent=`♫ ${song.song}${song.lyric?` · ${song.lyric}`:''}`;}
+    currentLyricWords=words;paintText(el.querySelector('.lyrics'),words||(lyricTimeline.length?'♪':lyricState));renderStorybookLyrics(el,index);renderImmersiveLyrics(audio.ended?-1:index);renderDesktopLyrics(words,index,now);maybeMidSongCompanion();const companionLine=DOC.querySelector(`#${ID}-companion .companion-song`);if(companionLine){const song=companionSongContext();paintText(companionLine,`♫ ${song.song}${song.lyric?` · ${song.lyric}`:''}`);}
     updateMediaPosition();
   }
   const mediaText = code => ({1:'MEDIA_ERR_ABORTED：音频加载被中止',2:'MEDIA_ERR_NETWORK：加载音频时发生网络错误',3:'MEDIA_ERR_DECODE：浏览器无法解码音频',4:'MEDIA_ERR_SRC_NOT_SUPPORTED：音频地址或格式不受支持'})[code] || '未知音频错误';
@@ -2716,10 +2726,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     else{clearFailedPlayback();const detail=mediaDetail(error);setStatus(detail,true);toast('warning',detail);}
   }
   function playUrl(url,label='音源',isolated=false,{resume=false,isActive=()=>true,expectedDuration=0,blobRetry=true}={}){
+    if(!isActive())return Promise.reject(Object.assign(Error('播放已取消'),{name:'AbortError'}));
     if(!isolated)cancelPlaybackProbe?.();
     const pending=new Promise((resolve,reject)=>{
       const player=isolated?new ROOT.Audio():audio;
-      if(!isolated){releaseOfflineObjectUrl(url);audioPriming=false;playbackPhase='loading';updatePlayButton();}
+      if(!isolated){
+        releaseOfflineObjectUrl(url);audioPriming=false;playbackPhase='loading';updatePlayButton();
+        if(!isActive()){reject(Object.assign(Error('播放已取消'),{name:'AbortError'}));return;}
+      }
       let settled=false,closed=false,lastTime=resume?Number(player.currentTime)||0:0,lastProgress=Date.now(),evidence=0,progressSamples=0,seeking=false,timer=0;
       const state=()=>({currentSrc:player.currentSrc,code:player.error?.code,message:player.error?.message,networkState:player.networkState,readyState:player.readyState,currentTime:player.currentTime});
       const close=()=>{if(closed)return;closed=true;ROOT.clearInterval(timer);events.forEach(([name,handler])=>player.removeEventListener(name,handler));DOC.removeEventListener('visibilitychange',visibility);if(!isolated&&cancelPlaybackProbe===cancel)cancelPlaybackProbe=null;};
@@ -2750,15 +2764,31 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(DOC.visibilityState==='hidden'){lastProgress=now;return;}
         if(now-lastProgress>=20000){const error=Error('音源持续 20 秒无播放进度');error.media=state();fail(error);}
       };
-      const buffering=()=>{if(!isolated){playbackPhase='loading';evidence=0;progressSamples=0;updatePlayButton();setStatus('音频缓冲中…');}};
+      const buffering=event=>{
+        if(event.type==='stalled'&&player.readyState>=3&&!player.paused)return;
+        if(isolated||!isActive())return;
+        evidence=0;progressSamples=0;
+        if(playbackPhase==='loading')return;
+        playbackPhase='loading';updatePlayButton();setStatus('音频缓冲中…');
+      };
       const bad=()=>{if(!player.error)return;const error=Error(mediaText(player.error?.code));error.media=state();fail(error);};
-      const ended=()=>{if(!settled)fail(Error('音源未开始播放即结束'));else close();};
-      const events=[['timeupdate',sample],['waiting',buffering],['stalled',buffering],['error',bad],['seeking',()=>{seeking=true;evidence=0;progressSamples=0;}],['seeked',()=>{seeking=false;lastTime=Number(player.currentTime);lastProgress=Date.now();}],['ended',ended]];
+      const ended=()=>{if(!player.ended)return;if(!settled)fail(Error('音源未开始播放即结束'));else close();};
+      // WebViews can pause without rejecting play(). Leave the URL available
+      // for the caller's gesture instead of blacklisting it or starting another retry.
+      const paused=()=>{
+        if(!closed&&!isolated&&!settled&&isActive()&&player.paused&&!player.ended&&!player.error&&player.readyState>=2)
+          fail(Object.assign(Error('播放已暂停，请点击继续'),{name:'NotAllowedError'}));
+      };
+      const events=[['pause',paused],['canplay',paused],['playing',sample],['timeupdate',sample],['waiting',buffering],['stalled',buffering],['error',bad],['seeking',()=>{seeking=true;evidence=0;progressSamples=0;}],['seeked',()=>{seeking=false;lastTime=Number(player.currentTime);lastProgress=Date.now();}],['ended',ended]];
       const visibility=()=>{lastProgress=Date.now();lastTime=Number(player.currentTime);};
       DOC.addEventListener('visibilitychange',visibility);events.forEach(([name,handler])=>player.addEventListener(name,handler));
       timer=ROOT.setInterval(sample,250);if(!isolated)cancelPlaybackProbe=cancel;
       player.preload='auto';player.muted=false;
-      try{if(!resume)player.src=url;player.play()?.catch(error=>{if(error.name==='AbortError'&&!isActive())cancel();else fail(error);});}
+      try{if(!resume)player.src=url;player.play()?.catch(error=>{
+        if(!isActive())cancel();
+        else if(error.name==='AbortError'&&!settled&&player.paused&&!player.ended&&player.readyState>=2&&!player.error&&!isolated)paused();
+        else fail(error);
+      });}
       catch(error){fail(error);}
     });
     return pending.catch(async error=>{
@@ -3129,7 +3159,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       let url;try{url=new URL(raw.trim());}catch{continue;}
       if(!['http:','https:'].includes(url.protocol)||url.username||url.password)continue;
       if(url.protocol==='http:')url.protocol='https:';
-      if(seen.has(url.href))continue;seen.add(url.href);
+      if(seen.has(url.href)||failedPlaybackUrls.has(url.href))continue;seen.add(url.href);
       const label=`${lxSourceLabel()} · ${S01S_QUALITIES[candidate].label}`;
       try{await playUrl(url.href,label,false,{isActive,expectedDuration:songDuration(song)||Number(payload.song_play_time)||0});}
       catch(error){if(isNotAllowed(error)||error.name==='AbortError')throw error;lastError=error;continue;}
@@ -3184,7 +3214,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     invalidateBeatMap();
     verifiedPlaybackSong=null;
     if(!resumeSaved&&!recovering)resumePoint=null;
-    const pending={key,request:playRequest+1,promise:null};pendingPlay=pending;
+    const pending={key,song:s,request:playRequest+1,promise:null};pendingPlay=pending;
     pending.promise=performPlay(s,recovering,companionPick,retryOnFailure).finally(()=>{if(pendingPlay===pending)pendingPlay=null;});return pending.promise;
   }
   async function performPlay(s,recovering,companionPick,retryOnFailure,request=++playRequest){
@@ -3195,7 +3225,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(audio.dataset)delete audio.dataset.seleneLxSource;
     s01sLyrics.delete(s);
     cancelPlaybackProbe?.();if(!recovering){playbackRecoveryCount=0;playbackBlobRetryUsed=false;failedPlaybackUrls.clear();}applyAudioSessionMode();pauseKeepAliveForTrack();primeAudioFromGesture();
-    const isActive=()=>!disposed&&playbackWanted&&request===playRequest;pendingPlaybackSelection=true;playbackWanted=true;playbackPhase='loading';if(!audioPriming)audio.pause();updatePlayButton();applyAudioSessionMode();show(s,s.source==='direct'?'MP3 直链歌曲':'正在准备播放…');paintTime();let lastError,played=null;
+    const isActive=()=>!disposed&&playbackWanted&&request===playRequest;pendingPlaybackSelection=true;playbackWanted=true;playbackPhase='loading';if(!audioPriming)audio.pause();applyAudioSessionMode();show(s,s.source==='direct'?'MP3 直链歌曲':'正在准备播放…');updatePlayButton();paintTime();
+    if(!isActive())return;let lastError,played=null;
     const noteFailure=error=>{
       if(isNotAllowed(error)||error.name==='AbortError')throw error;
       const retryAt=Math.max(lastError?.retryAt||0,error.retryAt||0);
@@ -3256,10 +3287,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           if(played.qqMid)savedSong.qqMid=played.qqMid;
           if(savedSong===s||played.qqMid)save();
         }
-        show(s);setStatus(played.offline?'正在播放 · 离线缓存':lxSource?`正在播放 · ${audio.dataset.seleneLxSource||lxSourceLabel(lxSource)}`:'正在播放');
+        // Apply the last seek only to the confirmed candidate, before publishing playing.
+        const resumed=recordPlaybackStart(s,pendingPlay?.request===request?pendingPlay.seek:undefined);
+        if(!isActive())return;
+        show(s);if(!isActive())return;
+        setStatus(played.offline?'正在播放 · 离线缓存':lxSource?`正在播放 · ${audio.dataset.seleneLxSource||lxSourceLabel(lxSource)}`:'正在播放');
         if(s.source==='direct'){const lyrics=DOC.querySelector(`#${ID} .lyrics`);if(lyrics)lyrics.textContent='MP3 直链歌曲';}
         else{applyCurrentCover(s,request);loadLyrics(s,request);}
-        const resumed=recordPlaybackStart(s);emitPlaybackOptionsState();
+        emitPlaybackOptionsState();
         if(!resumed){recordCompanionPlay(s);maybeAutoCompanion(s,companionPick);}
         return true;
       }
@@ -7612,7 +7647,7 @@ ${latest.slice(-1500)}
     }
     function syncMotion(event){
       const active=player.classList.contains('skin-moonlight');
-      if(!active||motion?.matches||event?.type==='emptied'){
+      if(!active||DOC.hidden||motion?.matches||event?.type==='emptied'){
         stopFrames();releaseAnalysis();return;
       }
       if(!player.classList.contains('orbit-playing')||player.matches('.hidden,.mini,.immersive,.moonlight-lyrics,.moonlight-library')){
@@ -7644,12 +7679,14 @@ ${latest.slice(-1500)}
     const visibility=new ROOT.MutationObserver(()=>syncMotion());
     visibility.observe(player,{attributes:true,attributeFilter:['class']});
     player.addEventListener('click',syncMotion);
+    DOC.addEventListener('visibilitychange',syncMotion);
     motion?.addEventListener?.('change',syncMotion);
     const mediaEvents=['playing','pause','waiting','ended','emptied','error'];
     for(const event of mediaEvents)audio.addEventListener(event,syncMotion);
     cleanupMoonlight=()=>{
       for(const event of mediaEvents)audio.removeEventListener(event,syncMotion);
       visibility.disconnect();
+      DOC.removeEventListener('visibilitychange',syncMotion);
       motion?.removeEventListener?.('change',syncMotion);
       stopFrames();releaseAnalysis();
     };
@@ -8276,7 +8313,7 @@ ${latest.slice(-1500)}
     (targets||el.querySelectorAll('.selene-player-head,.selene-player-head>b,.resize-handle,.mini-cover-shell')).forEach(wrap);
   }
   function handleAudioPlay(){if(audioPriming)return;interruptionRetryCount=0;clearInterruptionRetry();updatePlayButton();trackCompanionListeningTime({reset:true});}
-  function handleUnexpectedPause(){if(audioPriming)return;trackCompanionListeningTime({stop:true,saveNow:true});checkpointPlayback(true);updatePlayButton();if(playbackWanted&&!audio.ended&&playbackPhase==='playing')scheduleInterruptionRecovery();}
+  function handleUnexpectedPause(){if(audioPriming)return;trackCompanionListeningTime({stop:true,saveNow:true});checkpointPlayback(true);updatePlayButton();if(playbackWanted&&!pendingPlaybackSelection&&!audio.ended&&audio.paused&&verifiedPlaybackSong===current&&playbackPhase!=='idle')scheduleInterruptionRecovery();}
   const companionColorScheme=ROOT.matchMedia?.('(prefers-color-scheme:dark)');
   let contextEventBindings=[],contextRecommendationTimer=0;
   let recommendPromptReady=false,recommendPromptContext=null,pendingRecommendPrompt=null;
@@ -8367,7 +8404,7 @@ ${latest.slice(-1500)}
     installStorybookSkins(player);
     companionColorScheme?.addEventListener?.('change',refreshVelvetAppearance);
     audio.addEventListener('play',handleAudioPlay);audio.addEventListener('pause',handleUnexpectedPause);audio.addEventListener('timeupdate',()=>{if(!audioPriming){paintTime();trackCompanionListeningTime();checkpointPlayback();}});audio.addEventListener('loadedmetadata',()=>{if(!audioPriming){paintTime();updateMediaPosition(true);}});audio.addEventListener('durationchange',()=>updateMediaPosition(true));audio.addEventListener('seeked',()=>{updateMediaPosition(true);checkpointPlayback(true);});audio.addEventListener('ratechange',()=>updateMediaPosition(true));
-    audio.addEventListener('ended',()=>{if(bilibiliPlayer.isOpen()||audioPriming||!audio.ended)return;trackCompanionListeningTime({stop:true,saveNow:true});checkpointPlayback(true);updatePlayButton();paintTime();if(current)createCompanionTicket({automatic:true});if(settings.playMode==='one'&&current){const memories=companionMemoryList(),entry=memories[offlineKey(current)];if(entry){entry.loops=(Number(entry.loops)||0)+1;save();}audio.currentTime=0;playbackWanted=true;void resumeMainAudioFromMediaSession();return;}if(!switchMediaTrack(1))playbackWanted=false;});
+    audio.addEventListener('ended',()=>{if(bilibiliPlayer.isOpen()||audioPriming||pendingPlaybackSelection||!playbackWanted||!audio.ended)return;trackCompanionListeningTime({stop:true,saveNow:true});checkpointPlayback(true);updatePlayButton();paintTime();if(current)createCompanionTicket({automatic:true});if(settings.playMode==='one'&&current){const memories=companionMemoryList(),entry=memories[offlineKey(current)];if(entry){entry.loops=(Number(entry.loops)||0)+1;save();}audio.currentTime=0;playbackWanted=true;void resumeMainAudioFromMediaSession();return;}if(!switchMediaTrack(1))playbackWanted=false;});
     audioSession?.addEventListener?.('statechange',handleAudioSessionState);
     bindContextEvents();
   }
@@ -9060,11 +9097,30 @@ ${latest.slice(-1500)}
     activateMusicLibrary();if(!musicLibraryLoaded())return musicLibraryError('UNLOADED','播放器未就绪');
     const resolved=resolveMusicTrack(ref);if(resolved.error)return resolved.error;
     const playlist=ref.kind==='playlist'||ref.kind==='favorites';
+    // Playlist selection clones the queue. Repeating it while loading would
+    // detach the in-flight song from its queue and fail the identity check below.
+    const sameSelection=playlist?
+      queueIndex===resolved.index&&queue[queueIndex]===current&&queue.length===resolved.rows.length&&
+        queue.every((song,i)=>playlistPlaybackOrigins.get(song)===resolved.rows[i]):
+      current===resolved.song&&(ref.kind!=='queue'||queueIndex===resolved.index);
+    const accepted=()=>musicLibraryResult({accepted:true,trackId:musicTrackId(current),queueIndex:musicQueueIndex()});
+    if(sameSelection&&pendingPlaybackSelection&&playbackWanted&&pendingPlay?.request===playRequest&&pendingPlay.song===current)return accepted();
+    // Restart an unchanged selection on the same media clock and beat map.
+    if(sameSelection&&verifiedPlaybackSong===current&&!pendingPlaybackSelection&&!audioPriming&&
+      audio.currentSrc&&!audio.error&&audio.readyState>=1&&!bilibiliPlayer.isOpen()){
+      const resume=audio.paused||audio.ended||!playbackWanted;
+      const request=playRequest;
+      seekPublicPlayback(0);
+      if(resume&&request===playRequest)void resumeMainAudioFromMediaSession();
+      return accepted();
+    }
+    // Distinct queue occurrences may share a provider ID and title.
+    if(!sameSelection&&pendingPlay?.request===playRequest)pendingPlay.key=null;
     if(playlist)playPlaylistAt(resolved.rows,resolved.index);
     else{if(ref.kind==='queue'){queueIndex=resolved.index;count();}void playListEntry(resolved.song);}
     scheduleMusicLibraryState('all');flushMusicLibraryState();
     if(current!==(playlist?queue[resolved.index]:resolved.song))return musicLibraryError('PLAYBACK_NOT_STARTED','播放器未启动所选歌曲，请检查音源设置');
-    return musicLibraryResult({accepted:true,trackId:musicTrackId(current),queueIndex:musicQueueIndex()});
+    return accepted();
   }
   function playPublicPlaylist(playlistId,options={}){
     activateMusicLibrary();if(!musicLibraryLoaded())return musicLibraryError('UNLOADED','播放器未就绪');
@@ -9257,9 +9313,12 @@ ${latest.slice(-1500)}
     emitLyricsState();
   }
   // Read only the existing main-track runtime; keep-alive and source probes are separate audio.
+  let playbackArtworkNode=null;
   function getPlaybackState(){
     const loaded=playbackPublicReady&&!disposed&&!!DOC.getElementById(ID),song=current;
     const preparing=audioPriming||pendingPlaybackSelection,saved=resumePoint?.song===song;
+    if(!loaded)playbackArtworkNode=null;
+    else if(song&&!playbackArtworkNode?.isConnected)playbackArtworkNode=DOC.querySelector(`#${ID} .now .selene-player-artwork`);
     const finite=value=>Number.isFinite(Number(value))?Math.max(0,Number(value)):0;
     return {
       protocolVersion:1,
@@ -9267,9 +9326,9 @@ ${latest.slice(-1500)}
       trackId:song?String(song.id||song.mediaId||''):'',
       title:song?String(song.title||''):'',
       artist:song?String(song.artist||''):'',
-      artwork:song?DOC.querySelector(`#${ID} .now .selene-player-artwork`)?.getAttribute('src')||'':'',
-      playing:!!(loaded&&song&&playbackWanted&&!preparing&&playbackPhase==='playing'&&!audio.paused&&!audio.ended&&!audio.error&&audio.readyState>=3),
-      loading:!!(loaded&&song&&playbackWanted&&!audio.error&&!audio.ended&&(preparing||playbackPhase==='loading')),
+      artwork:song?playbackArtworkNode?.getAttribute('src')||'':'',
+      playing:!!(loaded&&song&&playbackWanted&&!preparing&&playbackPhase==='playing'&&!audio.seeking&&!audio.paused&&!audio.ended&&!audio.error&&audio.readyState>=3),
+      loading:!!(loaded&&song&&playbackWanted&&(preparing||!audio.error&&!audio.ended&&(playbackPhase==='loading'||audio.seeking||playbackPhase==='playing'&&audio.readyState<3))),
       currentTime:song?finite(saved?resumePoint.position:preparing?0:audio.currentTime):0,
       duration:song?finite(preparing||saved?song.duration:audio.duration):0,
       playbackRate:finite(audio.playbackRate)||1,
@@ -9285,14 +9344,15 @@ ${latest.slice(-1500)}
     lastPlaybackStateKey=key;
     try{ROOT.dispatchEvent(new ROOT.CustomEvent('selene-music-playback-state',{detail:state}));}catch{}
   }
-  const playbackPublicEvents=['play','playing','pause','waiting','stalled','ended','emptied','error','loadedmetadata','durationchange','seeked','ratechange'];
+  const playbackPublicEvents=['play','playing','pause','waiting','stalled','ended','emptied','error','loadedmetadata','durationchange','seeking','seeked','canplay','ratechange'];
   function handlePublicPlaybackEvent(event){
     // Let the existing state machine finish processing this media event first.
-    const force=event.type==='seeked';
-    Promise.resolve().then(()=>emitPlaybackState(force));
+    const request=playRequest,force=event.type==='seeked'&&!audio.seeking&&!pendingPlaybackSelection&&!audioPriming;
+    Promise.resolve().then(()=>{if(request===playRequest&&!disposed)emitPlaybackState(force);});
   }
   async function playPublicPlayback(){
-    if(!disposed&&(!playbackWanted||audio.paused&&playbackPhase!=='loading'))await resumeMainAudioFromMediaSession();
+    if(!disposed&&playbackWanted&&pendingPlay?.request===playRequest)await pendingPlay.promise;
+    else if(!disposed&&(!playbackWanted||audio.ended||audio.paused&&playbackPhase!=='loading'))await resumeMainAudioFromMediaSession();
     return getPlaybackState();
   }
   function pausePublicPlayback(){
@@ -9308,8 +9368,13 @@ ${latest.slice(-1500)}
   function previousPublicTrack(){if(!disposed)switchMediaTrack(-1);return getPlaybackState();}
   function nextPublicTrack(){if(!disposed)switchMediaTrack(1);return getPlaybackState();}
   function seekPublicPlayback(seconds){
-    if(!disposed&&current&&!audioPriming&&!pendingPlaybackSelection&&Number.isFinite(seconds)){
-      seekMediaTo(seconds);emitPlaybackState(true);
+    if(!disposed&&current&&Number.isFinite(seconds)){
+      if(audioPriming||pendingPlaybackSelection){
+        if(playbackWanted&&pendingPlay?.request===playRequest&&pendingPlay.song===current)pendingPlay.seek=seconds;
+      }else{
+        seekMediaTo(seconds);
+        if(!audio.seeking)emitPlaybackState(true);
+      }
     }
     return getPlaybackState();
   }
@@ -9414,8 +9479,7 @@ ${latest.slice(-1500)}
   async function returnPublicToKeepAlive(){
     settings.keepAlive=true;
     save();
-    playbackWanted=false;
-    try{audio.pause();}catch{}
+    pausePublicPlayback();
     keepAliveManualTakeover=true;
     keepAliveSuspendedForTrack=false;
     keepAlivePending=false;
@@ -9702,15 +9766,25 @@ ${latest.slice(-1500)}
       });
     }finally{beatDecoding=false;}
   }
-  function trackBeatPeaks(job,pcm){
+  async function trackBeatPeaks(job,pcm){
     const script=`self.onmessage=({data})=>self.postMessage((${analyseBeats})(data.channels,data.rate))`;
     job.workerUrl=ROOT.URL.createObjectURL(new ROOT.Blob([script],{type:'text/javascript'}));
-    const worker=job.worker=new ROOT.Worker(job.workerUrl);
     const channels=[];
     for(let i=0;i<pcm.numberOfChannels;i++){
       const samples=new Float32Array(pcm.length);
-      pcm.copyFromChannel(samples,i);channels.push(samples);
+      // Yield between large PCM copies. A cancelled job must never create a late worker.
+      const chunk=512*1024;
+      for(let offset=0;offset<samples.length;offset+=chunk){
+        if(offset||i){
+          if(ROOT.scheduler?.yield)await ROOT.scheduler.yield();
+          else await new Promise(resolve=>ROOT.setTimeout(resolve,0));
+          if(job!==beatJob||!job.controller||job.controller.signal.aborted)throw 'TRACK_CHANGED';
+        }
+        pcm.copyFromChannel(samples.subarray(offset,offset+chunk),i,offset);
+      }
+      channels.push(samples);
     }
+    const worker=job.worker=new ROOT.Worker(job.workerUrl);
     return new Promise((resolve,reject)=>{
       worker.onmessage=event=>resolve(event.data);
       worker.onerror=worker.onmessageerror=()=>reject('ANALYSIS_FAILED');
@@ -9773,7 +9847,7 @@ ${latest.slice(-1500)}
       if(!url||!duration||!currentBeatSource(source))return beatFailure('NO_SOURCE');
       const budget=beatBudget();
       if(duration>budget.seconds)return beatFailure('LIMIT');
-      if(beatJob&&(!currentBeatSource(beatJob)||beatJob.duration!==duration))invalidateBeatMap();
+      if(beatJob&&(!currentBeatSource(beatJob)||Math.abs(beatJob.duration-duration)>.15))invalidateBeatMap();
       if(!beatJob&&beatDecoding)return beatFailure('LIMIT');
       if(!ROOT.Worker||!ROOT.AbortController||!(ROOT.OfflineAudioContext||ROOT.webkitOfflineAudioContext))return beatFailure('ANALYSIS_FAILED');
       const job=beatJob||startBeatJob(source,budget);

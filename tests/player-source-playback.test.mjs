@@ -333,3 +333,29 @@ test('an obsolete recommendation search does not use fallback or play its result
   assert.equal(api.played(),undefined);
   assert.deepEqual(api.metingCalls,[]);
 });
+
+test('a ready WebView paused before verification keeps the URL for a tap without retrying',async()=>{
+  const api=playback(),url='https://cdn.test/track.m4a',start=api.playUrl(url);
+  api.player.pause();api.player.emit('pause');
+  await assert.rejects(start,{name:'NotAllowedError'});
+  assert.equal(api.timers.size,0);assert.equal(api.failed().size,0);assert.equal(api.recoveries.length,0);
+  const resume=api.playUrl(url,'resume',false,{resume:true});
+  api.player.emit('ended');api.tick(250,.25);api.tick(250,.5);await resume;
+  api.player.emit('stalled');assert.equal(api.phase(),'playing');api.cancel();
+});
+
+test('first gesture after blocked autoplay verifies the existing source once and keeps loaded lyrics',async()=>{
+  const calls=[];
+  const resume=new Function('calls',`
+    let current={title:'test',cover:'pic'},verifiedPlaybackSong=null,playbackWanted=false,pendingPlay=null,playRequest=2,
+      disposed=false,pendingPlaybackSelection=false,audioPriming=false,resumePoint=null;
+    const audio={paused:true,currentSrc:'blob:cached'},bilibiliPlayer={close(){}},applyAudioSessionMode=()=>{},
+      pauseKeepAliveForTrack=()=>{},updateMediaMetadata=()=>{},emitPlaybackOptionsState=()=>{},
+      playUrl=async(url,label,isolated,options)=>calls.push([url,options.resume]),
+      recordPlaybackStart=s=>{verifiedPlaybackSong=s;calls.push('verified');},lyricTimeline=[{}];
+    ${section('async function resumeMainAudioFromMediaSession','function setupMediaSession')}
+    return resumeMainAudioFromMediaSession;
+  `)(calls);
+  await resume();await resume();
+  assert.deepEqual(calls,[['blob:cached',true],'verified',['blob:cached',true]]);
+});
