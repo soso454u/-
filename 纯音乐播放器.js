@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.154';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.155';
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
   let syncMagazineFeature,refreshMagazineSettings,syncStorybookLayout,syncStorybookBanner;
   const LIBRARY_SHELL_SKINS=['velvet','magazine','winter','musicbox','mint'];
@@ -3120,7 +3120,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const payload=data?.data&&typeof data.data==='object'?data.data:data;
     if(!payload||typeof payload!=='object')throw Error('S01S 返回无效取址响应');
     if(String(payload.song_mid||'')!==songId)throw Error('S01S 返回的歌曲 MID 不匹配');
-    const fields=quality==='auto'?['auto','hq','standard','sq','pq']:[quality],seen=new Set();
+    const fields=new Set([quality,'auto','hq','standard','sq','pq']),seen=new Set();
     let lastError;
     for(const candidate of fields){
       if(!isActive())return null;
@@ -3139,7 +3139,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       return {offline:false};
     }
     if(lastError)throw lastError;
-    if(quality!=='auto')throw Error(`S01S 未提供${S01S_QUALITIES[quality].label}音质的可用地址`);
     return false;
   }
   async function playLxSource(song,platform,isActive){
@@ -3257,7 +3256,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           if(played.qqMid)savedSong.qqMid=played.qqMid;
           if(savedSong===s||played.qqMid)save();
         }
-        show(s);setStatus(played.offline?'正在播放 · 离线缓存':lxSource?`正在播放 · ${lxSourceLabel(lxSource)}`:'正在播放');
+        show(s);setStatus(played.offline?'正在播放 · 离线缓存':lxSource?`正在播放 · ${audio.dataset.seleneLxSource||lxSourceLabel(lxSource)}`:'正在播放');
         if(s.source==='direct'){const lyrics=DOC.querySelector(`#${ID} .lyrics`);if(lyrics)lyrics.textContent='MP3 直链歌曲';}
         else{applyCurrentCover(s,request);loadLyrics(s,request);}
         const resumed=recordPlaybackStart(s);emitPlaybackOptionsState();
@@ -4790,7 +4789,7 @@ ${latest.slice(-1500)}
           <div class="selene-winter-themes" role="group" aria-label="手账配色">${Object.entries(WINTER_THEMES).map(([theme,label])=>`<button type="button" data-winter-theme="${theme}"><i aria-hidden="true"></i>${label}</button>`).join('')}</div>
           <label class="setting-toggle"><span>歌词伴舞</span><input type="checkbox" name="winterDancers"></label>
           <label class="setting-toggle"><span>飞鼠贴纸</span><input type="checkbox" name="winterMomonga"></label>
-          <label class="setting-field"><span>S01S 音质</span><select name="s01sQuality">${Object.entries(S01S_QUALITIES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
+          <label class="setting-field"><span>S01S 优先音质</span><select name="s01sQuality">${Object.entries(S01S_QUALITIES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
         </fieldset>
         <fieldset class="set-card selene-storybook-options selene-musicbox-options"><legend>八音盒调音台</legend>
           <div class="selene-storybook-set-head"><div><b>八音盒调音台</b><small>配色主题、按键音效、屋檐形态与窗口尺寸</small></div><img src="${musicboxAsset('settings-banner')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></div>
@@ -8507,7 +8506,7 @@ ${latest.slice(-1500)}
       if(settings.lxMusicEnabled){
         const qualityPanel=DOC.createElement('div');qualityPanel.className='source-options';qualityPanel.setAttribute('role','group');qualityPanel.setAttribute('aria-label','S01S 音质');
         qualityPanel.innerHTML=Object.entries(S01S_QUALITIES).map(([quality,info])=>`<button type="button" data-s01s-quality="${quality}" aria-pressed="${s01sQuality()===quality}">${esc(info.label)}</button>`).join('');
-        const heading=DOC.createElement('small');heading.textContent='S01S 音质 · 选择后立即播放并记住偏好';panel.querySelector('.source-hint').before(heading,qualityPanel);
+        const heading=DOC.createElement('small');heading.textContent='S01S 优先音质 · 不可用时自动尝试其他音质';panel.querySelector('.source-hint').before(heading,qualityPanel);
         qualityPanel.querySelectorAll('[data-s01s-quality]').forEach(option=>bindReliableTap(option,()=>{
           const song=current;if(!song)return;close();void selectS01SQuality(song,option.dataset.s01sQuality);
         }));

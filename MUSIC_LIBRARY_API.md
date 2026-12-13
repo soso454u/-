@@ -338,7 +338,7 @@ readLyrics();
 均返回 Promise，完成后返回与 `getPlaybackSources()` 相同的结构；失败有 `ok:false,error:{code,message}`。
 
 - `setPlaybackSource(source)` 接受当前 `options` 中 `available:true` 的 id。与面板使用同一个切源函数，更新本曲 `playbackSources`；GD 选择清理对应旧 URL 响应缓存，并按原规则移除过期歌曲音频地址，再调用原 `play(song)` 重新解析和播放。保留搜索缓存、共享额度、离线/手动音源优先级、备用源及错误处理。
-- `setS01SQuality(quality)` 接受当前 `qualityOptions` 的 id。与面板相同，先保存 `settings.s01sQuality`，然后选中本曲 `lx-tencent` 并立即重播。播放失败仍保留音质偏好；指定音质不可用继续原有回退，不保证实际来源一定为 S01S。
+- `setS01SQuality(quality)` 接受当前 `qualityOptions` 的 id。与面板相同，先保存 `settings.s01sQuality`，然后选中本曲 `lx-tencent` 并立即重播。指定音质缺失或播放失败时，先尝试同一 MID 返回的其他音质，再按原顺序切换音源。自动回退保留音质偏好，实际播放来源以 actualSource 为准。
 
 设置方法操作调用时的当前歌曲；解析期间被切歌、暂停或新请求替代，返回 `CANCELED`。卸载返回 `UNLOADED`。可能的其他错误码：`NO_TRACK`、`PLAYER_DISABLED`、`UNSUPPORTED_TRACK`（直链或视频）、`INVALID_SOURCE`、`SOURCE_UNAVAILABLE`（如 S01S 未启用）、`INVALID_QUALITY`、`PLAYBACK_NOT_STARTED`（包括浏览器拒绝授权）、`PLAYBACK_FAILED`。原播放器保留具体失败提示，接口不透传内部异常。
 

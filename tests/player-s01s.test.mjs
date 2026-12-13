@@ -88,16 +88,16 @@ test('each quality selects its own field without additional API requests', async
   }
 });
 
-test('missing selected quality and service errors continue through the existing independent fallback', async () => {
+test('unavailable addresses and service errors continue through the existing independent fallback', async () => {
   for (const response of [
-    Response.json(payload({ song_play_url_pq: '' })),
+    Response.json(payload({ song_play_url: '', song_play_url_pq: '' })),
     Response.json({ message: 'unavailable' }, { status: 503 }),
     Response.json({ song_mid: 'wrong', song_play_url: 'https://cdn.test/wrong' }),
   ]) {
     let calls = 0;
     const api = player(async () => { calls++; return response; }, true, () => ({ source: 'netease', offline: false }));
     api.quality('pq');
-    await api.play(qqSong());
+    await api.play({ ...qqSong(), lxSearch: true });
     assert.equal(calls, 1);
     assert.deepEqual(api.fallback, [['netease', 'joox']]);
     assert.deepEqual(api.urls, []);
@@ -241,4 +241,33 @@ test('S01S MID lookup and URL resolution both recover through the Tavern proxy',
   });
   await api.play({...track});assert.equal(api.urls.length,1);
   assert.deepEqual(routes,['api.i-meto.com','tang.api.s01s.cn']);
+});
+
+
+test('missing HQ plays standard before GD, and the next song still prefers HQ',async()=>{
+  let calls=0;
+  const api=player(async()=>Response.json(payload({
+    song_play_url:'',song_play_url_hq:++calls===1?'':'https://cdn.test/hq',
+    song_play_url_standard:'https://cdn.test/standard',
+  })),true,()=>assert.fail('GD should not be needed'));
+  api.quality('hq');
+  await api.play(qqSong());
+  assert.match(api.statuses.at(-1),/标准/);
+  await api.play(qqSong());
+  assert.equal(calls,2);
+  assert.deepEqual(api.urls.map(x=>x.url),['https://cdn.test/standard','https://cdn.test/hq']);
+  assert.deepEqual(api.fallback,[]);
+});
+
+test('unplayable preferred audio skips duplicates and recovers without a second lookup',async()=>{
+  let calls=0;
+  const api=player(async()=>{calls++;return Response.json(payload({
+    song_play_url_hq:'http://cdn.test/bad',song_play_url:'https://cdn.test/bad',
+    song_play_url_standard:'https://cdn.test/ok',
+  }));},true,()=>null,url=>{if(url.endsWith('/bad'))throw Error('decode');});
+  api.quality('hq');
+  await api.play(qqSong());
+  assert.equal(calls,1);
+  assert.deepEqual(api.urls.map(x=>x.url),['https://cdn.test/bad','https://cdn.test/ok']);
+  assert.deepEqual(api.fallback,[]);
 });
