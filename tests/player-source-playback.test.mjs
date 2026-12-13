@@ -334,15 +334,46 @@ test('an obsolete recommendation search does not use fallback or play its result
   assert.deepEqual(api.metingCalls,[]);
 });
 
-test('a ready WebView paused before verification keeps the URL for a tap without retrying',async()=>{
-  const api=playback(),url='https://cdn.test/track.m4a',start=api.playUrl(url);
-  api.player.pause();api.player.emit('pause');
-  api.tick();api.tick();
-  await assert.rejects(start,{name:'AbortError',pausedAtStart:true});
-  assert.equal(api.timers.size,0);assert.equal(api.failed().size,0);assert.equal(api.recoveries.length,0);
-  const resume=api.playUrl(url,'resume',false,{resume:true});
-  api.player.emit('ended');api.tick(250,.25);api.tick(250,.5);await resume;
+test('slow play promises stay in flight despite paused ticks and a queued pause event',async()=>{
+  for(const resume of [false,true]){
+    const api=playback(),url='https://cdn.test/track.m4a';
+    let resolve,calls=0;
+    api.player.src=url;
+    api.player.play=()=>{calls++;return new Promise(done=>{resolve=done;});};
+    const start=api.playUrl(url,'slow',false,{resume});
+    api.player.emit('pause');api.player.emit('canplay');
+    for(let i=0;i<12;i++)api.tick();
+    assert.equal(api.phase(),'loading');assert.equal(calls,1);
+    api.player.paused=false;resolve();await flush();
+    api.tick(250,.25);api.tick(250,.5);await start;
+    assert.equal(api.phase(),'playing');api.cancel();
+  }
+});
+
+test('confirmed interruption recovers once on the same element, without reloading or restarting in the background',async()=>{
+  const api=playback(),url='https://cdn.test/track.m4a';
+  let calls=0;
+  api.player.play=async()=>{calls++;api.player.paused=false;};
+  const start=api.playUrl(url);await flush();
+  api.player.pause();api.player.emit('pause');api.doc.visibilityState='hidden';api.tick();
+  api.doc.visibilityState='visible';api.player.readyState=2;api.tick();
+  assert.equal(calls,1);
+  api.player.readyState=4;api.tick();await flush();
+  assert.equal(calls,2);assert.equal(api.player.loads,0);assert.equal(api.player.src,url);
+  api.tick(250,.25);api.tick(250,.5);await start;
   api.player.emit('stalled');assert.equal(api.phase(),'playing');api.cancel();
+});
+
+test('a second interruption stops cleanly and user cancellation never restarts playback',async()=>{
+  for(const cancel of [true,false]){
+    const api=playback();let calls=0;
+    api.player.play=async()=>{calls++;throw new DOMException('interrupted','AbortError');};
+    const start=api.playUrl('https://cdn.test/track.m4a');await flush();
+    if(cancel)api.cancel();
+    api.tick();await flush();api.tick();
+    await assert.rejects(start,{name:'AbortError'});
+    assert.equal(calls,cancel?1:2);assert.equal(api.timers.size,0);assert.equal(api.failed().size,0);
+  }
 });
 
 test('first gesture after blocked autoplay verifies the existing source once and keeps loaded lyrics',async()=>{
@@ -350,7 +381,7 @@ test('first gesture after blocked autoplay verifies the existing source once and
   const resume=new Function('calls',`
     let current={title:'test',cover:'pic'},verifiedPlaybackSong=null,playbackWanted=false,pendingPlay=null,playRequest=2,
       disposed=false,pendingPlaybackSelection=false,audioPriming=false,resumePoint=null;
-    const audio={paused:true,currentSrc:'blob:cached'},bilibiliPlayer={close(){}},applyAudioSessionMode=()=>{},
+    const cancelPlaybackProbe=null,audio={paused:true,currentSrc:'blob:cached'},bilibiliPlayer={close(){}},applyAudioSessionMode=()=>{},
       pauseKeepAliveForTrack=()=>{},updateMediaMetadata=()=>{},emitPlaybackOptionsState=()=>{},
       playUrl=async(url,label,isolated,options)=>calls.push([url,options.resume]),
       recordPlaybackStart=s=>{verifiedPlaybackSong=s;calls.push('verified');},lyricTimeline=[{}];
@@ -367,7 +398,7 @@ test('a brief source-switch pause or interrupted play promise does not manufactu
     if(interrupted)api.player.denial=new DOMException('interrupted','AbortError');
     const start=api.playUrl('https://cdn.test/song.m4a');
     api.player.pause();api.player.emit('pause');api.player.emit('canplay');await flush();
-    api.player.emit('timeupdate');api.tick();api.player.emit('timeupdate');
+    api.player.emit('timeupdate');api.player.emit('timeupdate');
     api.player.paused=false;api.player.emit('playing');api.tick(250,.25);api.tick(250,.5);
     await start;assert.equal(api.phase(),'playing');assert.equal(api.failed().size,0);api.cancel();
   }
