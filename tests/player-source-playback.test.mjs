@@ -554,3 +554,36 @@ test('switching songs aborts a Safari download even if its response resolves lat
   assert.ok(signal.aborted);finish(new Blob(['audio']));await assert.rejects(old,{name:'AbortError'});
   assert.equal(api.player.src,'https://cdn.test/next');api.tick(250,.25);api.tick(250,.5);await next;api.cancel();
 });
+
+test('Safari can finish two sequential range requests while the original play is pending',async()=>{
+  for(const standalone of [false,true]){
+    const api=playback({userAgent:standalone?'iPhone AppleWebKit/605.1.15 Mobile':'Version/18 Safari/605.1.15',standalone});
+    let accept,calls=0;
+    api.player.play=()=>{calls++;api.player.paused=false;return new Promise(resolve=>{accept=resolve;});};
+    const task=api.playUrl('https://cdn.test/slow','GD',false,{streamFallback:true,blobRetry:true});
+    api.player.networkState=2;api.player.readyState=0;
+    api.tick(5100);assert.equal(api.player.paused,false);
+    api.tick(6100);api.player.readyState=4;api.player.networkState=1;accept();await flush();
+    api.player.emit('playing');api.tick(150,.15);api.tick(150,.3);await task;
+    assert.equal(calls,1);assert.equal(api.failed().size,0);api.cancel();
+  }
+});
+
+test('only pending Safari loads get the baseline deadline and switching still cancels immediately',async()=>{
+  for(const [agent,limit] of [['Chrome/132 Safari/537',5000],['Safari',20000],['Safari',null]]){
+    const api=playback({userAgent:agent});
+    let reject;
+    api.player.play=()=>{api.player.paused=false;return new Promise((_,fail)=>{reject=fail;});};
+    const task=api.playUrl('https://cdn.test/slow','S01S',false,{streamFallback:true,blobRetry:true});
+    api.player.networkState=2;api.player.readyState=0;
+    if(limit){
+      api.tick(limit-1);assert.equal(api.player.paused,false);api.tick(1);
+      await assert.rejects(task,e=>e.startupTimeout&&e.media.networkState===2&&e.media.currentTime===0);
+      assert.equal(api.player.paused,true);
+    }else{
+      api.tick(6100);api.cancel();reject(new DOMException('cancelled','AbortError'));
+      await assert.rejects(task,{name:'AbortError'});assert.equal(api.failed().size,0);
+    }
+    assert.equal(api.timers.size,0);
+  }
+});

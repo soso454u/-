@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.165';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.166';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -2763,6 +2763,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   function playUrl(url,label='音源',isolated=false,{resume=false,isActive=()=>true,expectedDuration=0,streamFallback=false,blobRetry=false}={}){
     if(!isActive())return Promise.reject(Object.assign(Error('播放已取消'),{name:'AbortError'}));
     if(!isolated)cancelPlaybackProbe?.();
+    const agent=ROOT.navigator?.userAgent||'';
+    const safari=(/Safari/i.test(agent)||ROOT.navigator?.standalone===true&&/AppleWebKit/i.test(agent))&&
+      !/Chrome|Chromium|Edg|CriOS|FxiOS|OPiOS|Android/i.test(agent);
     const pending=new Promise((resolve,reject)=>{
       const player=isolated?new ROOT.Audio():audio;
       if(!isolated){
@@ -2783,7 +2786,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!isolated){if(!isNotAllowed(error)&&error.name!=='AbortError')failedPlaybackUrls.add(url);playbackPhase='idle';}
         if(!started){settled=true;reject(error);}else if(!isolated)recoverStuckPlayback(error,url);
       };
-      let playPending=false,interrupted=false,recovered=false,stage='';
+      let playPending=false,interrupted=false,recovered=false,slowSafariLoad=false,stage='';
       const showStage=message=>{
         if(streamFallback&&!isolated&&!settled&&message!==stage){
           stage=message;setStatus(`${label} · ${stage}`);
@@ -2872,7 +2875,11 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         // Bound cold online candidates separately from genuine rebuffering.
         // A loaded, paused element is not evidence of a broken provider.
         if(readyPaused&&now-lastProgress>=8000){pausedAtStart();return;}
-        const limit=cold?(player.readyState<2?5000:8000):20000;
+        // Safari may probe bytes 0-1 before fetching the audio. Keep the original
+        // 20 s deadline through the first playing event, which can still be at 0.
+        if(cold&&safari&&playPending&&player.networkState===2&&player.readyState<2&&
+          !player.error&&!player.seeking&&now-lastProgress>=5000)slowSafariLoad=true;
+        const limit=cold&&!slowSafariLoad?(player.readyState<2?5000:8000):20000;
         if(now-lastProgress>=limit){
           const reason=player.readyState<2?'未收到可播放数据':player.seeking?'音频定位未完成':player.paused?'浏览器未开始播放':'无播放进度';
           const error=Error(`${label}持续 ${limit/1000} 秒${reason}`);
@@ -2906,9 +2913,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       catch(error){fail(error);}
     });
     return pending.catch(async error=>{
-      const agent=ROOT.navigator?.userAgent||'';
-      const safari=(/Safari/i.test(agent)||ROOT.navigator?.standalone===true&&/AppleWebKit/i.test(agent))&&
-        !/Chrome|Chromium|Edg|CriOS|FxiOS|OPiOS|Android/i.test(agent);
       const code=error.media?.code;
       const unsupported=code===4||!code&&error.name==='NotSupportedError';
       const directNetwork=!streamFallback&&(code===2||!code&&/无播放进度|network|load failed/i.test(error.message));
