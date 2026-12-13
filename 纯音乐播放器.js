@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.170';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.171';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -2661,7 +2661,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
   }
   function paintTime(){
-    const el=DOC.getElementById(ID);if(!el)return;
+    const el=DOC.getElementById(ID);if(!el||el.classList.contains('pointer-interacting'))return;
     const preparing=audioPriming||pendingPlaybackSelection,duration=preparing?songDuration(current):audio.duration,now=resumePoint?.song===current?resumePoint.position:preparing?0:audio.currentTime,usableDuration=Number.isFinite(duration)&&duration>0,progress=el.querySelector('.progress');
     const value=usableDuration?Math.round(now/duration*1000):0;
     if(!progressSeeking&&Number(progress.value)!==value)progress.value=value;
@@ -8482,7 +8482,7 @@ ${latest.slice(-1500)}
       handle.onlostpointercapture=e=>finish(cancel,e);
     });
   }
-  function optimizeWindowInteractions(el,targets){
+  function optimizeWindowInteractions(el,targets,onSettled){
     if(!el||el.dataset.pointerOptimized)return;
     el.dataset.pointerOptimized='1';
     const requestFrame=ROOT.requestAnimationFrame?.bind(ROOT)||((callback)=>ROOT.setTimeout(callback,16));
@@ -8495,7 +8495,7 @@ ${latest.slice(-1500)}
       const flush=()=>{frame=0;const event=pending;pending=null;if(event&&el.isConnected!==false)move?.call(target,event);};
       target.onpointerdown=e=>{if(activePointer!==null||owner&&owner!==target)return;down?.call(target,e);if(e.defaultPrevented){activePointer=e.pointerId;owner=target;el.classList.add('pointer-interacting');}};
       target.onpointermove=e=>{if(activePointer===null||e.pointerId!==activePointer)return;pending=e;if(e.cancelable)e.preventDefault();if(!frame)frame=requestFrame(flush);};
-      const finish=(handler,e,flushMove)=>{if(activePointer===null||e?.pointerId!==undefined&&e.pointerId!==activePointer)return;if(frame){cancelFrame(frame);frame=0;}if(flushMove){if(e?.type==='pointerup')pending=e;flush();}else pending=null;activePointer=null;handler?.call(target,e);owner=null;el.classList.remove('pointer-interacting');};
+      const finish=(handler,e,flushMove)=>{if(activePointer===null||e?.pointerId!==undefined&&e.pointerId!==activePointer)return;if(frame){cancelFrame(frame);frame=0;}if(flushMove){if(e?.type==='pointerup')pending=e;flush();}else pending=null;activePointer=null;handler?.call(target,e);owner=null;el.classList.remove('pointer-interacting');onSettled?.();};
       const keepLastMove=target.matches?.('.mini-cover-shell')===true;
       target.onpointerup=e=>finish(up,e,true);
       target.onpointercancel=e=>finish(cancel,e,keepLastMove);
@@ -8586,7 +8586,7 @@ ${latest.slice(-1500)}
     }
   }
   function events(){
-    const player=DOC.getElementById(ID);hardenResizeInteractions(player);ensureCleanLibraryLayout(player);bindOrbitStyle(player);companionColorScheme?.addEventListener?.('change',syncCompanionAppearance);companionColorScheme?.addEventListener?.('change',syncFloatingPanelThemes);optimizeWindowInteractions(player);setupMediaSession();
+    const player=DOC.getElementById(ID);hardenResizeInteractions(player);ensureCleanLibraryLayout(player);bindOrbitStyle(player);companionColorScheme?.addEventListener?.('change',syncCompanionAppearance);companionColorScheme?.addEventListener?.('change',syncFloatingPanelThemes);optimizeWindowInteractions(player,undefined,paintTime);setupMediaSession();
     for(const event of ['playing','pause','waiting','ended','emptied','error'])audio.addEventListener(event,syncOrbitMotion);
     bindMoonlightStyle(player);
     bindVelvetStyle(player);
@@ -8648,7 +8648,9 @@ ${latest.slice(-1500)}
       if(!drag||e.pointerId!==drag.id)return;
       const view=drag.view,dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<3)return;drag.moved=true;
       const left=Math.max(view.left+6,Math.min(Math.max(view.left+6,view.left+view.width-drag.width-6),drag.left+dx)),top=Math.max(view.top+6,Math.min(Math.max(view.top+6,view.top+view.height-drag.height-6),drag.top+dy));
-      drag.dx=left-drag.left;drag.dy=top-drag.top;el.style.setProperty('transform',`translate3d(${drag.dx}px,${drag.dy}px,0)`,'important');e.preventDefault();
+      const dxClamped=left-drag.left,dyClamped=top-drag.top;
+      if(drag.moved&&drag.dx===dxClamped&&drag.dy===dyClamped){e.preventDefault();return;}
+      drag.dx=dxClamped;drag.dy=dyClamped;el.style.setProperty('transform',`translate3d(${drag.dx}px,${drag.dy}px,0)`,'important');e.preventDefault();
     };
     const endDrag=e=>{
       if(!drag||e?.pointerId!==undefined&&e.pointerId!==drag.id)return;
@@ -9127,8 +9129,9 @@ ${latest.slice(-1500)}
     };
     cover.onpointermove=e=>{
       if(!drag||e.pointerId!==drag.id||e.type==='pointerup')return;
+      const previousLeft=drag.nextLeft,previousTop=drag.nextTop;
       updateDrag(e);
-      if(drag.moved)el.style.setProperty('transform',`translate3d(${drag.nextLeft-drag.left}px,${drag.nextTop-drag.top}px,0)`,'important');
+      if(drag.moved&&(previousLeft!==drag.nextLeft||previousTop!==drag.nextTop))el.style.setProperty('transform',`translate3d(${drag.nextLeft-drag.left}px,${drag.nextTop-drag.top}px,0)`,'important');
     };
     const end=(e,cancelled=false)=>{
       if(!drag||drag.id!==e.pointerId)return;
@@ -9156,7 +9159,9 @@ ${latest.slice(-1500)}
       const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
       if(!gesture.long){if(Math.hypot(dx,dy)<4)return;gesture.long=true;ROOT.clearTimeout(gesture.timer);}
       const view=gesture.view,left=Math.max(view.left+6,Math.min(Math.max(view.left+6,view.left+view.width-gesture.width-6),gesture.left+dx)),top=Math.max(view.top+6,Math.min(Math.max(view.top+6,view.top+view.height-gesture.height-6),gesture.top+dy));
-      gesture.dx=left-gesture.left;gesture.dy=top-gesture.top;el.style.setProperty('transform',`translate3d(${gesture.dx}px,${gesture.dy}px,0)`,'important');e.preventDefault();
+      const nextDx=left-gesture.left,nextDy=top-gesture.top;
+      if(gesture.dx===nextDx&&gesture.dy===nextDy){e.preventDefault();return;}
+      gesture.dx=nextDx;gesture.dy=nextDy;el.style.setProperty('transform',`translate3d(${gesture.dx}px,${gesture.dy}px,0)`,'important');e.preventDefault();
     };
     const finish=(event,cancelled=false)=>{
       if(!gesture||event?.pointerId!==undefined&&event.pointerId!==gesture.id)return;

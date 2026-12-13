@@ -58,6 +58,9 @@ async function runSeleneToolbarRegression() {
   assert(transformWrites === 0, 'a burst of title drag events waits for the next animation frame');
   await frame();
   assert(transformWrites === 1, '100 title drag events produce one visual update');
+  for (let step = 1; step <= 20; step++) pointer(title, 'pointermove', 30, 30);
+  await frame();
+  assert(transformWrites === 1, 'repeated coordinates do not repaint the title drag');
   pointer(title, 'pointerup', 30, 30);
   assert(!player.classList.contains('pointer-interacting'), 'release restores normal rendering');
   delete player.style.setProperty;
