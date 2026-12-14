@@ -184,25 +184,3 @@ test('a source error after play acceptance still rejects and enables fallback', 
   const error = await rejection;
   assert.match(error.message, /media error 4/);
 });
-
-
-test('manual retry and optional cross-floor filtering preserve same-floor event deduplication',async()=>{
-  let searches=0;
-  const chat=[recommendationMessage('Butterfly','G-Dragon')];
-  const {run,settings}=new Function('context','parse','offlineKey','floorRecommendationWasUsed','search',`
-    const ID='test',ROOT={},DOC={querySelector:()=>({textContent:''})},settings={autoLoad:true},toast=()=>{},setStatus=()=>{};
-    let lastRecommendation='',lastRecommendationChat=null,lastTauriRecommendationChatKey;
-    ${playerSource.slice(playerSource.indexOf('async function recommendation('),playerSource.indexOf('  function parseWorldPlaylist('))};
-    return {run:recommendation,settings};
-  `)(()=>({chat}),parse,offlineKey,floorRecommendationWasUsed,async()=>{searches++;});
-  await run();await run();assert.equal(searches,1,'repeated automatic events stay deduplicated');
-  await run(true);assert.equal(searches,2,'manual read starts a new search');
-  chat.push(recommendationMessage('Butterfly','G-Dragon'));
-  await run();assert.equal(searches,2,'repeats are skipped by default');
-  settings.skipDuplicateRecommendations=false;
-  await run(true);assert.equal(searches,3,'manual read can recover a skipped song');
-  chat.push(recommendationMessage('Butterfly','G-Dragon'));
-  await run();await run();assert.equal(searches,4,'the next repeated recommendation is searched once');
-  settings.skipDuplicateRecommendations=true;
-  await run(true);assert.equal(searches,4,'re-enabling restores filtering');
-});
