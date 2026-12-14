@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.171';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.172';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -174,7 +174,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   const DEFAULT_RECOMMEND_PROMPT = "[SONG]\nAfter each正文, append ONE real officially released song.\nMATCH: relationship shift / emotional residue / scene atmosphere / unresolved want; whole emotional arc > literal lyric match.\nPREFER: English/French / canonical searchable release / established artist / no recent repeat when alternatives exist.\nBAN: invented or uncertain title/artist/version/feature/cover.\nOUTPUT: exact title+artist / reason≤15 Chinese characters / no extra text.";
   const RECOMMEND_PROMPT_FORMAT = "<music_recommend>\n<title>歌曲名</title>\n<artist>歌手名</artist>\n<reason>推荐理由</reason>\n</music_recommend>";
   const RECOMMEND_PROMPT_KEY = 'selene_music_recommend';
-  const defaults = { enabled: true, autoLoad: true, recommendPromptEnabled: false, recommendPromptText: DEFAULT_RECOMMEND_PROMPT, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', musicboxChime: true, musicboxRoofRoll: false, mintTheme: 'mint', mintFeel: 'mochi', mintKeySound: true, playerSize: 'm', playMode: 'loop', searchMode: 'gd', searchSource: 'auto', lxMusicEnabled: true, floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
+  const defaults = { enabled: true, autoLoad: true, skipDuplicateRecommendations: true, recommendPromptEnabled: false, recommendPromptText: DEFAULT_RECOMMEND_PROMPT, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', musicboxChime: true, musicboxRoofRoll: false, mintTheme: 'mint', mintFeel: 'mochi', mintKeySound: true, playerSize: 'm', playMode: 'loop', searchMode: 'gd', searchSource: 'auto', lxMusicEnabled: true, floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
   const KEEPALIVE_NAME = 'SillyTavern';
   const KEEPALIVE_ARTWORK_URL = String(ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__ || 'https://iili.io/CNgVgAF.png').trim();
   let settings,storageWriteWarningShown=false;
@@ -3538,7 +3538,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(Number.isInteger(messageId)){
       const message=chat[messageId];if(message&&!message.is_user&&!message.is_system)m={i:messageId,text:message.mes};
     }else for(let i=chat.length-1;i>=0;i--)if(!chat[i]?.is_user){m={i,text:chat[i].mes};break;}
-    const r=m&&parse(m.text,fromPrompt);if(!r){if(force)toast('warning','本层没有 music_recommend 标签');return;}const key=`${m.i}:${offlineKey(r)}`;if(key===lastRecommendation&&!force&&(!fromPrompt||key===lastRecommendationSearched))return;lastRecommendation=key;if(floorRecommendationWasUsed(r,chat,m.i,30)){const message=`已跳过重复推荐：《${r.title}》 · ${r.artist}`;setStatus(message);DOC.querySelector(`#${ID} .reason`).textContent=message;if(force)toast('info','这首在最近 30 个楼层推荐过，已跳过');return;}DOC.querySelector(`#${ID} .reason`).textContent=r.reason?`推荐：${r.reason}`:'';if(settings.autoLoad||force||fromPrompt){lastRecommendationSearched=key;await search(`${r.title} ${r.artist}`,true,true,'本层推荐候选',false,r);}}
+    const r=m&&parse(m.text,fromPrompt);if(!r){if(force)toast('warning','本层没有 music_recommend 标签');return;}const key=`${m.i}:${offlineKey(r)}`;if(key===lastRecommendation&&!force&&(!fromPrompt||key===lastRecommendationSearched))return;lastRecommendation=key;if(settings.skipDuplicateRecommendations!==false&&floorRecommendationWasUsed(r,chat,m.i,30)){const message=`已跳过重复推荐：《${r.title}》 · ${r.artist}`;setStatus(message);DOC.querySelector(`#${ID} .reason`).textContent=message;if(force)toast('info','最近 30 个推荐楼层里已有这首歌，已跳过');return;}DOC.querySelector(`#${ID} .reason`).textContent=r.reason?`推荐：${r.reason}`:'';if(settings.autoLoad||force||fromPrompt){lastRecommendationSearched=key;await search(`${r.title} ${r.artist}`,true,true,'本层推荐候选',false,r);}}
   function parseWorldPlaylist(content,bookName=''){
     const songs=[];
     for(const section of String(content||'').matchAll(/<selene_playlist(?:\s[^>]*)?>([\s\S]*?)<\/selene_playlist>/gi)){
@@ -5041,6 +5041,7 @@ ${latest.slice(-1500)}
           <label class="set-card setting-field"><span>GD 搜索音源</span><select name="searchSource"><option value="auto">自动 · 网易云 → JOOX</option>${GD_SOURCES.map(source=>`<option value="${source}">${GD_SOURCE_LABELS[source]}</option>`).join('')}</select><small>此处只选择搜索来源。播放默认自动回退；播放键左侧的双箭头图标可单独切换当前歌曲音源。</small></label>
           <label class="set-card setting-toggle"><span>S01S 第三方备用音源（网易云失败后尝试 QQ）</span><input type="checkbox" name="lxMusicEnabled"></label>
           <label class="set-card setting-toggle"><span>自动读取推荐</span><input type="checkbox" name="auto"></label>
+          <label class="set-card setting-toggle"><span>跳过最近 30 个推荐楼层内的重复歌曲</span><input type="checkbox" name="skipDuplicateRecommendations" role="switch"></label>
           <section class="set-card setting-field selene-recommend-prompt">
             <label class="setting-toggle"><b>内置音乐推荐提示词</b><input type="checkbox" name="recommendPromptEnabled" role="switch"></label>
             <small>开启后随角色正文请求一起发送，不额外调用模型。回复完成后自动读取并搜索推荐歌曲，无需手动读取。</small>
@@ -5080,6 +5081,7 @@ ${latest.slice(-1500)}
       syncStorybookAppearance(host);save();
     });
     f.elements.auto.checked=settings.autoLoad;f.elements.playerSize.value=settings.playerSize;
+    f.elements.skipDuplicateRecommendations.checked=settings.skipDuplicateRecommendations!==false;
     f.elements.recommendPromptEnabled.checked=settings.recommendPromptEnabled===true;
     f.elements.recommendPromptText.value=editableRecommendPrompt(settings.recommendPromptText);
     f.elements.recommendPromptText.oninput=()=>{settings.recommendPromptText=editableRecommendPrompt(f.elements.recommendPromptText.value);};
@@ -5093,6 +5095,7 @@ ${latest.slice(-1500)}
     f.onchange=event=>{
       const input=event.target;if(!input.name)return;
       if(input.name==='auto')settings.autoLoad=input.checked;
+      if(input.name==='skipDuplicateRecommendations')settings.skipDuplicateRecommendations=input.checked;
       if(input.name==='recommendPromptEnabled'){
         if(input.checked&&!recommendPromptReady){input.checked=false;toast('warning','当前宿主未提供完整的正文生成接口');}
         settings.recommendPromptEnabled=input.checked;if(!input.checked)clearRecommendPrompt();refreshRecommendPromptStatus();
@@ -5446,6 +5449,7 @@ ${latest.slice(-1500)}
       </div><button type="button" data-mag-action="skins">全部外观</button></div>
       <div class="selene-mag-setting"><div><h3>系统媒体保活</h3><small data-mag-keep-state></small></div><button type="button" class="selene-mag-switch" role="switch" aria-label="系统媒体保活" data-mag-action="keep"></button></div>
       <div class="selene-mag-setting"><label for="${ID}-mag-auto-load">自动读取本层推荐</label><input id="${ID}-mag-auto-load" type="checkbox" role="switch" name="autoLoad"></div>
+      <div class="selene-mag-setting"><label for="${ID}-mag-skip-duplicates">跳过最近 30 个推荐楼层内的重复歌曲</label><input id="${ID}-mag-skip-duplicates" type="checkbox" role="switch" name="skipDuplicateRecommendations"></div>
       <div class="selene-mag-setting"><div><label for="${ID}-mag-floating">悬浮桌面歌词</label><div class="selene-mag-colors"><input name="lyricColor" type="color" aria-label="歌词主色"><input name="lyricGradientColor" type="color" aria-label="歌词副色"><button type="button" data-mag-action="reset-lyrics">重置位置</button></div></div><input id="${ID}-mag-floating" name="floatingLyrics" type="checkbox" role="switch"></div>
       <div class="selene-mag-setting"><span>窗口规格</span><div class="selene-mag-sizes">
         <button type="button" data-mag-size="s">小</button><button type="button" data-mag-size="m">标</button><button type="button" data-mag-size="l">大</button>
@@ -5468,7 +5472,7 @@ ${latest.slice(-1500)}
     };
     magazineSettings.onchange=event=>{
       const input=event.target;
-      if(!['autoLoad','floatingLyrics','lyricColor','lyricGradientColor'].includes(input.name))return;
+      if(!['autoLoad','skipDuplicateRecommendations','floatingLyrics','lyricColor','lyricGradientColor'].includes(input.name))return;
       settings[input.name]=input.type==='checkbox'?input.checked:input.value;
       renderDesktopLyrics(currentLyricWords);updateQuickLyricsButton(player);save();
     };
