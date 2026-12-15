@@ -329,7 +329,7 @@ readLyrics();
 }
 ```
 
-`options` 来自当前配置和原播放源面板共享的选项生成函数；GD 项读取 `GD_SOURCES`。巡回寺的两个选项随各自的设置开关显示。单曲指定巡回寺时直接向所选接口取址，实际音质显示在 `actualSource` 中。巡回寺优先音质在播放器设置中选择。禁用 S01S 后不提供 `lx-tencent`，`qualityOptions=[]`。音质项读取实际 `S01S_QUALITIES`，客户端使用返回的 id，不硬编码。
+`options` 来自当前配置和原播放源面板共享的选项生成函数；GD 项读取 `GD_SOURCES`。巡回寺的两个选项随各自的设置开关显示。单曲指定巡回寺时直接向所选接口取址，实际音质显示在 `actualSource` 中。设置页控制默认音质。切源面板可为当前歌曲单独指定渠道和优先音质，点击「应用」后生效，不修改全局默认值。禁用 S01S 后不提供 `lx-tencent`，`qualityOptions=[]`。音质项读取实际 `S01S_QUALITIES`，客户端使用返回的 id，不硬编码。
 
 `selected` 是本曲音源偏好，来自 `playbackSourceChoice()`；`actualSource` 是原 `playbackLabel()` 对应的显示名称，例如 `JOOX`、`网易云`、`离线缓存`、`手动音源`、`S01S · QQ · SQ 无损`。它不是可传入 setter 的 id。尚未验证播放、切歌解析中或卸载时为空字符串，暂停保留已确认的来源。离线缓存、手动音源和自动回退仍按原规则优先，实际来源可能不同于所选偏好。
 
@@ -340,7 +340,7 @@ readLyrics();
 均返回 Promise，完成后返回与 `getPlaybackSources()` 相同的结构；失败有 `ok:false,error:{code,message}`。
 
 - `setPlaybackSource(source)` 接受当前 `options` 中 `available:true` 的 id。与面板使用同一个切源函数，更新本曲 `playbackSources`；GD 选择清理对应旧 URL 响应缓存，并按原规则移除过期歌曲音频地址，再调用原 `play(song)` 重新解析和播放。保留搜索缓存、共享额度、离线/手动音源优先级、备用源及错误处理。
-- `setS01SQuality(quality)` 接受当前 `qualityOptions` 的 id。与面板相同，先保存 `settings.s01sQuality`，然后选中本曲 `lx-tencent` 并立即重播。指定音质缺失或播放失败时，先尝试同一 MID 返回的其他音质，再按原顺序切换音源。自动回退保留音质偏好，实际播放来源以 actualSource 为准。
+- `setS01SQuality(quality)` 接受当前 `qualityOptions` 的 id。此接口保存 `settings.s01sQuality`，然后选中本曲 `lx-tencent` 并立即重播。指定音质缺失或播放失败时，先尝试同一 MID 返回的其他音质，再按原顺序切换音源。自动回退保留音质偏好，实际播放来源以 actualSource 为准。
 
 设置方法操作调用时的当前歌曲；解析期间被切歌、暂停或新请求替代，返回 `CANCELED`。卸载返回 `UNLOADED`。可能的其他错误码：`NO_TRACK`、`PLAYER_DISABLED`、`UNSUPPORTED_TRACK`（直链或视频）、`INVALID_SOURCE`、`SOURCE_UNAVAILABLE`（如 S01S 未启用）、`INVALID_QUALITY`、`PLAYBACK_NOT_STARTED`（包括浏览器拒绝授权）、`PLAYBACK_FAILED`。原播放器保留具体失败提示，接口不透传内部异常。
 

@@ -22,12 +22,12 @@ function requests(fetch,{fastDeadline=false,rootExtras={}}={}){
   `)(root,fetch,quiet);
   return {...api,delays,deadlines,logs:()=>root.__SELENE_GD_DIAGNOSTICS__||[]};
 }
-function fallback(get,play=async()=>{},active=()=>true,requested=song,quick=false,sources=['joox','netease']){
+function fallback(get,play=async()=>{},active=()=>true,requested=song,quick=false,sources=['joox','netease'],quality=''){
   return new Function('gdJson','playUrl','console',`
     const GD_SOURCES=['netease','joox'],GD_SOURCE_LABELS={joox:'JOOX',netease:'网易云'},isNotAllowed=e=>e.name==='NotAllowedError';
     ${matching};${urls};${section('function gdSong','async function searchSource')};
     ${section('async function resolveGdSourceTracks','async function gdMetadata')};return gdFallback;
-  `)(get,play,quiet)(requested,0,active,new Set(),sources,()=>{},quick);
+  `)(get,play,quiet)(requested,0,active,new Set(),sources,()=>{},quick,quality);
 }
 
 test('signed and empty URL responses share only in-flight work, while searches retain caching',async()=>{
@@ -255,8 +255,9 @@ function playerHarness(failure=Error('接口未返回播放地址')){
     const isVideoEntry=()=>false,bilibiliPlayer={close(){}},playbackSourceChoice=s=>s.choice||'auto',cancelPlaybackProbe=()=>{},applyAudioSessionMode=()=>{},pauseKeepAliveForTrack=()=>{},primeAudioFromGesture=()=>{},updatePlayButton=()=>{},show=()=>{},paintTime=()=>{},setStatus=()=>{},playOfflineSong=()=>wait(),playbackSourceOrder=()=>['joox'],gdFallback=async()=>{throw failure;},isNotAllowed=()=>false,mediaDetail=e=>e.message;
     let verifiedPlaybackSong=null,resumePoint=null;
     const checkpointPlayback=()=>{};
-    const s01sQuality=()=> 'auto',playbackLyrics=new WeakMap(),emitPlaybackOptionsState=()=>{},resetLyrics=message=>{lyricTimeline=[];currentLyricWords='';lyricState=message;},clearFailedPlayback=()=>{playbackWanted=false;},toast=(kind,message)=>warnings.push(message);
+    const playbackSources=new WeakMap(),s01sQuality=()=> 'auto',playbackLyrics=new WeakMap(),emitPlaybackOptionsState=()=>{},resetLyrics=message=>{lyricTimeline=[];currentLyricWords='';lyricState=message;},clearFailedPlayback=()=>{playbackWanted=false;},toast=(kind,message)=>warnings.push(message);
     ${matching};
+    ${section('function playbackQualityChoice','function playbackSourceOrder')};
     ${section('let pendingPlay=null;','function parse(text')};
     return {play,cancel:()=>{++playRequest;playbackWanted=false;}};
   `)(()=>{selections++;return new Promise(resolve=>pending.push(resolve));},warnings,quiet,failure);
@@ -401,4 +402,11 @@ test('automatic GD fallback retains the short deadline after S01S has already ru
   },()=>true,song,true);
   assert.equal(track.requestedBitrate,'192');
   assert.deepEqual(requests,[true,true]);
+});
+
+test('manual GD bitrate takes priority over a previous successful bitrate',async()=>{
+  const calls=[];
+  await fallback(async params=>{calls.push(params.br);return {url:'https://test.invalid/track'};},
+    undefined,undefined,{...song,requestedBitrate:'320'},false,['joox'],'192');
+  assert.deepEqual(calls,['192']);
 });

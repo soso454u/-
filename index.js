@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.177';
+const PLAYER_MODULE_VERSION = '2.10.178';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.178', '切源面板新增音质下拉框，可为当前歌曲一起选择渠道和优先音质。'],
   ['2.10.177', '设置与切源面板统一使用 GD、X、S 标识音源渠道。'],
-  ['2.10.176', '精简播放提示和切源面板，修复 QQ 只列首位歌手时合唱歌曲被误判的问题。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');

@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.177';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.178';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -2749,9 +2749,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return ['320','128'];
   }
   function playbackSourceChoice(song){
-    const source=playbackSources.get(song)??(song.source==='tencent'&&song.lxSearch&&!settings.xhsQQ?'lx-tencent':'auto');
+    const source=playbackSources.get(song)?.source??(song.source==='tencent'&&song.lxSearch&&!settings.xhsQQ?'lx-tencent':'auto');
     if(source.startsWith('xhs-'))return settings[XHS_SOURCES[source]?.setting]?source:'auto';
     return source.startsWith('lx-')?(settings.lxMusicEnabled?'lx-tencent':'auto'):source;
+  }
+  function playbackQualityChoice(song,source){
+    const selection=playbackSources.get(song);
+    return selection?.source===source?selection.quality:'';
   }
   function playbackSourceOrder(selected='auto'){
     return GD_SOURCES.includes(selected)?[selected]:GD_SOURCES;
@@ -3011,7 +3015,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function resolveGdSourceTrack(s,source){return(await resolveGdSourceTracks(s,source,false))[0]||null;}
   async function resolveGdTrack(s){for(const source of GD_SOURCES){const resolved=await resolveGdSourceTrack(s,source);if(resolved)return resolved;}return null;}
-  async function gdFallback(s,attempt=0,isActive=()=>true,excluded=new Set(),sources=GD_SOURCES,onSource=()=>{},quick=false){
+  async function gdFallback(s,attempt=0,isActive=()=>true,excluded=new Set(),sources=GD_SOURCES,onSource=()=>{},quick=false,quality=''){
     const tried=new Set(excluded),failures=new Map();
     const note=(source,reason,priority=0,evidence={})=>{
       let detail=failures.get(source);if(!detail){detail={source,reason,priority,attempts:[]};failures.set(source,detail);}
@@ -3029,7 +3033,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       for(let candidate=0;candidate<3;candidate++){
         let identity=null,noMatch=false,target=s,refreshable=false;
         const bitrates=candidate===0||source==='joox'?sourceBitrates(source):['320'];
-        const preferred=candidate===0&&s.source===source?(s.requestedBitrate||s.bitrate):'';
+        const preferred=quality||(candidate===0&&s.source===source?(s.requestedBitrate||s.bitrate):'');
         const preferredIndex=bitrates.indexOf(preferred);
         if(preferredIndex>0)bitrates.unshift(...bitrates.splice(preferredIndex,1));
         const qualities=bitrates.map(bitrate=>({bitrate,fresh:false}));
@@ -3367,7 +3371,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!isActive())return null;
     if(platform!=='tencent'||!qqSongMid(songId))throw Error('S01S 需要有效的 QQ 歌曲 MID');
     checkLxCooldown();
-    const quality=s01sQuality(),request=new URL(S01S_URL_API);
+    const quality=playbackQualityChoice(song,'lx-tencent')||s01sQuality(),request=new URL(S01S_URL_API);
     request.search=new URLSearchParams({mid:songId});
     setStatus('正在获取播放地址…');
     const {response,data}=await requestLxJson(request,6500);
@@ -3504,9 +3508,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     setStatus('正在匹配歌曲…');
     const selection=await matchXhs(song,source,isActive);
     if(!selection||!isActive())return null;
+    const preference=playbackQualityChoice(song,source)||settings.xhsQuality;
     const qualities=['standard'];
-    if(settings.xhsQuality!=='standard')qualities.unshift('high');
-    if(settings.xhsQuality==='lossless')qualities.unshift('lossless');
+    if(preference!=='standard')qualities.unshift('high');
+    if(preference==='lossless')qualities.unshift('lossless');
     const tried=new Set(failedPlaybackUrls);
     let refreshed=false,lastError;
     while(qualities.length&&isActive()){
@@ -3563,7 +3568,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       return;
     }
     bilibiliPlayer.close();
-    const key=JSON.stringify([s.source,s.mediaId||s.id,s.title,s.artist,s.version,s.customAudio,playbackSourceChoice(s),s01sQuality(),settings.xhsQuality,settings.xhsNetease,settings.xhsQQ]);
+    const key=JSON.stringify([s.source,s.mediaId||s.id,s.title,s.artist,s.version,s.customAudio,playbackSourceChoice(s),playbackSources.get(s)?.quality,s01sQuality(),settings.xhsQuality,settings.xhsNetease,settings.xhsQQ]);
     if(!recovering&&pendingPlay?.key===key&&pendingPlay.request===playRequest&&playbackWanted)return pendingPlay.promise;
     checkpointPlayback(true);
     invalidateBeatMap();
@@ -3575,6 +3580,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function performPlay(s,recovering,companionPick,retryOnFailure,request=++playRequest){
     const selectedSource=playbackSourceChoice(s);
+    const gdQuality=GD_SOURCES.includes(selectedSource)?playbackQualityChoice(s,selectedSource):'';
     const requestedLx=selectedSource.startsWith('lx-')?selectedSource.slice(3):'';
     const fallbackSource=requestedLx?'auto':selectedSource;
     let lxRetryAt=0,lxRateLimited=false;
@@ -3607,9 +3613,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       else if(requestedLx)played=await tryLx(requestedLx);
       if(!isActive())return;
       if(!played&&!requestedXhs){
-        setStatus('正在检查离线缓存…');played=recovering?null:await playOfflineSong(s,isActive);
+        if(!recovering&&!gdQuality){setStatus('正在检查离线缓存…');played=await playOfflineSong(s,isActive);}
         if(!isActive())return;
-        if(!played&&s.customAudio&&!failedPlaybackUrls.has(s.customAudio)){
+        if(!played&&!gdQuality&&s.customAudio&&!failedPlaybackUrls.has(s.customAudio)){
           setStatus('正在验证手动音源…');
           try{await playUrl(s.customAudio,'手动音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true});played={...s,audio:s.customAudio,offline:false};}
           catch(error){noteFailure(error);}
@@ -3618,7 +3624,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         const autoLx=!requestedLx&&selectedSource==='auto'&&settings.lxMusicEnabled;
         const useSavedAudio=s.source==='direct'||fallbackSource===s.source||fallbackSource==='auto'&&['tencent','netease','kugou'].includes(s.source);
         const trySaved=async()=>{
-          if(!played&&isActive()&&useSavedAudio&&!failedPlaybackUrls.has(s.audio)&&/^https?:\/\//i.test(String(s?.audio||''))&&s.audio!==s.customAudio){
+          if(!played&&!gdQuality&&isActive()&&useSavedAudio&&!failedPlaybackUrls.has(s.audio)&&/^https?:\/\//i.test(String(s?.audio||''))&&s.audio!==s.customAudio){
             setStatus('正在验证已保存音源…');
             try{await playUrl(s.audio,'已保存音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true,expectedDuration:s.source==='direct'?0:songDuration(s)});played={...s,offline:false};}
             catch(error){noteFailure(error);console.warn('[音乐播放器] 已保存音源播放失败，切换备用源',error);}
@@ -3630,7 +3636,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!played&&s.source!=='direct'){
           let gdRetryAt=0;
           const tryGd=async sources=>{
-            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,()=>setStatus('正在获取播放地址…'),fallbackSource==='auto');}
+            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,()=>setStatus('正在获取播放地址…'),fallbackSource==='auto',gdQuality);}
             catch(error){gdRetryAt=error.retryAt||0;noteFailure(error);return null;}
           };
           const sources=playbackSourceOrder(fallbackSource);
@@ -8950,8 +8956,8 @@ ${latest.slice(-1500)}
       ...(settings.lxMusicEnabled?[{id:'lx-tencent',label:lxSourceLabel(),available:true}]:[]),
     ];
   }
-  function selectPlaybackSource(song,source){
-    playbackSources.set(song,source);emitPlaybackOptionsState();
+  function selectPlaybackSource(song,source,quality=''){
+    playbackSources.set(song,{source,quality});emitPlaybackOptionsState();
     if(source==='auto'||GD_SOURCES.includes(source)){
       // Explicit retry discards stale URL responses, preserving searches and the shared quota.
       for(const key of gdResponses.keys()){const url=new URL(key);if(url.searchParams.get('types')==='url'&&(source==='auto'||url.searchParams.get('source')===source))gdResponses.delete(key);}
@@ -8963,6 +8969,12 @@ ${latest.slice(-1500)}
     settings.s01sQuality=quality;save();
     return selectPlaybackSource(song,'lx-tencent');
   }
+  function sourceQualityOptions(source){
+    if(source==='lx-tencent')return Object.entries(S01S_QUALITIES).map(([id,info])=>[id,info.label]);
+    if(XHS_SOURCES[source])return [['standard','标准'],['high','高音质'],['lossless','无损']];
+    if(GD_SOURCES.includes(source))return [['','默认'],...sourceBitrates(source).filter(br=>['128','192','320'].includes(br)).map(br=>[br,br+' kbps'])];
+    return [['','跟随渠道']];
+  }
   function bindPlaybackSources(el){
     const controls=el.querySelector('.controls');
     controls.insertAdjacentHTML('afterbegin',`<button type="button" data-c="source" title="切换当前歌曲播放源" aria-label="切换当前歌曲播放源" aria-haspopup="dialog" aria-expanded="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></svg></button>`);
@@ -8972,7 +8984,7 @@ ${latest.slice(-1500)}
     bindReliableTap(button,()=>{
       if(!panel.hidden){close();return;}if(!current)return;
       syncFloatingPanelThemes();
-      const choice=playbackSourceChoice(current);
+      const song=current;let choice=playbackSourceChoice(song);
       const names=SOURCE_UI_NAMES;
       const order=Object.keys(names);
       const options=playbackSourceOptions(current).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
@@ -8981,17 +8993,29 @@ ${latest.slice(-1500)}
         <small title="${esc(playbackLabel(current))}">仅本曲生效${quality?' · '+quality:''}</small>
         <div class="source-options">${options.map(({id,label})=>`<button type="button" title="${esc(label)}" data-playback-source="${id}" aria-pressed="${choice===id}">${names[id]||esc(label)}</button>`).join('')}</div>`;
       panel.querySelector('[data-source-close]').onclick=close;
-      if(settings.lxMusicEnabled){
-        const qualityPanel=DOC.createElement('div');qualityPanel.className='source-options';qualityPanel.setAttribute('role','group');const qualityTitle=names['lx-tencent']+' 音质';qualityPanel.setAttribute('aria-label',qualityTitle);
-        qualityPanel.innerHTML=Object.entries(S01S_QUALITIES).map(([quality,info])=>`<button type="button" data-s01s-quality="${quality}" aria-pressed="${s01sQuality()===quality}">${esc(info.label)}</button>`).join('');
-        const heading=DOC.createElement('small');heading.textContent=qualityTitle;panel.append(heading,qualityPanel);
-        qualityPanel.querySelectorAll('[data-s01s-quality]').forEach(option=>bindReliableTap(option,()=>{
-          const song=current;if(!song)return;close();void selectS01SQuality(song,option.dataset.s01sQuality);
-        }));
-      }
-      panel.querySelectorAll('[data-playback-source]').forEach(option=>bindReliableTap(option,()=>{
-        const song=current,source=option.dataset.playbackSource;if(!song)return;close();void selectPlaybackSource(song,source);
+      panel.insertAdjacentHTML('beforeend',`<div class="source-quality">
+        <label for="${ID}-track-quality">优先音质</label>
+        <select id="${ID}-track-quality"></select>
+        <button type="button" data-source-apply>应用</button>
+      </div>`);
+      const select=panel.querySelector('select'),buttons=panel.querySelectorAll('[data-playback-source]');
+      const refreshQuality=()=>{
+        buttons.forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.playbackSource===choice)));
+        const rows=sourceQualityOptions(choice);
+        const preferred=playbackQualityChoice(song,choice)||(XHS_SOURCES[choice]?settings.xhsQuality:choice==='lx-tencent'?s01sQuality():'');
+        select.innerHTML=rows.map(([value,label])=>`<option value="${value}">${esc(label)}</option>`).join('');
+        select.value=rows.some(([value])=>value===preferred)?preferred:rows[0][0];
+        select.disabled=choice==='auto';
+      };
+      buttons.forEach(item=>bindReliableTap(item,()=>{
+        if(choice===item.dataset.playbackSource)return;
+        choice=item.dataset.playbackSource;refreshQuality();
       }));
+      refreshQuality();
+      bindReliableTap(panel.querySelector('[data-source-apply]'),()=>{
+        if(panel.hidden||current!==song||!playbackSourceOptions(song).some(item=>item.id===choice))return;
+        close();void selectPlaybackSource(song,choice,select.value);
+      });
       panel.hidden=false;button.setAttribute('aria-expanded','true');placeFloatingPanel(panel,button,220);
     });
     const outside=e=>{if(!panel.contains(e.target)&&!button.contains(e.target))close();},escape=e=>{if(e.key==='Escape')close();},reposition=()=>{if(!panel.hidden)placeFloatingPanel(panel,button,220);};
@@ -9010,7 +9034,12 @@ ${latest.slice(-1500)}
       #${ID}-source-float>.source-options{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
       #${ID}-source-float button{min-width:0!important;min-height:32px!important;padding:6px 8px!important;border:1px solid var(--picker-line,#ffffff26);border-radius:9px;background:var(--picker-control,#ffffff0d);color:inherit;font:11px/1.4 system-ui!important;cursor:pointer}
       #${ID}-source-float [aria-pressed=true]{border-color:var(--picker-accent,#a8d9ce);background:color-mix(in srgb,var(--picker-accent,#a8d9ce) 14%,transparent)}#${ID}-source-float [data-source-close]{width:24px!important;height:24px!important;min-height:24px!important;padding:0!important;border:0;background:transparent;font-size:18px!important}
-      #${ID}-source-float .source-hint{margin:0!important;font-size:9px!important}
+      #${ID}-source-float .source-quality{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding-top:9px;border-top:1px solid var(--picker-line,#ffffff26)}
+      #${ID}-source-float .source-quality label{grid-column:1/-1;margin:0;color:var(--picker-muted,#b9bac8);font:11px/1.4 system-ui}
+      #${ID}-source-float .source-quality select{appearance:auto!important;box-sizing:border-box;width:100%!important;min-width:0!important;height:34px!important;margin:0!important;padding:0 8px!important;border:1px solid var(--picker-line,#ffffff26)!important;border-radius:9px!important;background:var(--picker-control,#ffffff0d)!important;color:inherit!important;font:12px system-ui!important;cursor:pointer}
+      #${ID}-source-float .source-quality select:disabled{opacity:.65;cursor:default}
+      #${ID}-source-float .source-quality option{color:CanvasText;background:Canvas}
+      #${ID}-source-float [data-source-apply]{padding-inline:14px!important;border-color:var(--picker-accent,#a8d9ce);background:color-mix(in srgb,var(--picker-accent,#a8d9ce) 18%,transparent)}
     </style>`);
   }
   function updateQuickLyricsButton(el=DOC.getElementById(ID)){

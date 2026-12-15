@@ -53,7 +53,7 @@ function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, sa
     ${section('const playlistPlaybackOrigins=', 'function bindDesktopLyrics')}
     ${section('let musicProxyUnavailable=false;','async function gdTransportFetch')}
     ${section('const LX_SOURCES=', 'function parse(text')}
-    return {play,playLxSource,searchMetingSource,cancel:()=>{playbackWanted=false;++playRequest;},playSaved:()=>{playPlaylistAt(savedSongs);return pendingPlay?.promise;},select:(song,source)=>playbackSources.set(song,source),quality:value=>settings.s01sQuality=value,timeline:()=>lyricTimeline};
+    return {play,playLxSource,searchMetingSource,cancel:()=>{playbackWanted=false;++playRequest;},playSaved:()=>{playPlaylistAt(savedSongs);return pendingPlay?.promise;},select:(song,source,quality)=>playbackSources.set(song,{source,quality}),quality:value=>settings.s01sQuality=value,timeline:()=>lyricTimeline};
   `);
   return { ...build({ ...rootExtras, AbortController, setTimeout: delay, clearTimeout }, audio, fetch, enabled, xhs, urls, lyrics, fallback, statuses, resolveGd, playMedia, savedSongs, saves, { now, parse: Date.parse }, offline, countdowns), urls, lyrics, fallback, statuses, saves, countdowns };
 }
@@ -459,4 +459,17 @@ test('a matching lead alone cannot authorize a different recording or missing co
     assert.equal(api.urls.length,0);
     assert.equal(api.statuses.at(-1),'暂时无法播放，请重试或切换音源');
   }
+});
+
+test('per-song source quality overrides leave both X and S defaults intact',async()=>{
+  const requested=[];
+  const api=player(async url=>{
+    if(url.hostname==='tang.api.s01s.cn')return Response.json(payload({song_play_url_sq:'https://test.invalid/sq'}));
+    requested.push(url.searchParams.get('quality'));return resolvedXhs();
+  },true,undefined,undefined,[],{xhs});
+  for(const [source,quality] of [['xhs-qq','standard'],['xhs-netease','lossless'],['xhs-qq',''],['lx-tencent','sq'],['lx-tencent','']]){
+    const song=xhsTrack();api.select(song,source,quality);assert.equal(await api.play(song),true);
+  }
+  assert.deepEqual(requested,['standard','lossless','high']);
+  assert.deepEqual(api.urls.slice(-2).map(item=>item.url),['https://test.invalid/sq','https://cdn.test/default.m4a']);
 });
