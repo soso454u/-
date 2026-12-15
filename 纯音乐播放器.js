@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.173';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.174';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -1552,17 +1552,28 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }
     });
   }
-  function renderDesktopLyrics(words='',index=activeLyricIndex(audio.currentTime),now=audio.currentTime){
+  function renderDesktopLyrics(words='',index=activeLyricIndex(audio.currentTime),now=audio.currentTime,tick=false){
     const el=DOC.getElementById(`${ID}-desktop-lyrics`);if(!el)return;
     const mobile=isMobile(),currentWords=words.trim(),visible=settings.floatingLyrics&&!!currentWords;
     el.classList.toggle('hidden',!visible);
-    if(!visible){stopFloatingLyricAnimation();return;}
+    if(!visible){el._lyricLayout=null;stopFloatingLyricAnimation();return;}
+    // Settings, drag and viewport events always do a full layout. A clock tick only advances the fill.
+    const previous=el._lyricLayout;
+    if(tick&&previous&&previous.row===lyricTimeline[index]&&previous.words===currentWords&&
+       previous.mobile===mobile&&Object.is(previous.duration,audio.duration)){
+      if(previous.textEl?._liveLyric){
+        paintFloatingLyricProgress(previous.textEl,now);
+        scheduleFloatingLyricAnimation(previous.textEl);
+      }
+      return;
+    }
     const lines=currentWords.split('\n',2);
     if(lines.length===1){
       const next=lyricTimeline[index+1]?.lines.find(Boolean);
       if(next)lines.push(next);
     }
     const textEl=el.querySelector('.lyric-text'),text=lines.join('\n'),row=lyricTimeline[index];
+    el._lyricLayout={row,words:currentWords,mobile,duration:audio.duration,textEl};
     const live=!!(settings.lyricLiveColor&&row?.lines[0]===lines[0]);
     if(textEl&&live){
       renderFloatingLyricSegments(textEl,row,lyricTimeline[index+1]?.time,lines);
@@ -2605,20 +2616,24 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   function activeLyricIndex(now){let low=0,high=lyricTimeline.length-1,index=-1;while(low<=high){const mid=(low+high)>>1;if(lyricTimeline[mid].time<=now){index=mid;low=mid+1;}else high=mid-1;}return index;}
   function renderImmersiveLyrics(index,force=false){
     const box=DOC.querySelector(`#${ID} .immersive-lyric`);if(!box)return;
+    const classes=DOC.getElementById(ID)?.classList;
+    if(lyricTimeline.length&&!classes?.contains('immersive')&&!classes?.contains('moonlight-lyrics')){
+      box._active=-2;
+      if(box._timeline&&box._timeline!==lyricTimeline){box.replaceChildren();box._timeline=null;}
+      return;
+    }
     if(box._timeline!==lyricTimeline){
-      box._timeline=lyricTimeline;box._active=-2;box.replaceChildren();
+      box._timeline=lyricTimeline;box._active=-2;box._highlight=null;box.replaceChildren();
       for(const [i,row] of lyricTimeline.entries()){
         const button=DOC.createElement('button');button.type='button';button.className='immersive-line';button.dataset.lyricIndex=String(i);button.setAttribute('aria-label',`跳转到 ${clock(row.time)}`);
         for(const [n,line] of row.lines.entries()){const span=DOC.createElement('span');span.className=n?'lyric-translation':'lyric-original';span.textContent=line;button.appendChild(span);}
         if(!row.lines.length)button.textContent='♪';box.appendChild(button);
       }
     }
-    if(!lyricTimeline.length&&box.textContent!==lyricState)box.textContent=lyricState;
-    const player=DOC.getElementById(ID);const classes=player?.classList;
-    if(!classes?.contains('immersive')&&!classes?.contains('moonlight-lyrics')){box._active=-2;return;}
+    if(!lyricTimeline.length){if(box.textContent!==lyricState)box.textContent=lyricState;return;}
     if(box._active===index&&!force)return;box._active=index;
     box.style.setProperty('--lyric-edge',`${Math.max(0,box.clientHeight/2-22)}px`);
-    [...box.children].forEach((row,i)=>{row.classList.toggle('active',i===index);row.classList.toggle('near',Math.abs(i-index)===1);if(i===index)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');});
+    updateLyricHighlight(box,index,false);
     const row=box.children[Math.max(0,index)];if(row)box.scrollTo({top:row.offsetTop-box.clientHeight/2+row.offsetHeight/2,behavior:ROOT.matchMedia?.('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
   }
   function splitStorybookLyricLines(lines){
@@ -2628,6 +2643,23 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const match=list[0].match(/^([^\u4e00-\u9fff]{3,}?)\s*[（(]([^（）()]*[\u4e00-\u9fff][^（）()]*)[）)]\s*$/);
     if(match)return {main:match[1].trim(),sub:match[2].trim()};
     return {main:list[0],sub:''};
+  }
+  function updateLyricHighlight(box,index,storybook){
+    // Keep the painted index across hidden views, even when scrolling needs to be reset.
+    if(box._highlight===index)return;
+    const changed=new Set();
+    for(const center of [box._highlight,index]){
+      if(center==null)continue;
+      const anchor=Math.max(0,center);
+      for(let i=Math.max(0,anchor-1);i<=anchor+1;i++)changed.add(i);
+    }
+    for(const i of changed){
+      const row=box.children[i];if(!row)continue;
+      row.classList.toggle(storybook?'is-active':'active',i===index);
+      row.classList.toggle(storybook?'is-near':'near',storybook&&index<0?i<=1:Math.abs(i-index)===1);
+      if(i===index)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
+    }
+    box._highlight=index;
   }
   function renderStorybookLyrics(el,index,force=false){
     if(!el||(!el.classList?.contains('skin-mint')&&!el.classList?.contains('skin-musicbox')))return;
@@ -2642,7 +2674,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       return;
     }
     if(box._timeline!==lyricTimeline){
-      box._timeline=lyricTimeline;box._active=-2;box.replaceChildren();
+      box._timeline=lyricTimeline;box._active=-2;box._highlight=null;box.replaceChildren();
       for(const [i,row] of lyricTimeline.entries()){
         const button=DOC.createElement('button');button.type='button';button.className='selene-storybook-lyric-line';button.dataset.lyricIndex=String(i);button.setAttribute('aria-label',`跳转到 ${clock(row.time)}`);
         const {main,sub}=splitStorybookLyricLines(row.lines);
@@ -2656,11 +2688,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(box._active===focusIdx&&!force)return;
     box._active=focusIdx;
     box.style.setProperty('--storybook-lyric-pad',`${Math.max(10,Math.round(box.clientHeight/2-20))}px`);
-    [...box.children].forEach((row,i)=>{
-      row.classList.toggle('is-active',i===focusIdx);
-      row.classList.toggle('is-near',focusIdx<0?i<=1:Math.abs(i-focusIdx)===1);
-      if(i===focusIdx)row.setAttribute('aria-current','true');else row.removeAttribute('aria-current');
-    });
+    updateLyricHighlight(box,focusIdx,true);
     const row=box.children[anchorIdx];
     if(row&&typeof box.scrollTo==='function'){
       box.scrollTo({top:Math.max(0,row.offsetTop-box.clientHeight/2+row.offsetHeight/2),behavior:ROOT.matchMedia?.('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
@@ -2681,7 +2709,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const time=el.querySelector('.selene-winter-time');
       if(time){paintText(time.firstElementChild,clock(shownNow));paintText(time.lastElementChild,clock(usableDuration?duration:0));}
       const preview=el.querySelector('.selene-winter-queue-lyric');
-      if(preview)preview.textContent=audio.ended?'':lyricTimeline[index]?.lines?.find(Boolean)||'';
+      if(preview)paintText(preview,audio.ended?'':lyricTimeline[index]?.lines?.find(Boolean)||'');
       const activeRow=el.dataset.velvetSection==='queue'&&el.classList.contains('velvet-library')&&current&&queue[queueIndex]?.id===current.id?
         el.querySelector(`.list [data-i="${queueIndex}"]`):null;
       const previousRow=el.querySelector('.list [aria-current="true"]');
@@ -2706,7 +2734,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }
     }
     const active=lyricTimeline[index],words=audio.ended?'':active?.lines?.filter(Boolean).join('\n')||'';
-    currentLyricWords=words;paintText(el.querySelector('.lyrics'),words||(lyricTimeline.length?'♪':lyricState));renderStorybookLyrics(el,index);renderImmersiveLyrics(audio.ended?-1:index);renderDesktopLyrics(words,index,now);maybeMidSongCompanion();const companionLine=DOC.querySelector(`#${ID}-companion .companion-song`);if(companionLine){const song=companionSongContext();paintText(companionLine,`♫ ${song.song}${song.lyric?` · ${song.lyric}`:''}`);}
+    currentLyricWords=words;paintText(el.querySelector('.lyrics'),words||(lyricTimeline.length?'♪':lyricState));renderStorybookLyrics(el,index);renderImmersiveLyrics(audio.ended?-1:index);renderDesktopLyrics(words,index,now,true);maybeMidSongCompanion();const companionLine=DOC.querySelector(`#${ID}-companion .companion-song`);if(companionLine){const song=companionSongContext();paintText(companionLine,`♫ ${song.song}${song.lyric?` · ${song.lyric}`:''}`);}
     updateMediaPosition();
   }
   const mediaText = code => ({1:'MEDIA_ERR_ABORTED：音频加载被中止',2:'MEDIA_ERR_NETWORK：加载音频时发生网络错误',3:'MEDIA_ERR_DECODE：浏览器无法解码音频',4:'MEDIA_ERR_SRC_NOT_SUPPORTED：音频地址或格式不受支持'})[code] || '未知音频错误';

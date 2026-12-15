@@ -173,3 +173,41 @@ test('GD lyrics still load after 50 recent requests when GD accepts the request'
   let calls=0;const api=lyrics(async()=>{calls++;return ok({lyric:'[00:01]available'});},{times:Array(50).fill(Date.now()),until:0});
   const result=await api.resolveLyrics(song);assert.equal(calls,1);assert.equal(result.original,'[00:01]available');
 });
+
+test('hidden lyrics build no rows and seeking only updates the two highlight neighborhoods',()=>{
+  let visible=false,writes=0;
+  const box={children:[],style:{setProperty(){}},replaceChildren(){this.children=[];},appendChild(row){this.children.push(row);},scrollTo(){}};
+  const DOC={querySelector:()=>box,getElementById:()=>({classList:{contains:()=>visible}}),
+    createElement:()=>({dataset:{},appendChild(){},classList:{toggle(){writes++;}},
+      setAttribute(name){if(name==='aria-current')this.active=true;},removeAttribute(){this.active=false;}})};
+  const timeline=Array.from({length:500},(_,time)=>({time,lines:[String(time)]}));
+  const render=new Function('DOC','lyricTimeline',`const ID='test',ROOT={},clock=String;
+    ${section('function renderImmersiveLyrics','function paintTime')};return (index,force,next)=>{if(next)lyricTimeline=next;renderImmersiveLyrics(index,force);};`)(DOC,timeline);
+  render(1);assert.equal(box.children.length,0);
+  visible=true;render(1);assert.equal(box.children.length,500);
+  assert.equal(box.children[1].active,true);
+  visible=false;render(123);writes=0;
+  visible=true;render(450);
+  assert.equal(writes,12);
+  assert.deepEqual(box.children.filter(row=>row.active),[box.children[450]]);
+  render(450,true);assert.equal(writes,12);
+  render(-1);assert.equal(box.children.some(row=>row.active),false);
+  visible=false;render(0,false,[{time:0,lines:['new']}]);
+  assert.equal(box.children.length,0);
+  visible=true;render(0);
+  assert.equal(box.children.length,1);
+  assert.equal(box.children[0].active,true);
+});
+
+test('floating lyric ticks reuse layout but a resize or a new line measures again',()=>{
+  let reads=0;
+  const text={style:{}},el={classList:{toggle(){}},style:{setProperty(){},removeProperty(){}},
+    querySelector:()=>text,getBoundingClientRect(){reads++;return {height:30};}};
+  const render=new Function('DOC',`const ID='test',ROOT={},audio={duration:100},settings={floatingLyrics:true,desktopPosition:{}},
+    isMobile=()=>false,stopFloatingLyricAnimation=()=>{},lyricTimeline=[{lines:['same']},{lines:['same']}];
+    ${section('function renderDesktopLyrics','function gdSong')};return renderDesktopLyrics;`)({getElementById:()=>el});
+  for(let n=0;n<20;n++)render('same',0,n/4,true);
+  assert.equal(reads,1);
+  render('same',0,5);assert.equal(reads,2);
+  render('same',1,6,true);assert.equal(reads,3);
+});
