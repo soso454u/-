@@ -29,17 +29,19 @@ test('pointer release restores normal painting after the final transform',()=>{
 });
 
 test('main window dragging skips repeated transform writes at the same position',()=>{
+  let reads=0;
   const transforms=[],head={setPointerCapture(){},releasePointerCapture(){}};
   const player={
     style:{setProperty(name,value){if(name==='transform')transforms.push(value);},removeProperty(){}},
     querySelector:selector=>selector==='.selene-player-head'?head:null,
-    querySelectorAll:()=>[],getBoundingClientRect:()=>({left:100,top:100,width:300,height:500}),
+    querySelectorAll:()=>[],getBoundingClientRect(){reads++;return {left:100,top:100,width:300,height:500};},
   };
-  const bind=new Function('ROOT','DOC','ID','settings','refreshStableMobileViewport','isMobile','save',`${section('function bindAdaptiveWindow','function syncFloatingPanelThemes')};return bindAdaptiveWindow;`)(
+  const bind=new Function('ROOT','DOC','ID','settings','refreshStableMobileViewport','isMobile','persistSettings',`${section('function bindAdaptiveWindow','function syncFloatingPanelThemes')};return bindAdaptiveWindow;`)(
     {innerWidth:1000,innerHeight:800},{getElementById:()=>({})},'safe-music-player',{windowPinned:false},()=>{},()=>false,()=>{},
   );
   bind(player);head.onpointerdown(pointer(110,110));
   head.onpointermove(pointer(160,170));head.onpointermove(pointer(160,170));
   assert.equal(transforms.length,1);
   head.onpointerup(pointer(160,170));
+  assert.equal(reads,1);
 });

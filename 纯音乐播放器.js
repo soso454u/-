@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.178';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.179';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -1100,8 +1100,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       #${ID} .playlist-select i{background:color-mix(in srgb,var(--smp-control-bg) 75%,transparent)!important;border-color:var(--smp-control-border)!important}
       #${ID} img[data-result-cover]{border:0!important;outline:0!important;box-shadow:none!important}
       :is(#${ID},#${ID}-companion) img:is(:not([data-artwork-ready]),:not([src]),[src=""]){visibility:hidden!important}
-      #${ID} .pointer-interacting{transition:none!important;contain:layout paint style;will-change:transform,left,top,width,height!important}
-      #${ID}.pointer-interacting:after{opacity:.16!important;filter:blur(14px) saturate(1.1)!important}
       #${ID}.pointer-interacting,#${ID}.pointer-interacting>.selene-player-head,#${ID}.pointer-interacting>.body,#${ID}.pointer-interacting button,#${ID}.pointer-interacting input{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
       @media(max-width:480px),(max-width:1024px) and (hover:none) and (pointer:coarse){
         #${ID}:not(.mini){height:clamp(520px,calc(var(--selene-stable-vh,100vh) * .80),640px)!important;max-height:calc(var(--selene-stable-vh,100vh) - 12px)!important;overflow:hidden!important}
@@ -2694,7 +2692,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
   }
   function paintTime(){
-    const el=DOC.getElementById(ID);if(!el||el.classList.contains('pointer-interacting'))return;
+    const el=DOC.getElementById(ID);if(!el)return;
+    if(el.classList.contains('pointer-interacting')){el._timePaintPending=true;return;}
+    el._timePaintPending=false;
     const preparing=audioPriming||pendingPlaybackSelection,duration=preparing?songDuration(current):audio.duration,now=resumePoint?.song===current?resumePoint.position:preparing?0:audio.currentTime,usableDuration=Number.isFinite(duration)&&duration>0,progress=el.querySelector('.progress');
     const value=usableDuration?Math.round(now/duration*1000):0;
     if(!progressSeeking&&Number(progress.value)!==value)progress.value=value;
@@ -6957,11 +6957,18 @@ ${latest.slice(-1500)}
       }
       ${winter} .volume input[type=range]{--winter-slider-wave:var(--winter-volume-wave);--winter-slider-thumb:${winterArt('usagi_lay')}}
       ${winter} :is(.controls,.volume) input[type=range]::-webkit-slider-runnable-track{
-        height:16px!important;border-radius:0!important;background:var(--winter-slider-wave) center/100% 100% no-repeat!important;
+        height:16px!important;border-radius:0!important;box-shadow:none!important;border:0!important;background:var(--winter-slider-wave) center/100% 100% no-repeat!important;
       }
       ${winter} :is(.controls,.volume) input[type=range]::-moz-range-track{
         height:16px!important;background:var(--winter-slider-wave) center/100% 100% no-repeat!important;
       }
+      ${winter} .controls input.progress[type=range]{
+        appearance:none!important;-webkit-appearance:none!important;background:transparent!important;
+        border:0!important;box-shadow:none!important;filter:none!important;
+        -webkit-tap-highlight-color:transparent!important;user-select:none!important;-webkit-user-select:none!important;
+      }
+      ${winter} .controls input.progress::before,${winter} .controls input.progress::after{content:none!important}
+      ${winter} .controls input.progress:focus-visible{outline:1px dashed var(--winter-ink)!important;outline-offset:2px}
       ${winter} .controls .progress::-moz-range-progress{background:none!important}
       ${winter} :is(.controls,.volume) input[type=range]::-webkit-slider-thumb{
         width:28px!important;height:23px!important;margin-top:-3.5px!important;opacity:1!important;
@@ -8081,7 +8088,7 @@ ${latest.slice(-1500)}
       if(!active||DOC.hidden||motion?.matches||event?.type==='emptied'){
         stopFrames();releaseAnalysis();return;
       }
-      if(!player.classList.contains('orbit-playing')||player.matches('.hidden,.mini,.immersive,.moonlight-lyrics,.moonlight-library')){
+      if(!player.classList.contains('orbit-playing')||player.matches('.hidden,.mini,.immersive,.moonlight-lyrics,.moonlight-library,.pointer-interacting')){
         stopFrames();return;
       }
       if(drawDust&&!frame)frame=ROOT.requestAnimationFrame(tick);
@@ -8477,7 +8484,10 @@ ${latest.slice(-1500)}
       #${ID}:not(.mini){min-width:min(320px,calc(100vw - 12px))!important;min-height:min(280px,calc(100vh - 12px))!important}
       #${ID}.mini>.settings-panel[style]{display:none!important;visibility:hidden!important;pointer-events:none!important}
       #${ID}.pointer-interacting{transition:none!important;will-change:transform!important}
-      #${ID}.pointer-interacting *{transition:none!important}
+      #${ID}.pointer-interacting::before,#${ID}.pointer-interacting::after,
+      #${ID}.pointer-interacting :is(.selene-orbit-disc,.selene-orbit-disc img,.winter-trio>span,.selene-musicbox-spark,.immersive-cover),
+      #${ID}.pointer-interacting :is(.selene-orbit-disc,.cover-glass)::before,
+      #${ID}.pointer-interacting :is(.selene-orbit-disc,.cover-glass)::after{animation-play-state:paused!important}
       #${ID}:not(.mini)>.selene-player-head>.lyrics-tools{display:inline-flex!important;align-items:center!important;flex:0 0 62px!important;width:62px!important;height:30px!important;gap:0!important;overflow:hidden!important;padding:0!important;position:relative!important;z-index:35!important;touch-action:manipulation}
       #${ID}:not(.mini)>.selene-player-head>.lyrics-tools>button{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 30px!important;width:30px!important;min-width:30px!important;height:28px!important;min-height:28px!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;transform:none!important;background:transparent!important;color:inherit!important;font:600 13px/1 system-ui!important;pointer-events:auto!important;touch-action:manipulation!important}
       #${ID} .lyrics-tools>button::before,#${ID} .lyrics-tools>button::after{content:none!important;display:none!important}
@@ -8835,7 +8845,7 @@ ${latest.slice(-1500)}
     }
   }
   function events(){
-    const player=DOC.getElementById(ID);hardenResizeInteractions(player);ensureCleanLibraryLayout(player);bindOrbitStyle(player);companionColorScheme?.addEventListener?.('change',syncCompanionAppearance);companionColorScheme?.addEventListener?.('change',syncFloatingPanelThemes);optimizeWindowInteractions(player,undefined,paintTime);setupMediaSession();
+    const player=DOC.getElementById(ID);hardenResizeInteractions(player);ensureCleanLibraryLayout(player);bindOrbitStyle(player);companionColorScheme?.addEventListener?.('change',syncCompanionAppearance);companionColorScheme?.addEventListener?.('change',syncFloatingPanelThemes);optimizeWindowInteractions(player,undefined,()=>{if(player._timePaintPending)paintTime();});setupMediaSession();
     for(const event of ['playing','pause','waiting','ended','emptied','error'])audio.addEventListener(event,syncOrbitMotion);
     bindMoonlightStyle(player);
     bindVelvetStyle(player);
@@ -8877,21 +8887,22 @@ ${latest.slice(-1500)}
       const x=Math.max(view.left+6,Math.min(Math.max(view.left+6,view.left+view.width-w-6),left)),y=Math.max(view.top+6,Math.min(Math.max(view.top+6,view.top+view.height-h-6),top));
       el.style.setProperty('left',`${x}px`,'important');el.style.setProperty('top',`${y}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');
       if(resize){el.style.setProperty('width',`${w}px`,'important');el.style.setProperty('height',`${h}px`,'important');}
+      return {left:x,top:y,right:x+w,bottom:y+h,view};
     };
-    const persist=(resized=false)=>{
-      const rect=el.getBoundingClientRect(),view=viewport();
+    const persist=(resized=false,rect=el.getBoundingClientRect())=>{
+      const view=rect.view||viewport();
       if(resized)settings.windowSize={width:Math.round(rect.width),height:Math.round(rect.height)};
       settings.position={right:Math.max(0,Math.round((ROOT.innerWidth||view.left+view.width)-rect.right)),bottom:Math.max(0,Math.round((ROOT.innerHeight||view.top+view.height)-rect.bottom))};
       if(isMobile())settings.mobilePosition={left:Math.round(rect.left),top:Math.round((rect.top-view.top)/view.height*100)};
-      save();
+      persistSettings();
     };
     const head=el.querySelector('.selene-player-head');let drag=null;
     head.onpointerdown=e=>{
       if(drag||settings.windowPinned||e.target.closest('button,.lyrics-tools')||(e.pointerType==='mouse'&&e.button!==0))return;
       const rect=el.getBoundingClientRect();
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,width:rect.width,height:rect.height,view:viewport(),dx:0,dy:0,moved:false};
-      // Freeze the starting anchor before changing rendering or applying a transform.
-      place(rect.left,rect.top,rect.width,rect.height);head.setPointerCapture?.(e.pointerId);e.preventDefault();
+      // Keep the existing anchor during movement. Only commit layout on release.
+      head.setPointerCapture?.(e.pointerId);e.preventDefault();
     };
     head.onpointermove=e=>{
       if(!drag||e.pointerId!==drag.id)return;
@@ -8905,8 +8916,11 @@ ${latest.slice(-1500)}
       if(!drag||e?.pointerId!==undefined&&e.pointerId!==drag.id)return;
       const state=drag;drag=null;
       // Commit the painted position while transitions remain disabled. Never resize on drag.
-      place(state.left+state.dx,state.top+state.dy,state.width,state.height);el.style.removeProperty('transform');
-      try{head.releasePointerCapture?.(state.id);}catch{}if(state.moved)persist();
+      if(state.moved){
+        const rect=place(state.left+state.dx,state.top+state.dy,state.width,state.height);
+        el.style.removeProperty('transform');persist(false,rect);
+      }
+      try{head.releasePointerCapture?.(state.id);}catch{}
     };
     head.onpointerup=endDrag;head.onpointercancel=endDrag;head.onlostpointercapture=endDrag;
     let resize=null;
@@ -9428,7 +9442,6 @@ ${latest.slice(-1500)}
     title.onpointerdown=e=>{
       if(gesture||(e.pointerType==='mouse'&&e.button!==0))return;
       const rect=el.getBoundingClientRect();gesture={id:e.pointerId,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,width:rect.width,height:rect.height,view:viewport(),dx:0,dy:0,long:false,timer:ROOT.setTimeout(()=>{if(gesture)gesture.long=true;},240)};
-      el.style.setProperty('left',`${rect.left}px`,'important');el.style.setProperty('top',`${rect.top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');
       title.setPointerCapture?.(e.pointerId);e.preventDefault();e.stopPropagation();
     };
     title.onpointermove=e=>{
@@ -9446,9 +9459,10 @@ ${latest.slice(-1500)}
       if(state.long){
         // A cancelled gesture keeps the last painted position instead of snapping back.
         const view=viewport(),left=Math.max(view.left+6,Math.min(Math.max(view.left+6,view.left+view.width-state.width-6),state.left+state.dx)),top=Math.max(view.top+6,Math.min(Math.max(view.top+6,view.top+view.height-state.height-6),state.top+state.dy));
-        el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.removeProperty('transform');
+        el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');
+        el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');el.style.removeProperty('transform');
         settings.position={right:Math.max(0,Math.round((ROOT.innerWidth||view.left+view.width)-left-state.width)),bottom:Math.max(0,Math.round((ROOT.innerHeight||view.top+view.height)-top-state.height))};
-        if(isMobile())settings.mobilePosition={left:Math.round(left),top:Math.round((top-view.top)/view.height*100)};save();
+        if(isMobile())settings.mobilePosition={left:Math.round(left),top:Math.round((top-view.top)/view.height*100)};persistSettings();
       }else if(!cancelled)activateMini?.call(title,{stopPropagation(){}});
       try{title.releasePointerCapture?.(state.id);}catch{}
     };
