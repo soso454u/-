@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.176';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.177';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -3221,6 +3221,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   const LX_SOURCES={tencent:{code:'tx',id:/^(?=[a-z0-9]*[a-z])[a-z0-9]{14}$/i},netease:{code:'wy',id:/^\d{1,20}$/},kugou:{code:'kg',id:/^[a-f0-9]{32}$/i}};
   const S01S_URL_API='https://tang.api.s01s.cn/music_open_api.php';
   const S01S_QUALITIES={auto:{label:'默认',field:'song_play_url'},standard:{label:'标准',field:'song_play_url_standard'},hq:{label:'高音质',field:'song_play_url_hq'},sq:{label:'SQ 无损',field:'song_play_url_sq'},pq:{label:'PQ',field:'song_play_url_pq'}};
+  const SOURCE_UI_NAMES={auto:'自动',joox:'GD·JOOX',netease:'GD·网易云','xhs-netease':'X·网易云','xhs-qq':'X·QQ','lx-tencent':'S·QQ'};
   const XHS_SOURCES={
     'xhs-netease':{label:'巡回寺网易云',platform:'netease',path:'NetEaseMusic',setting:'xhsNetease'},
     'xhs-qq':{label:'巡回寺 QQ',platform:'tencent',path:'QQMusic',setting:'xhsQQ'},
@@ -5235,7 +5236,7 @@ ${latest.slice(-1500)}
           <div class="selene-winter-themes" role="group" aria-label="手账配色">${Object.entries(WINTER_THEMES).map(([theme,label])=>`<button type="button" data-winter-theme="${theme}"><i aria-hidden="true"></i>${label}</button>`).join('')}</div>
           <label class="setting-toggle"><span>歌词伴舞</span><input type="checkbox" name="winterDancers"></label>
           <label class="setting-toggle"><span>飞鼠贴纸</span><input type="checkbox" name="winterMomonga"></label>
-          <label class="setting-field"><span>S01S 优先音质</span><select name="s01sQuality">${Object.entries(S01S_QUALITIES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
+          <label class="setting-field"><span>${SOURCE_UI_NAMES['lx-tencent']} 优先音质</span><select name="s01sQuality">${Object.entries(S01S_QUALITIES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
         </fieldset>
         <fieldset class="set-card selene-storybook-options selene-musicbox-options"><legend>八音盒调音台</legend>
           <div class="selene-storybook-set-head"><div><b>八音盒调音台</b><small>配色主题、按键音效、屋檐形态与窗口尺寸</small></div><img src="${musicboxAsset('settings-banner')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></div>
@@ -5258,11 +5259,11 @@ ${latest.slice(-1500)}
         </fieldset>
         <div class="set-grid">
           <label class="set-card setting-field"><span>搜索入口</span><select name="searchMode">${Object.entries(SEARCH_MODES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select><small>用于播放器搜索框，切换后立即生效。</small></label>
-          <label class="set-card setting-field"><span>GD 搜索音源</span><select name="searchSource"><option value="auto">自动 · 网易云 → JOOX</option>${GD_SOURCES.map(source=>`<option value="${source}">${GD_SOURCE_LABELS[source]}</option>`).join('')}</select><small>此处只选择搜索来源。播放默认自动回退；播放键左侧的双箭头图标可单独切换当前歌曲音源。</small></label>
-          <label class="set-card setting-toggle"><span>巡回寺网易云</span><input type="checkbox" name="xhsNetease"></label>
-          <label class="set-card setting-toggle"><span>巡回寺 QQ</span><input type="checkbox" name="xhsQQ"></label>
-          <label class="set-card setting-field"><span>巡回寺优先音质</span><select name="xhsQuality"><option value="high">高音质</option><option value="standard">标准</option><option value="lossless">无损</option></select><small>自动顺序为 GD 网易云 → 巡回寺网易云 → 巡回寺 QQ → S01S → JOOX，跳过已关闭的音源。取址时会向巡回寺发送歌曲 ID 或歌名和歌手。</small></label>
-          <label class="set-card setting-toggle"><span>S01S 第三方备用音源（QQ）</span><input type="checkbox" name="lxMusicEnabled"></label>
+          <label class="set-card setting-field"><span>GD 搜索音源</span><select name="searchSource"><option value="auto">自动 · ${SOURCE_UI_NAMES.netease} → ${SOURCE_UI_NAMES.joox}</option>${GD_SOURCES.map(source=>`<option value="${source}">${SOURCE_UI_NAMES[source]}</option>`).join('')}</select><small>此处只选择搜索来源。播放默认自动回退；播放键左侧的双箭头图标可单独切换当前歌曲音源。</small></label>
+          <label class="set-card setting-toggle"><span>${SOURCE_UI_NAMES['xhs-netease']}</span><input type="checkbox" name="xhsNetease"></label>
+          <label class="set-card setting-toggle"><span>${SOURCE_UI_NAMES['xhs-qq']}</span><input type="checkbox" name="xhsQQ"></label>
+          <label class="set-card setting-field"><span>X 优先音质</span><select name="xhsQuality"><option value="high">高音质</option><option value="standard">标准</option><option value="lossless">无损</option></select><small>X 代表巡回寺，S 代表 S01S。两条 X 线路共用音质设置，取址时会向巡回寺发送歌曲 ID 或歌名和歌手。</small></label>
+          <label class="set-card setting-toggle"><span>${SOURCE_UI_NAMES['lx-tencent']}</span><input type="checkbox" name="lxMusicEnabled"></label>
           <label class="set-card setting-toggle"><span>自动读取推荐</span><input type="checkbox" name="auto"></label>
           <label class="set-card setting-field"><span>推荐歌曲去重</span><select name="recommendationMode">${recommendationOptions}</select><small>智能模式参考最近播放的 30 首，连续跳过两次后放行，正在播放的歌不中断。严格模式检查最近 30 个推荐楼层。手动读取始终放行。</small></label>
           <section class="set-card setting-field selene-recommend-prompt">
@@ -8972,7 +8973,7 @@ ${latest.slice(-1500)}
       if(!panel.hidden){close();return;}if(!current)return;
       syncFloatingPanelThemes();
       const choice=playbackSourceChoice(current);
-      const names={auto:'自动',joox:'JOOX',netease:'网易云 1','xhs-netease':'网易云 2','xhs-qq':'QQ 1','lx-tencent':'QQ 2'};
+      const names=SOURCE_UI_NAMES;
       const order=Object.keys(names);
       const options=playbackSourceOptions(current).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
       const quality=playbackLabel(current).match(/\d+\s*kbps/i)?.[0];
@@ -8981,9 +8982,9 @@ ${latest.slice(-1500)}
         <div class="source-options">${options.map(({id,label})=>`<button type="button" title="${esc(label)}" data-playback-source="${id}" aria-pressed="${choice===id}">${names[id]||esc(label)}</button>`).join('')}</div>`;
       panel.querySelector('[data-source-close]').onclick=close;
       if(settings.lxMusicEnabled){
-        const qualityPanel=DOC.createElement('div');qualityPanel.className='source-options';qualityPanel.setAttribute('role','group');qualityPanel.setAttribute('aria-label','S01S 音质');
+        const qualityPanel=DOC.createElement('div');qualityPanel.className='source-options';qualityPanel.setAttribute('role','group');const qualityTitle=names['lx-tencent']+' 音质';qualityPanel.setAttribute('aria-label',qualityTitle);
         qualityPanel.innerHTML=Object.entries(S01S_QUALITIES).map(([quality,info])=>`<button type="button" data-s01s-quality="${quality}" aria-pressed="${s01sQuality()===quality}">${esc(info.label)}</button>`).join('');
-        const heading=DOC.createElement('small');heading.textContent='QQ 2 音质';panel.append(heading,qualityPanel);
+        const heading=DOC.createElement('small');heading.textContent=qualityTitle;panel.append(heading,qualityPanel);
         qualityPanel.querySelectorAll('[data-s01s-quality]').forEach(option=>bindReliableTap(option,()=>{
           const song=current;if(!song)return;close();void selectS01SQuality(song,option.dataset.s01sQuality);
         }));
