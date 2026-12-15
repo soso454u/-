@@ -273,7 +273,8 @@ test('missing HQ plays standard before GD, and the next song still prefers HQ',a
   })),true,()=>assert.fail('GD should not be needed'));
   api.quality('hq');
   await api.play({...qqSong(),lxSearch:true});
-  assert.match(api.statuses.at(-1),/标准/);
+  assert.match(api.urls.at(-1).label,/标准/);
+  assert.equal(api.statuses.at(-1),'正在播放');
   await api.play({...qqSong(),lxSearch:true});
   assert.equal(calls,2);
   assert.deepEqual(api.urls.map(x=>x.url),['https://cdn.test/standard','https://cdn.test/hq']);
@@ -374,7 +375,8 @@ test('manual QQ rejects numeric IDs, wrong artists and live versions, preserves 
   assert.equal(await api.play(song),true);assert.equal(await api.play(song),true);
   assert.deepEqual(calls.map(x=>x.id),[undefined,songId,songId]);
   assert.equal(song.audio,undefined);assert.equal(song.cover,'original');
-  assert.match(api.statuses.at(-1),/巡回寺 QQ · AAC 320kbps/);
+  assert.match(api.urls.at(-1).label,/巡回寺 QQ · AAC 320kbps/);
+  assert.equal(api.statuses.at(-1),'正在播放');
   assert.equal(api.urls[0].isolated,false);assert.equal(api.urls[0].options.streamFallback,true);
   assert.notEqual(api.urls[0].url,api.urls[1].url);assert.deepEqual(api.fallback,[]);
 });
@@ -430,4 +432,31 @@ test('Xunhuisi fills missing cover and aligned translation without replacing mat
   await api.play(song);
   assert.equal(song.cover,'https://test.invalid/cover');
   assert.deepEqual(api.timeline()[0].lines,['备用歌词','翻译']);
+});
+
+test('微醺夜 falls back from Netease 403 to QQ with complete LRC credits and short status',async()=>{
+  const song={source:'netease',gdSource:'netease',mediaId:'2072622250',title:'微醺夜',artist:'Veena / 怼怼 / 艾纳德',duration:191};
+  const api=player(async url=>{
+    if(url.pathname.includes('NetEase'))return Response.json({code:403});
+    if(url.searchParams.has('name'))return Response.json({code:200,data:[
+      {name:'微醺夜',singer:'其他歌手',mid:songId},
+      {name:'微醺夜',singer:'Veena',mid:'000GhG5d2tSWRA'},
+    ]});
+    return resolvedXhs({title:'微醺夜',singer:'Veena',lyric:'[ti:微醺夜]\n[ar:Veena/怼怼/艾纳德]\n[00:01]微醺夜'});
+  },false,()=>{throw Error('Failed to fetch');},undefined,[],{xhs});
+  assert.equal(await api.play(song),true);
+  assert.equal(song.qqMid,'000GhG5d2tSWRA');
+  assert.equal(api.urls.length,1);
+  assert.equal(api.statuses.at(-1),'正在播放');
+  assert.doesNotMatch(api.statuses.join(' '),/网易云|QQ|巡回寺|Failed to fetch|403/);
+});
+
+test('a matching lead alone cannot authorize a different recording or missing co-artists',async()=>{
+  for(const [title,lyric] of [['微醺夜',''],['微醺夜','[ar:Veena/其他歌手]'],['微醺夜 (Live)','[ar:Veena/怼怼/艾纳德]']]){
+    const song={...qqSong(),title:'微醺夜',artist:'Veena / 怼怼 / 艾纳德'};
+    const api=player(async()=>resolvedXhs({title,singer:'Veena',lyric}),false,undefined,undefined,[],{xhs});
+    api.select(song,'xhs-qq');await api.play(song);
+    assert.equal(api.urls.length,0);
+    assert.equal(api.statuses.at(-1),'暂时无法播放，请重试或切换音源');
+  }
 });

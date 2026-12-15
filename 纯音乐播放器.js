@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.175';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.176';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -1249,8 +1249,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const player=DOC.getElementById(ID),el=player?.querySelector('.status');if(!el)return;
     el.textContent=persistent?'':x;
     const source=player.querySelector('.selene-winter-source');
-    if(source)source.textContent=current&&/^正在播放(?:\s*·|$)/.test(x)?
-      `♪ ${x==='正在播放'?`正在播放 · ${playbackLabel(current)}`:x}`:'';
+    if(source)source.textContent=current&&x==='正在播放'?x:'';
     el.classList.toggle('status-alert',!!el.textContent&&!/^(正在播放|已暂停|就绪)$/.test(String(x)));el.setAttribute('role','status');
     let notice=player.querySelector('.selene-playback-notice');
     if(!persistent){notice?.remove();return;}
@@ -1261,7 +1260,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     countdown.setAttribute('aria-live','off');notice.append(countdown);
     const update=()=>{
       const seconds=Math.max(0,Math.ceil((retryAt-Date.now())/1000));
-      countdown.textContent=seconds?`。S01S 冷却剩余 ${seconds} 秒`:'。S01S 冷却已结束';
+      countdown.textContent=seconds?`。冷却剩余 ${seconds} 秒`:'。冷却已结束';
       if(!seconds){ROOT.clearInterval(playbackNoticeTimer);playbackNoticeTimer=0;}
     };
     if(Date.now()<retryAt)playbackNoticeTimer=ROOT.setInterval(update,1000);
@@ -2720,7 +2719,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(mTime){paintText(mTime.firstElementChild,clock(shownNow));paintText(mTime.lastElementChild,clock(usableDuration?duration:0));}
       const mSrc=el.querySelector('.selene-musicbox-source');
       if(mSrc){
-        const srcText=current?(audio.dataset?.seleneXhsSource||GD_SOURCE_LABELS[current.gdSource||current.source]||(current.source==='direct'?'直链':current.source==='tencent'?'QQ音乐':current.source==='kugou'?'酷狗':'')||''):'';
+        const srcText=current&&playbackPhase==='playing'&&!audio.paused?'正在播放':'';
         if(mSrc.textContent!==srcText)mSrc.textContent=srcText;
       }
     }
@@ -2794,7 +2793,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(disposed||!playbackWanted||!current)return;
     failedPlaybackUrls.add(url);
     if(playbackRecoveryCount++<1){setStatus('音源持续无进度，正在切换备用源…');void play(current,true);}
-    else{clearFailedPlayback();const detail=mediaDetail(error);setStatus(detail,true);toast('warning',detail);}
+    else{clearFailedPlayback();const detail='播放中断，请重试或切换音源';setStatus(detail,true);toast('warning',detail);}
   }
   function playUrl(url,label='音源',isolated=false,{resume=false,isActive=()=>true,expectedDuration=0,streamFallback=false,blobRetry=false}={}){
     if(!isActive())return Promise.reject(Object.assign(Error('播放已取消'),{name:'AbortError'}));
@@ -2825,7 +2824,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       let playPending=false,interrupted=false,recovered=false,stage='';
       const showStage=message=>{
         if(streamFallback&&!isolated&&!settled&&message!==stage){
-          stage=message;setStatus(`${label} · ${stage}`);
+          stage=message;setStatus(stage);
         }
       };
       let attempt=0;
@@ -3327,7 +3326,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function findLxSongId(song,platform,isActive=()=>true,excludedId=''){
     const known=knownLxSongId(song,platform);if(known&&known!==excludedId)return known;
-    setStatus('S01S · 正在匹配 QQ 歌曲…');
+    setStatus('正在匹配歌曲…');
     if(!getSongTitle(song))throw Error('S01S 匹配需要歌曲名');
     const qqPlaylist=platform==='tencent'&&song.source==='tencent'&&!song.lxSearch;
     // Preserve v2.10.146 provider preference; a miss still proceeds to the other services.
@@ -3369,7 +3368,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     checkLxCooldown();
     const quality=s01sQuality(),request=new URL(S01S_URL_API);
     request.search=new URLSearchParams({mid:songId});
-    setStatus('S01S · 正在获取播放地址…');
+    setStatus('正在获取播放地址…');
     const {response,data}=await requestLxJson(request,6500);
     if(!isActive())return null;
     if(response.status===429||Number(data?.code)===429){
@@ -3463,6 +3462,23 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(owner?.cancelLookup===cancel)delete owner.cancelLookup;
     }
   }
+  // QQ can credit only the lead in both responses. A partial match may be
+  // looked up, but playback still requires the complete LRC artist credit.
+  function xhsLeadMatch(item,song){
+    const wanted=artistParts(getSongArtist(song)),found=artistParts(getSongArtist(item));
+    return wanted.length>1&&found.length===1&&found[0]===wanted[0]&&
+      Number.isFinite(scoreS01sHit({title:getSongTitle(item),artist:getSongArtist(song)},song));
+  }
+  function xhsRecordingMatches(data,song,platform,byId){
+    const {title,singer}=data;
+    if(typeof title!=='string'||!title.trim()||typeof singer!=='string'||!singer.trim())return false;
+    const item={title,artist:singer};
+    if(byId&&!artistParts(getSongArtist(song)).length)return Number.isFinite(scoreRecommendationHit(item,song));
+    if(Number.isFinite(scoreS01sHit(item,song)))return true;
+    if(platform!=='tencent'||!xhsLeadMatch(item,song)||typeof data.lyric!=='string')return false;
+    const credits=data.lyric.match(/^\s*\[ar:\s*([^\]\r\n]+)\]/im)?.[1];
+    return !!credits&&artistMatches(credits,getSongArtist(song));
+  }
   async function matchXhs(song,source,isActive){
     const {platform,label}=XHS_SOURCES[source],known=knownLxSongId(song,platform);
     if(known)return {id:known};
@@ -3472,7 +3488,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(!result)return null;
       if(!Array.isArray(result.data))throw Error(label+' 搜索列表无效');
       const rows=result.data.filter(row=>row&&typeof row.name==='string'&&typeof row.singer==='string');
-      const hit=rankedPlaybackHits(rows,song,scoreS01sHit)[0]?.item;
+      const hit=rankedPlaybackHits(rows,song,scoreS01sHit)[0]?.item||
+        (platform==='tencent'&&rows.find(row=>xhsLeadMatch(row,song)));
       if(!hit)continue;
       const id=platform==='tencent'?qqSongMid(hit.mid):String(hit.id||'');
       if(LX_SOURCES[platform].id.test(id))return {id};
@@ -3483,7 +3500,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function playXhs(song,source,isActive){
     const {label,platform}=XHS_SOURCES[source];
-    setStatus(label+' · 正在匹配歌曲…');
+    setStatus('正在匹配歌曲…');
     const selection=await matchXhs(song,source,isActive);
     if(!selection||!isActive())return null;
     const qualities=['standard'];
@@ -3493,16 +3510,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     let refreshed=false,lastError;
     while(qualities.length&&isActive()){
       const quality=qualities.shift();
-      setStatus(label+' · 正在获取播放地址…');
+      setStatus('正在获取播放地址…');
       let data;
       try{data=await requestXhs(source,{...selection,quality},isActive);}
       catch(error){if(!error.qualityMiss)throw error;lastError=error;continue;}
       if(!data||!isActive())return null;
       if(typeof data.music_url!=='string'||!data.music_url.trim())continue;
-      const candidate={title:data.title,artist:data.singer};
-      const score=selection.id&&!artistParts(getSongArtist(song)).length?scoreRecommendationHit:scoreS01sHit;
-      if(typeof data.title!=='string'||!data.title.trim()||typeof data.singer!=='string'||!data.singer.trim()||
-        !Number.isFinite(score(candidate,song)))throw Error(label+' 歌名、歌手或版本不匹配');
+      if(!xhsRecordingMatches(data,song,platform,selection.id))throw Error(label+' 歌名、歌手或版本不匹配');
       let url;
       try{url=new URL(data.music_url);}catch{continue;}
       if(url.protocol!=='https:'||url.username||url.password||tried.has(url.href))continue;
@@ -3562,7 +3576,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const selectedSource=playbackSourceChoice(s);
     const requestedLx=selectedSource.startsWith('lx-')?selectedSource.slice(3):'';
     const fallbackSource=requestedLx?'auto':selectedSource;
-    let lxSource='',lxRetryAt=0,lxRateLimited=false;
+    let lxRetryAt=0,lxRateLimited=false;
     if(audio.dataset){delete audio.dataset.seleneLxSource;delete audio.dataset.seleneXhsSource;}
     playbackLyrics.delete(s);
     cancelPlaybackProbe?.();if(!recovering){playbackRecoveryCount=0;playbackBlobRetryUsed=false;failedPlaybackUrls.clear();}applyAudioSessionMode();pauseKeepAliveForTrack();primeAudioFromGesture();
@@ -3578,8 +3592,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       catch(error){noteFailure(error);return null;}
     };
     const tryLx=async platform=>{
-      setStatus(`正在验证 ${lxSourceLabel(platform)}…`);
-      try{const result=await playLxSource(s,platform,isActive);if(result)lxSource=platform;return result;}
+      setStatus('正在准备播放…');
+      try{return await playLxSource(s,platform,isActive);}
       catch(error){
         if(error.kind==='lx-blocked'||error.kind==='lx-rate-limit')lxRetryAt=error.retryAt;
         lxRateLimited=error.kind==='lx-rate-limit'||error.status===429;
@@ -3615,7 +3629,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!played&&s.source!=='direct'){
           let gdRetryAt=0;
           const tryGd=async sources=>{
-            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,source=>setStatus(`${GD_SOURCE_LABELS[source]||source} · 正在查找播放地址…`),fallbackSource==='auto');}
+            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,()=>setStatus('正在获取播放地址…'),fallbackSource==='auto');}
             catch(error){gdRetryAt=error.retryAt||0;noteFailure(error);return null;}
           };
           const sources=playbackSourceOrder(fallbackSource);
@@ -3643,7 +3657,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         const resumed=recordPlaybackStart(s,pendingPlay?.request===request?pendingPlay.seek:undefined);
         if(!isActive())return;
         show(s);if(!isActive())return;
-        setStatus(played.offline?'正在播放 · 离线缓存':audio.dataset?.seleneXhsSource?'正在播放 · '+audio.dataset.seleneXhsSource:lxSource?`正在播放 · ${audio.dataset.seleneLxSource||lxSourceLabel(lxSource)}`:'正在播放');
+        setStatus('正在播放');
         if(s.source==='direct'){const lyrics=DOC.querySelector(`#${ID} .lyrics`);if(lyrics)lyrics.textContent='MP3 直链歌曲';}
         else{applyCurrentCover(s,request);loadLyrics(s,request);}
         emitPlaybackOptionsState();
@@ -3661,7 +3675,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     console.warn('[音乐播放器] 本轮播放失败',{request,song:{title:s.title,artist:s.artist,source:s.source,mediaId:s.mediaId},error:lastError});
     clearFailedPlayback();
-    const detail=`${mediaDetail(lastError)}。可重试、切换音源或补充 MP3 直链`;
+    const detail=lastError?.retryAt>Date.now()?'请求频繁，请稍后重试':
+      /^S01S 未找到同一录音/.test(lastError?.message)?'未找到同一录音，请切换音源':'暂时无法播放，请重试或切换音源';
     setStatus(detail,true,lxRetryAt);
     if(lastError?.retryAt){
       const alreadyWarned=Date.now()<playbackLimitWarningUntil;
@@ -8957,13 +8972,18 @@ ${latest.slice(-1500)}
       if(!panel.hidden){close();return;}if(!current)return;
       syncFloatingPanelThemes();
       const choice=playbackSourceChoice(current);
-      const options=playbackSourceOptions(current).map(({id,label})=>[id,label]);
-      panel.innerHTML=`<div class="source-heading"><b>播放源</b><button type="button" data-source-close aria-label="关闭播放源选择">×</button></div><small>当前：${esc(playbackLabel(current))} · 仅本曲生效</small><div class="source-options">${options.map(([source,label])=>`<button type="button" data-playback-source="${source}" aria-pressed="${choice===source}">${esc(label)}</button>`).join('')}</div><small class="source-hint">自动模式优先使用离线缓存和手动音源</small>`;
+      const names={auto:'自动',joox:'JOOX',netease:'网易云 1','xhs-netease':'网易云 2','xhs-qq':'QQ 1','lx-tencent':'QQ 2'};
+      const order=Object.keys(names);
+      const options=playbackSourceOptions(current).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+      const quality=playbackLabel(current).match(/\d+\s*kbps/i)?.[0];
+      panel.innerHTML=`<div class="source-heading"><b>播放源</b><button type="button" data-source-close aria-label="关闭播放源选择">×</button></div>
+        <small title="${esc(playbackLabel(current))}">仅本曲生效${quality?' · '+quality:''}</small>
+        <div class="source-options">${options.map(({id,label})=>`<button type="button" title="${esc(label)}" data-playback-source="${id}" aria-pressed="${choice===id}">${names[id]||esc(label)}</button>`).join('')}</div>`;
       panel.querySelector('[data-source-close]').onclick=close;
       if(settings.lxMusicEnabled){
         const qualityPanel=DOC.createElement('div');qualityPanel.className='source-options';qualityPanel.setAttribute('role','group');qualityPanel.setAttribute('aria-label','S01S 音质');
         qualityPanel.innerHTML=Object.entries(S01S_QUALITIES).map(([quality,info])=>`<button type="button" data-s01s-quality="${quality}" aria-pressed="${s01sQuality()===quality}">${esc(info.label)}</button>`).join('');
-        const heading=DOC.createElement('small');heading.textContent='S01S 优先音质 · 不可用时自动尝试其他音质';panel.querySelector('.source-hint').before(heading,qualityPanel);
+        const heading=DOC.createElement('small');heading.textContent='QQ 2 音质';panel.append(heading,qualityPanel);
         qualityPanel.querySelectorAll('[data-s01s-quality]').forEach(option=>bindReliableTap(option,()=>{
           const song=current;if(!song)return;close();void selectS01SQuality(song,option.dataset.s01sQuality);
         }));
