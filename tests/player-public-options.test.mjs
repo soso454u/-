@@ -89,3 +89,14 @@ test('failed, replaced and unloaded replays return structured errors without cha
   const error=await thrown.setPlaybackSource('auto');assert.equal(error.error.code,'PLAYBACK_FAILED');assert.doesNotMatch(JSON.stringify(error),/internal secret/);
   const unloading=api.setPlaybackSource('auto');api.unload();finish(true);assert.equal((await unloading).error.code,'UNLOADED');
 });
+
+test('Xunhuisi providers can be toggled independently and selected for one track',async()=>{
+  const api=harness(),song=track();api.select(song);
+  for(const [key,id] of [['xhsNetease','xhs-netease'],['xhsQQ','xhs-qq']]){
+    api.settings[key]=true;
+    assert.equal((await api.setPlaybackSource(id)).selected,id);
+    api.settings[key]=false;
+    assert.equal(api.getPlaybackSources().selected,'auto');
+    assert.equal((await api.setPlaybackSource(id)).error.code,'SOURCE_UNAVAILABLE');
+  }
+});

@@ -22,15 +22,15 @@ function workerQuery(url, options) {
   assert.equal(options.body, undefined);
   return Object.fromEntries(url.searchParams);
 }
-function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, savedSongs = [], { now = Date.now, offline = () => null, delay = setTimeout, metadataBases = [meting], coverBases = metadataBases, rootExtras = {} } = {}) {
+function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, savedSongs = [], { now = Date.now, offline = () => null, delay = setTimeout, metadataBases = [meting], coverBases = metadataBases, xhs = {}, rootExtras = {} } = {}) {
   const audio = { dataset: {}, duration: 226, pause() {} };
   const urls = [], lyrics = [], fallback = [], statuses = [], saves = [], countdowns = [];
-  const build = new Function('ROOT', 'audio', 'fetch', 'enabled', 'urls', 'lyrics', 'fallback', 'statuses', 'resolveGd', 'playMedia', 'savedSongs', 'saves', 'Date', 'offline', 'countdowns', `
+  const build = new Function('ROOT', 'audio', 'fetch', 'enabled', 'xhs', 'urls', 'lyrics', 'fallback', 'statuses', 'resolveGd', 'playMedia', 'savedSongs', 'saves', 'Date', 'offline', 'countdowns', `
     const SELENE_METING_API=${JSON.stringify(meting)},GD_SOURCES=['netease','joox'],GD_SOURCE_LABELS={tencent:'QQ',netease:'网易云'},METING_METADATA_APIS=${JSON.stringify(metadataBases)},METING_COVER_APIS=${JSON.stringify(coverBases)};
     const getResponseUrl=value=>value||'';
     ${section('const defaults =', 'const KEEPALIVE_NAME').replace('DEFAULT_COMPANION_PRESET', "''").replace('DEFAULT_RECOMMEND_PROMPT', "''")}
     const isVideoEntry=()=>false,bilibiliPlayer={close(){}};
-    const settings={...defaults,lxMusicEnabled:enabled??defaults.lxMusicEnabled,playlists:[{songs:savedSongs}]},playbackSources=new WeakMap(),dataRequestControllers=new Set(),failedPlaybackUrls=new Set();
+    const settings={...defaults,xhsNetease:false,xhsQQ:false,...xhs,lxMusicEnabled:enabled??defaults.lxMusicEnabled,playlists:[{songs:savedSongs}]},playbackSources=new WeakMap(),dataRequestControllers=new Set(),failedPlaybackUrls=new Set();
     let queue=[],queueIndex=-1,verifiedPlaybackSong=null,resumePoint=null;
     const checkpointPlayback=()=>{},recordPlaybackStart=()=>false;let current=null;
     const reuseLibraryCovers=()=>false,count=()=>{},playListEntry=play,save=()=>saves.push(structuredClone(savedSongs));
@@ -44,7 +44,7 @@ function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, sa
     const playUrl=async(url,label,isolated,options)=>{urls.push({url,label,isolated,options});return playMedia(url);};
     const recordCompanionPlay=()=>{},maybeAutoCompanion=()=>{},applyCurrentCover=()=>{};
     const resolveLyrics=async()=>{lyrics.push('fallback');return {original:'[00:01]备用歌词',translation:''};};
-    ${section('function lyricFitsAudio','function lyricTimelinesMatch')}
+    ${section('function lyricFitsAudio','function isInstrumental')}
     ${section('async function loadLyrics','const LX_SOURCES=')}
     const console={warn(){}};
     ${section('function normalizeSongText', '// Share upstream cooldown')}
@@ -55,7 +55,7 @@ function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, sa
     ${section('const LX_SOURCES=', 'function parse(text')}
     return {play,playLxSource,searchMetingSource,cancel:()=>{playbackWanted=false;++playRequest;},playSaved:()=>{playPlaylistAt(savedSongs);return pendingPlay?.promise;},select:(song,source)=>playbackSources.set(song,source),quality:value=>settings.s01sQuality=value,timeline:()=>lyricTimeline};
   `);
-  return { ...build({ ...rootExtras, AbortController, setTimeout: delay, clearTimeout }, audio, fetch, enabled, urls, lyrics, fallback, statuses, resolveGd, playMedia, savedSongs, saves, { now, parse: Date.parse }, offline, countdowns), urls, lyrics, fallback, statuses, saves, countdowns };
+  return { ...build({ ...rootExtras, AbortController, setTimeout: delay, clearTimeout }, audio, fetch, enabled, xhs, urls, lyrics, fallback, statuses, resolveGd, playMedia, savedSongs, saves, { now, parse: Date.parse }, offline, countdowns), urls, lyrics, fallback, statuses, saves, countdowns };
 }
 
 const qqSong = () => ({ ...track, source: 'tencent', mediaId: songId, gdSource: 'tencent' });
@@ -339,4 +339,95 @@ test('S01S matches a simplified QQ title while preserving the original display t
   await api.play(song);
   assert.equal(api.urls.length,1);assert.equal(song.qqMid,songId);
   assert.equal(song.title,'下完這場雨');
+});
+
+const xhs={xhsNetease:true,xhsQQ:true};
+const xhsTrack=()=>({...track,source:'netease',gdSource:'netease',mediaId:'2588700',qqMid:songId});
+const resolvedXhs=(extra={})=>Response.json({code:200,title:track.title,singer:track.artist,quality:'MP3 320kbps',music_url:'https://test.invalid/audio',...extra});
+
+test('Xunhuisi uses verified IDs sequentially between GD Netease and S01S',async()=>{
+  const calls=[];
+  const api=player(async url=>{
+    if(url.hostname==='tang.api.s01s.cn'){calls.push('S01S');return Response.json(payload());}
+    calls.push([url.pathname,url.searchParams.get('id'),url.searchParams.get('quality')]);
+    return Response.json({code:403});
+  },true,sources=>{calls.push(...sources);return null;},undefined,[],{xhs});
+  assert.equal(await api.play(xhsTrack()),true);
+  assert.deepEqual(calls,['netease',...['high','standard'].map(q=>['/API/NetEaseMusic/Song.php','2588700',q]),
+    ...['high','standard'].map(q=>['/API/QQMusic/Song.php',songId,q]),'S01S']);
+});
+
+test('manual QQ rejects numeric IDs, wrong artists and live versions, preserves metadata and refreshes addresses',async()=>{
+  const song={...track,source:'tencent',mediaId:'221163223',cover:'original'};
+  const calls=[];
+  const api=player(async(url,options)=>{
+    assert.equal(options.cache,'no-store');
+    const params=Object.fromEntries(url.searchParams);calls.push(params);
+    if(params.name)return Response.json({code:200,data:[
+      {name:track.title,singer:'翻唱',mid:'001AT6MC1nTzDO'},
+      {name:track.title+' (Live)',singer:track.artist,mid:'001AT6MC1nTzDO'},
+      {name:track.title,singer:track.artist,mid:songId},
+    ]});
+    return resolvedXhs({quality:'AAC 320kbps',cover:'https://test.invalid/pic',music_url:'https://test.invalid/'+calls.length});
+  },false,undefined,undefined,[],{xhs});
+  api.select(song,'xhs-qq');
+  assert.equal(await api.play(song),true);assert.equal(await api.play(song),true);
+  assert.deepEqual(calls.map(x=>x.id),[undefined,songId,songId]);
+  assert.equal(song.audio,undefined);assert.equal(song.cover,'original');
+  assert.match(api.statuses.at(-1),/巡回寺 QQ · AAC 320kbps/);
+  assert.equal(api.urls[0].isolated,false);assert.equal(api.urls[0].options.streamFallback,true);
+  assert.notEqual(api.urls[0].url,api.urls[1].url);assert.deepEqual(api.fallback,[]);
+});
+
+test('lossless opt-in, empty high and expired standard use bounded re-resolution',async()=>{
+  const calls=[],song=xhsTrack();
+  const api=player(async url=>{
+    calls.push(url.searchParams.get('quality'));
+    return resolvedXhs({music_url:calls.length<3?'':'https://test.invalid/'+calls.length});
+  },false,undefined,url=>{if(url.endsWith('/3'))throw Object.assign(Error('expired'),{media:{code:2}});},[],{xhs:{...xhs,xhsQuality:'lossless'}});
+  api.select(song,'xhs-netease');
+  assert.equal(await api.play(song),true);
+  assert.deepEqual(calls,['lossless','high','standard','standard']);
+});
+
+test('timeouts, invalid JSON, incorrect recordings and throttling allow the independent QQ fallback',async()=>{
+  for(const mode of ['timeout','json','mismatch','rate']){
+    let count=0;
+    const api=player(async(url,{signal})=>{
+      if(url.pathname.includes('QQMusic'))return resolvedXhs();
+      count++;
+      if(mode==='timeout')return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));
+      if(mode==='json')return new Response('<html>');
+      if(mode==='mismatch')return resolvedXhs({title:track.title+' (Live)'});
+      return Response.json({code:429},{headers:{'Retry-After':'60'}});
+    },false,undefined,undefined,[],{xhs,delay:fn=>setTimeout(fn,1)});
+    assert.equal(await api.play(xhsTrack()),true);
+    if(mode==='rate')assert.equal(await api.play(xhsTrack()),true);
+    assert.equal(count,1);
+    assert.ok(api.urls.every(row=>row.label.startsWith('巡回寺 QQ')));
+  }
+});
+
+test('changing tracks aborts Xunhuisi and ignores even a late successful response',async()=>{
+  let release,signal;
+  const api=player(async(url,opts)=>{
+    if(url.pathname.includes('QQMusic'))return resolvedXhs();
+    signal=opts.signal;
+    return new Promise(resolve=>{release=resolve;});
+  },false,undefined,undefined,[],{xhs});
+  const first=xhsTrack(),second=qqSong();
+  api.select(first,'xhs-netease');api.select(second,'xhs-qq');
+  const old=api.play(first);await Promise.resolve();
+  await api.play(second);assert.ok(signal.aborted);
+  release(resolvedXhs({cover:'https://test.invalid/stale'}));await old;
+  assert.equal(api.urls.length,1);assert.equal(first.cover,undefined);
+});
+
+test('Xunhuisi fills missing cover and aligned translation without replacing matched lyrics',async()=>{
+  const song=xhsTrack();
+  const api=player(async()=>resolvedXhs({cover:'https://test.invalid/cover',lyric:'[00:01]alternate',trans:'[00:01]翻译'}),false,undefined,undefined,[],{xhs});
+  api.select(song,'xhs-netease');
+  await api.play(song);
+  assert.equal(song.cover,'https://test.invalid/cover');
+  assert.deepEqual(api.timeline()[0].lines,['备用歌词','翻译']);
 });

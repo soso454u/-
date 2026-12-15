@@ -634,3 +634,15 @@ test('pending online loads get the baseline deadline and switching still cancels
     assert.equal(api.timers.size,0);
   }
 });
+
+test('Xunhuisi stream settings use the main element on simulated iPhone Safari and Chrome',async()=>{
+  for(const browser of ['Version/18.0','CriOS/132.0']){
+    const api=playback({userAgent:'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 '+browser+' Mobile/15E148 Safari/604.1'});
+    for(const ext of ['m4a','mp3']){
+      const url='https://cdn.test/stream.'+ext;
+      const task=api.playUrl(url,'巡回寺',false,{streamFallback:true,expectedDuration:0});
+      await flush();api.tick(150,.15);api.tick(150,.30);await task;
+      assert.equal(api.player.src,url);assert.equal(api.phase(),'playing');api.cancel();
+    }
+  }
+});

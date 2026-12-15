@@ -14,7 +14,7 @@ function harness(resolve=async()=>({original:'',translation:''})){
       lyricState='暂无歌词',lyricTimeline=[],currentLyricWords='',lyricsRevision=0,lastLyricsStateKey='',lastLyricsTimeline=null;
     DOC.getElementById=id=>id===ID?{}:null;
     const emitPlaybackOptionsState=()=>{};const isVideoEntry=s=>s.source==='bilibili-video',songDuration=s=>s.duration||0,
-      resolveLyrics=resolve,s01sLyrics=new WeakMap(),paintTime=()=>painted.push(currentLyricWords),
+      resolveLyrics=resolve,playbackLyrics=new WeakMap(),paintTime=()=>painted.push(currentLyricWords),
       updateCurrentFavorite=()=>{},clearMediaPosition=()=>{},updateMediaMetadata=()=>{},
       trackCompanionListeningTime=()=>{},pauseKeepAliveForTrack=()=>{},settings={};
     let companionListeningAwaitingPlay=false,keepAliveSuspendedForTrack=false;

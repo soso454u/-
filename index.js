@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.174';
+const PLAYER_MODULE_VERSION = '2.10.175';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.175', '新增巡回寺网易云和巡回寺 QQ，支持独立开关、单曲切源与音质回退。'],
   ['2.10.174', '按需加载歌词页，减少逐行高亮和悬浮歌词的重复刷新。'],
-  ['2.10.173', '新增智能去重，连续跳过两次后放行，并提醒 AI 避开近期推荐。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');

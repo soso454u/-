@@ -317,6 +317,8 @@ readLyrics();
     {id:'auto', label:'自动回退', available:true},
     {id:'netease', label:'网易云', available:true},
     {id:'joox', label:'JOOX', available:true},
+    {id:'xhs-netease', label:'巡回寺网易云', available:true},
+    {id:'xhs-qq', label:'巡回寺 QQ', available:true},
     {id:'lx-tencent', label:'S01S · QQ', available:true}
   ],
   quality: 'auto',
@@ -327,7 +329,7 @@ readLyrics();
 }
 ```
 
-`options` 来自当前配置和原播放源面板共享的选项生成函数；GD 项读取 `GD_SOURCES`。禁用 S01S 后不提供 `lx-tencent`，`qualityOptions=[]`。音质项读取实际 `S01S_QUALITIES`，客户端使用返回的 id，不硬编码。
+`options` 来自当前配置和原播放源面板共享的选项生成函数；GD 项读取 `GD_SOURCES`。巡回寺的两个选项随各自的设置开关显示。单曲指定巡回寺时直接向所选接口取址，实际音质显示在 `actualSource` 中。巡回寺优先音质在播放器设置中选择。禁用 S01S 后不提供 `lx-tencent`，`qualityOptions=[]`。音质项读取实际 `S01S_QUALITIES`，客户端使用返回的 id，不硬编码。
 
 `selected` 是本曲音源偏好，来自 `playbackSourceChoice()`；`actualSource` 是原 `playbackLabel()` 对应的显示名称，例如 `JOOX`、`网易云`、`离线缓存`、`手动音源`、`S01S · QQ · SQ 无损`。它不是可传入 setter 的 id。尚未验证播放、切歌解析中或卸载时为空字符串，暂停保留已确认的来源。离线缓存、手动音源和自动回退仍按原规则优先，实际来源可能不同于所选偏好。
 
