@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.179';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.180';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -179,7 +179,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(['smart','strict','off'].includes(saved.recommendationMode))return saved.recommendationMode;
     return saved.skipDuplicateRecommendations===false?'off':'smart';
   }
-  const defaults = { enabled: true, autoLoad: true, recommendationMode: 'smart', recommendPromptEnabled: false, recommendPromptText: DEFAULT_RECOMMEND_PROMPT, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', musicboxChime: true, musicboxRoofRoll: false, mintTheme: 'mint', mintFeel: 'mochi', mintKeySound: true, playerSize: 'm', playMode: 'loop', searchMode: 'gd', searchSource: 'auto', lxMusicEnabled: true, xhsNetease: true, xhsQQ: true, xhsQuality: 'high', floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
+  const defaults = { enabled: true, autoLoad: true, recommendationMode: 'smart', recommendPromptEnabled: false, recommendPromptText: DEFAULT_RECOMMEND_PROMPT, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', musicboxChime: true, musicboxRoofRoll: false, mintTheme: 'mint', mintFeel: 'mochi', mintKeySound: true, playerSize: 'm', playMode: 'loop', searchMode: 'gd', searchSource: 'auto', lxMusicEnabled: true, xhsNetease: true, xhsQQ: true, xhsQuality: 'high', sourceQualities: {}, s01sQuality: 'auto', floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
   const KEEPALIVE_NAME = 'SillyTavern';
   const KEEPALIVE_ARTWORK_URL = String(ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__ || 'https://iili.io/CNgVgAF.png').trim();
   let settings,storageWriteWarningShown=false;
@@ -3015,7 +3015,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function resolveGdSourceTrack(s,source){return(await resolveGdSourceTracks(s,source,false))[0]||null;}
   async function resolveGdTrack(s){for(const source of GD_SOURCES){const resolved=await resolveGdSourceTrack(s,source);if(resolved)return resolved;}return null;}
-  async function gdFallback(s,attempt=0,isActive=()=>true,excluded=new Set(),sources=GD_SOURCES,onSource=()=>{},quick=false,quality=''){
+  async function gdFallback(s,attempt=0,isActive=()=>true,excluded=new Set(),sources=GD_SOURCES,onSource=()=>{},quick=false,preferredBitrates={}){
     const tried=new Set(excluded),failures=new Map();
     const note=(source,reason,priority=0,evidence={})=>{
       let detail=failures.get(source);if(!detail){detail={source,reason,priority,attempts:[]};failures.set(source,detail);}
@@ -3033,7 +3033,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       for(let candidate=0;candidate<3;candidate++){
         let identity=null,noMatch=false,target=s,refreshable=false;
         const bitrates=candidate===0||source==='joox'?sourceBitrates(source):['320'];
-        const preferred=quality||(candidate===0&&s.source===source?(s.requestedBitrate||s.bitrate):'');
+        const preferred=preferredBitrates?.[source]||(candidate===0&&s.source===source?(s.requestedBitrate||s.bitrate):'');
         const preferredIndex=bitrates.indexOf(preferred);
         if(preferredIndex>0)bitrates.unshift(...bitrates.splice(preferredIndex,1));
         const qualities=bitrates.map(bitrate=>({bitrate,fresh:false}));
@@ -3232,6 +3232,11 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   };
   const playbackLyrics=new WeakMap();
   const s01sQuality=()=>Object.hasOwn(S01S_QUALITIES,settings.s01sQuality)?settings.s01sQuality:'auto';
+  function sourceQualityPreference(source){
+    if(source==='lx-tencent')return s01sQuality();
+    // Existing installations share one X preference until a channel is customized.
+    return settings.sourceQualities?.[source]||(XHS_SOURCES[source]?settings.xhsQuality:'');
+  }
   const lxSourceLabel=()=> 'S01S · QQ';
   const playbackLabel=song=>song.offline?'离线缓存':audio.dataset?.seleneXhsSource||audio.dataset?.seleneLxSource||(song.customAudio?'手动音源':GD_SOURCE_LABELS[song.source]||'自动');
   let lxCooldown=null;
@@ -3508,7 +3513,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     setStatus('正在匹配歌曲…');
     const selection=await matchXhs(song,source,isActive);
     if(!selection||!isActive())return null;
-    const preference=playbackQualityChoice(song,source)||settings.xhsQuality;
+    const preference=playbackQualityChoice(song,source)||sourceQualityPreference(source);
     const qualities=['standard'];
     if(preference!=='standard')qualities.unshift('high');
     if(preference==='lossless')qualities.unshift('lossless');
@@ -3568,7 +3573,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       return;
     }
     bilibiliPlayer.close();
-    const key=JSON.stringify([s.source,s.mediaId||s.id,s.title,s.artist,s.version,s.customAudio,playbackSourceChoice(s),playbackSources.get(s)?.quality,s01sQuality(),settings.xhsQuality,settings.xhsNetease,settings.xhsQQ]);
+    const key=JSON.stringify([s.source,s.mediaId||s.id,s.title,s.artist,s.version,s.customAudio,playbackSourceChoice(s),playbackSources.get(s)?.quality,s01sQuality(),settings.sourceQualities,settings.xhsNetease,settings.xhsQQ]);
     if(!recovering&&pendingPlay?.key===key&&pendingPlay.request===playRequest&&playbackWanted)return pendingPlay.promise;
     checkpointPlayback(true);
     invalidateBeatMap();
@@ -3581,6 +3586,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   async function performPlay(s,recovering,companionPick,retryOnFailure,request=++playRequest){
     const selectedSource=playbackSourceChoice(s);
     const gdQuality=GD_SOURCES.includes(selectedSource)?playbackQualityChoice(s,selectedSource):'';
+    const preferredBitrates=gdQuality?{[selectedSource]:gdQuality}:settings.sourceQualities;
     const requestedLx=selectedSource.startsWith('lx-')?selectedSource.slice(3):'';
     const fallbackSource=requestedLx?'auto':selectedSource;
     let lxRetryAt=0,lxRateLimited=false;
@@ -3624,7 +3630,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         const autoLx=!requestedLx&&selectedSource==='auto'&&settings.lxMusicEnabled;
         const useSavedAudio=s.source==='direct'||fallbackSource===s.source||fallbackSource==='auto'&&['tencent','netease','kugou'].includes(s.source);
         const trySaved=async()=>{
-          if(!played&&!gdQuality&&isActive()&&useSavedAudio&&!failedPlaybackUrls.has(s.audio)&&/^https?:\/\//i.test(String(s?.audio||''))&&s.audio!==s.customAudio){
+          if(!played&&!gdQuality&&!preferredBitrates?.[s.source]&&isActive()&&useSavedAudio&&!failedPlaybackUrls.has(s.audio)&&/^https?:\/\//i.test(String(s?.audio||''))&&s.audio!==s.customAudio){
             setStatus('正在验证已保存音源…');
             try{await playUrl(s.audio,'已保存音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true,expectedDuration:s.source==='direct'?0:songDuration(s)});played={...s,offline:false};}
             catch(error){noteFailure(error);console.warn('[音乐播放器] 已保存音源播放失败，切换备用源',error);}
@@ -3636,7 +3642,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!played&&s.source!=='direct'){
           let gdRetryAt=0;
           const tryGd=async sources=>{
-            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,()=>setStatus('正在获取播放地址…'),fallbackSource==='auto',gdQuality);}
+            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,()=>setStatus('正在获取播放地址…'),fallbackSource==='auto',preferredBitrates);}
             catch(error){gdRetryAt=error.retryAt||0;noteFailure(error);return null;}
           };
           const sources=playbackSourceOrder(fallbackSource);
@@ -5234,56 +5240,91 @@ ${latest.slice(-1500)}
     if(f&&f.style.display!=='none'){f.style.display='none';host.removeAttribute('data-storybook-settings-open');return;}
     closeSkinMenu(host);
     if(!f){
+      const sourceRows=[...GD_SOURCES,...Object.keys(XHS_SOURCES),'lx-tencent'].map(source=>{
+        const label=SOURCE_UI_NAMES[source],toggle=XHS_SOURCES[source]?.setting||(source==='lx-tencent'?'lxMusicEnabled':'');
+        const options=sourceQualityOptions(source).map(([value,text])=>`<option value="${value}">${esc(text)}</option>`).join('');
+        return `<div class="source-setting">
+          <label for="${ID}-quality-${source}">${label}</label>
+          <select id="${ID}-quality-${source}" name="${source==='lx-tencent'?'s01sQuality':source+'Quality'}" data-source-quality="${source}" aria-label="${label} 优先音质">${options}</select>
+          ${toggle?`<input type="checkbox" name="${toggle}" aria-label="启用 ${label}">`:'<small>常开</small>'}
+        </div>`;
+      }).join('');
       const musicboxAsset=(file)=>{const base=new URL(ROOT.__SELENE_MUSICBOX_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/musicbox/');const url=new URL(file+'.gif',base);url.search=base.search;return esc(url.href);};
       const mintAsset=(file)=>{const base=new URL(ROOT.__SELENE_MINT_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/mint-keys/');const url=new URL(file+'.gif',base);url.search=base.search;return esc(url.href);};
       host.insertAdjacentHTML('beforeend',`<form class="settings-panel" style="position:absolute;inset:45px 0 0;overflow:auto">
         <div class="settings-heading"><h3><span class="selene-settings-label">播放器设置</span><span class="selene-winter-settings-label">设置中心</span><small data-player-version>v${VERSION}</small></h3><button type="button" data-x aria-label="关闭设置">×</button></div>
-        <fieldset class="set-card selene-winter-options"><legend>手账外观</legend>
-          <div class="selene-winter-themes" role="group" aria-label="手账配色">${Object.entries(WINTER_THEMES).map(([theme,label])=>`<button type="button" data-winter-theme="${theme}"><i aria-hidden="true"></i>${label}</button>`).join('')}</div>
-          <label class="setting-toggle"><span>歌词伴舞</span><input type="checkbox" name="winterDancers"></label>
-          <label class="setting-toggle"><span>飞鼠贴纸</span><input type="checkbox" name="winterMomonga"></label>
-          <label class="setting-field"><span>${SOURCE_UI_NAMES['lx-tencent']} 优先音质</span><select name="s01sQuality">${Object.entries(S01S_QUALITIES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
-        </fieldset>
-        <fieldset class="set-card selene-storybook-options selene-musicbox-options"><legend>八音盒调音台</legend>
-          <div class="selene-storybook-set-head"><div><b>八音盒调音台</b><small>配色主题、按键音效、屋檐形态与窗口尺寸</small></div><img src="${musicboxAsset('settings-banner')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></div>
-          <div class="selene-storybook-sublabel">配色主题</div>
-          <div class="selene-storybook-theme-grid selene-musicbox-theme-grid" role="group" aria-label="八音盒配色">${Object.entries(MUSICBOX_THEMES).map(([theme,label])=>`<button type="button" data-musicbox-theme="${theme}"><i data-swatch="${theme}" aria-hidden="true"></i><span>${label}</span></button>`).join('')}</div>
-          <div class="selene-storybook-sublabel">窗口尺寸</div>
-          <div class="selene-storybook-sizes" role="group" aria-label="窗口尺寸">${[['s','小巧'],['m','标准'],['l','宽敞']].map(([size,label])=>`<button type="button" data-storybook-size="${size}">${label}</button>`).join('')}</div>
-          <label class="setting-toggle"><span>八音盒清脆按键音</span><input type="checkbox" name="musicboxChime"></label>
-          <label class="setting-toggle"><span>屋檐角色切换为「睡袋翻滚」</span><input type="checkbox" name="musicboxRoofRoll"></label>
-        </fieldset>
-        <fieldset class="set-card selene-storybook-options selene-mint-options"><legend>键帽风格与机身质感</legend>
-          <div class="selene-storybook-set-head"><div><b>薄荷 CD 调音台</b><small>软萌布丁 / 清爽机械键帽与机壳配色</small></div><img src="${mintAsset('settings')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></div>
-          <div class="selene-storybook-sublabel">键帽风格</div>
-          <div class="selene-storybook-feels" role="group" aria-label="键帽质感">${Object.entries(MINT_FEELS).map(([feel,label])=>`<button type="button" data-mint-feel="${feel}">${label}</button>`).join('')}</div>
-          <div class="selene-storybook-sublabel">机壳配色</div>
-          <div class="selene-storybook-theme-grid" role="group" aria-label="薄荷 CD 配色">${Object.entries(MINT_THEMES).map(([theme,label])=>`<button type="button" data-mint-theme="${theme}"><i data-swatch="${theme}" aria-hidden="true"></i><span>${label}</span></button>`).join('')}</div>
-          <div class="selene-storybook-sublabel">窗口尺寸</div>
-          <div class="selene-storybook-sizes" role="group" aria-label="窗口尺寸">${[['s','小'],['m','标'],['l','大']].map(([size,label])=>`<button type="button" data-storybook-size="${size}">${label}</button>`).join('')}</div>
-          <label class="setting-toggle"><span>机械键帽按键音</span><input type="checkbox" name="mintKeySound"></label>
-        </fieldset>
         <div class="set-grid">
-          <label class="set-card setting-field"><span>搜索入口</span><select name="searchMode">${Object.entries(SEARCH_MODES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select><small>用于播放器搜索框，切换后立即生效。</small></label>
-          <label class="set-card setting-field"><span>GD 搜索音源</span><select name="searchSource"><option value="auto">自动 · ${SOURCE_UI_NAMES.netease} → ${SOURCE_UI_NAMES.joox}</option>${GD_SOURCES.map(source=>`<option value="${source}">${SOURCE_UI_NAMES[source]}</option>`).join('')}</select><small>此处只选择搜索来源。播放默认自动回退；播放键左侧的双箭头图标可单独切换当前歌曲音源。</small></label>
-          <label class="set-card setting-toggle"><span>${SOURCE_UI_NAMES['xhs-netease']}</span><input type="checkbox" name="xhsNetease"></label>
-          <label class="set-card setting-toggle"><span>${SOURCE_UI_NAMES['xhs-qq']}</span><input type="checkbox" name="xhsQQ"></label>
-          <label class="set-card setting-field"><span>X 优先音质</span><select name="xhsQuality"><option value="high">高音质</option><option value="standard">标准</option><option value="lossless">无损</option></select><small>X 代表巡回寺，S 代表 S01S。两条 X 线路共用音质设置，取址时会向巡回寺发送歌曲 ID 或歌名和歌手。</small></label>
-          <label class="set-card setting-toggle"><span>${SOURCE_UI_NAMES['lx-tencent']}</span><input type="checkbox" name="lxMusicEnabled"></label>
-          <label class="set-card setting-toggle"><span>自动读取推荐</span><input type="checkbox" name="auto"></label>
-          <label class="set-card setting-field"><span>推荐歌曲去重</span><select name="recommendationMode">${recommendationOptions}</select><small>智能模式参考最近播放的 30 首，连续跳过两次后放行，正在播放的歌不中断。严格模式检查最近 30 个推荐楼层。手动读取始终放行。</small></label>
-          <section class="set-card setting-field selene-recommend-prompt">
-            <label class="setting-toggle"><b>内置音乐推荐提示词</b><input type="checkbox" name="recommendPromptEnabled" role="switch"></label>
-            <small>开启后随角色正文请求一起发送，不额外调用模型。开启去重时会附上当前聊天最近 30 个推荐楼层的歌名和歌手，提醒 AI 换歌。回复完成后自动读取并搜索推荐歌曲，无需手动读取。</small>
-            <label class="setting-field"><span>推荐规则（可自由编辑）</span><textarea name="recommendPromptText" rows="7" spellcheck="false" aria-label="音乐推荐规则"></textarea></label>
-            <div class="setting-row"><small>固定输出格式（不可编辑）</small><button type="button" data-reset-recommend-prompt>恢复默认规则</button></div>
-            <pre class="selene-recommend-format">${esc(RECOMMEND_PROMPT_FORMAT)}</pre>
-            <small data-recommend-prompt-status></small>
-          </section>
-          <div class="set-card setting-field" data-keepalive-card><div class="setting-row"><b>系统媒体保活</b><small data-keepalive-state>未启动</small></div><small>未选歌时运行静音保活；选歌后由当前歌曲接管锁屏与控制中心。</small><button type="button" data-keepalive-toggle>开启自动保活</button></div>
-          <label class="set-card setting-field"><span>与其他应用播放</span><select name="audioSessionMode"><option value="priority">优先播放（推荐）</option><option value="mix">允许同时播放</option></select><small>同时播放的实际效果由系统与浏览器决定。</small></label>
-          <label class="set-card setting-field"><span>界面规格</span><select name="playerSize"><option value="s">小巧</option><option value="m">标准</option><option value="l">宽屏</option></select></label>
-          <div class="set-card setting-field"><b>修复与重置</b><small>清空搜索、歌词、临时音源和离线歌曲缓存，保留收藏、歌单与陪听数据；恢复默认仅重置播放器偏好。</small><button type="button" data-clear-player-cache>清空播放器缓存</button><button type="button" data-reset-player-defaults>恢复默认设置</button></div>
+          <details class="set-card settings-group" open>
+            <summary>播放源与音质</summary>
+            <div class="setting-field">
+              <small>选择「自动」时，各渠道优先使用这里的音质。</small>
+              ${sourceRows}
+              <small>X 为巡回寺，S 为 S01S。X 取址时会发送歌曲 ID 或歌名和歌手。</small>
+            </div>
+          </details>
+          <details class="set-card settings-group">
+            <summary>搜索</summary>
+            <div class="setting-field">
+              <label class="setting-field"><span>搜索入口</span><select name="searchMode">${Object.entries(SEARCH_MODES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
+              <label class="setting-field"><span>GD 搜索音源</span><select name="searchSource"><option value="auto">自动 · ${SOURCE_UI_NAMES.netease} → ${SOURCE_UI_NAMES.joox}</option>${GD_SOURCES.map(source=>`<option value="${source}">${SOURCE_UI_NAMES[source]}</option>`).join('')}</select><small>只影响搜索结果。播放时可点双箭头切换本曲音源。</small></label>
+            </div>
+          </details>
+          <details class="set-card settings-group">
+            <summary>歌曲推荐</summary>
+            <div class="setting-field">
+              <label class="setting-toggle"><span>自动读取推荐</span><input type="checkbox" name="auto"></label>
+              <label class="setting-field"><span>推荐歌曲去重</span><select name="recommendationMode">${recommendationOptions}</select><small>智能模式参考最近播放的 30 首，连续跳过两次后放行，正在播放的歌不中断。严格模式检查最近 30 个推荐楼层。手动读取始终放行。</small></label>
+              <section class="setting-field selene-recommend-prompt">
+                <label class="setting-toggle"><b>内置音乐推荐提示词</b><input type="checkbox" name="recommendPromptEnabled" role="switch"></label>
+                <small>开启后随角色正文请求一起发送，不额外调用模型。开启去重时会附上当前聊天最近 30 个推荐楼层的歌名和歌手，提醒 AI 换歌。回复完成后自动读取并搜索推荐歌曲，无需手动读取。</small>
+                <label class="setting-field"><span>推荐规则（可自由编辑）</span><textarea name="recommendPromptText" rows="7" spellcheck="false" aria-label="音乐推荐规则"></textarea></label>
+                <div class="setting-row"><small>固定输出格式（不可编辑）</small><button type="button" data-reset-recommend-prompt>恢复默认规则</button></div>
+                <pre class="selene-recommend-format">${esc(RECOMMEND_PROMPT_FORMAT)}</pre>
+                <small data-recommend-prompt-status></small>
+              </section>
+            </div>
+          </details>
+          <details class="set-card settings-group">
+            <summary>后台播放与保活</summary>
+            <div class="setting-field">
+              <div class="set-card setting-field" data-keepalive-card><div class="setting-row"><b>系统媒体保活</b><small data-keepalive-state>未启动</small></div><small>未选歌时运行静音保活；选歌后由当前歌曲接管锁屏与控制中心。</small><button type="button" data-keepalive-toggle>开启自动保活</button></div>
+              <label class="setting-field"><span>与其他应用播放</span><select name="audioSessionMode"><option value="priority">优先播放（推荐）</option><option value="mix">允许同时播放</option></select><small>同时播放的实际效果由系统与浏览器决定。</small></label>
+            </div>
+          </details>
+          <details class="set-card settings-group">
+            <summary>外观与窗口</summary>
+            <div class="setting-field" data-window-options>
+              <fieldset class="set-card selene-winter-options"><legend>手账外观</legend>
+                <div class="selene-winter-themes" role="group" aria-label="手账配色">${Object.entries(WINTER_THEMES).map(([theme,label])=>`<button type="button" data-winter-theme="${theme}"><i aria-hidden="true"></i>${label}</button>`).join('')}</div>
+                <label class="setting-toggle"><span>歌词伴舞</span><input type="checkbox" name="winterDancers"></label>
+                <label class="setting-toggle"><span>飞鼠贴纸</span><input type="checkbox" name="winterMomonga"></label>
+              </fieldset>
+              <fieldset class="set-card selene-storybook-options selene-musicbox-options"><legend>八音盒调音台</legend>
+                <div class="selene-storybook-set-head"><div><b>八音盒调音台</b><small>配色主题、按键音效、屋檐形态与窗口尺寸</small></div><img src="${musicboxAsset('settings-banner')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></div>
+                <div class="selene-storybook-sublabel">配色主题</div>
+                <div class="selene-storybook-theme-grid selene-musicbox-theme-grid" role="group" aria-label="八音盒配色">${Object.entries(MUSICBOX_THEMES).map(([theme,label])=>`<button type="button" data-musicbox-theme="${theme}"><i data-swatch="${theme}" aria-hidden="true"></i><span>${label}</span></button>`).join('')}</div>
+                <div class="selene-storybook-sublabel">窗口尺寸</div>
+                <div class="selene-storybook-sizes" role="group" aria-label="窗口尺寸">${[['s','小巧'],['m','标准'],['l','宽敞']].map(([size,label])=>`<button type="button" data-storybook-size="${size}">${label}</button>`).join('')}</div>
+                <label class="setting-toggle"><span>八音盒清脆按键音</span><input type="checkbox" name="musicboxChime"></label>
+                <label class="setting-toggle"><span>屋檐角色切换为「睡袋翻滚」</span><input type="checkbox" name="musicboxRoofRoll"></label>
+              </fieldset>
+              <fieldset class="set-card selene-storybook-options selene-mint-options"><legend>键帽风格与机身质感</legend>
+                <div class="selene-storybook-set-head"><div><b>薄荷 CD 调音台</b><small>软萌布丁 / 清爽机械键帽与机壳配色</small></div><img src="${mintAsset('settings')}" alt="" aria-hidden="true" loading="lazy" decoding="async"></div>
+                <div class="selene-storybook-sublabel">键帽风格</div>
+                <div class="selene-storybook-feels" role="group" aria-label="键帽质感">${Object.entries(MINT_FEELS).map(([feel,label])=>`<button type="button" data-mint-feel="${feel}">${label}</button>`).join('')}</div>
+                <div class="selene-storybook-sublabel">机壳配色</div>
+                <div class="selene-storybook-theme-grid" role="group" aria-label="薄荷 CD 配色">${Object.entries(MINT_THEMES).map(([theme,label])=>`<button type="button" data-mint-theme="${theme}"><i data-swatch="${theme}" aria-hidden="true"></i><span>${label}</span></button>`).join('')}</div>
+                <div class="selene-storybook-sublabel">窗口尺寸</div>
+                <div class="selene-storybook-sizes" role="group" aria-label="窗口尺寸">${[['s','小'],['m','标'],['l','大']].map(([size,label])=>`<button type="button" data-storybook-size="${size}">${label}</button>`).join('')}</div>
+                <label class="setting-toggle"><span>机械键帽按键音</span><input type="checkbox" name="mintKeySound"></label>
+              </fieldset>
+              <label class="setting-field"><span>界面规格</span><select name="playerSize"><option value="s">小巧</option><option value="m">标准</option><option value="l">宽屏</option></select></label>
+            </div>
+          </details>
+          <details class="set-card settings-group">
+            <summary>修复与重置</summary>
+            <div class="setting-field"><small>清空搜索、歌词、临时音源和离线歌曲缓存，保留收藏、歌单与陪听数据；恢复默认仅重置播放器偏好。</small><button type="button" data-clear-player-cache>清空播放器缓存</button><button type="button" data-reset-player-defaults>恢复默认设置</button></div>
+          </details>
         </div>
       </form>`);f=host.querySelector('.settings-panel');
     }
@@ -5292,7 +5333,9 @@ ${latest.slice(-1500)}
     syncStorybookAppearance(host);
     f.elements.winterDancers.checked=settings.winterDancers!==false;
     f.elements.winterMomonga.checked=settings.winterMomonga!==false;
-    f.elements.s01sQuality.value=s01sQuality();
+    f.querySelectorAll('[data-source-quality]').forEach(select=>{
+      select.value=sourceQualityPreference(select.dataset.sourceQuality);
+    });
     if(f.elements.musicboxChime)f.elements.musicboxChime.checked=settings.musicboxChime!==false;
     if(f.elements.musicboxRoofRoll)f.elements.musicboxRoofRoll.checked=!!settings.musicboxRoofRoll;
     if(f.elements.mintKeySound)f.elements.mintKeySound.checked=settings.mintKeySound!==false;
@@ -5320,7 +5363,6 @@ ${latest.slice(-1500)}
     f.querySelector('[data-reset-recommend-prompt]').onclick=()=>{settings.recommendPromptText=DEFAULT_RECOMMEND_PROMPT;f.elements.recommendPromptText.value=DEFAULT_RECOMMEND_PROMPT;save();};
     f.elements.xhsNetease.checked=!!settings.xhsNetease;
     f.elements.xhsQQ.checked=!!settings.xhsQQ;
-    f.elements.xhsQuality.value=settings.xhsQuality;
     f.elements.lxMusicEnabled.checked=!!settings.lxMusicEnabled;
     f.elements.searchMode.value=settings.searchMode;
     f.elements.audioSessionMode.value=settings.audioSessionMode==='mix'?'mix':'priority';f.elements.searchSource.value=GD_SOURCES.includes(settings.searchSource)?settings.searchSource:'auto';
@@ -5334,13 +5376,13 @@ ${latest.slice(-1500)}
         settings.recommendPromptEnabled=input.checked;if(!input.checked)clearRecommendPrompt();refreshRecommendPromptStatus();
       }
       if(input.name==='recommendPromptText'){settings.recommendPromptText=editableRecommendPrompt(input.value);input.value=settings.recommendPromptText;}
-      if(input.name==='s01sQuality')settings.s01sQuality=input.value;
       if(input.name==='winterDancers'||input.name==='winterMomonga'){
         settings[input.name]=input.checked;syncWinterAppearance(host);
       }
       if(input.name==='musicboxChime'||input.name==='mintKeySound')settings[input.name]=input.checked;
       if(input.name==='musicboxRoofRoll'){settings.musicboxRoofRoll=input.checked;syncStorybookAppearance(host);}
-      if(input.name==='xhsQuality')settings.xhsQuality=input.value;
+      if(input.name==='s01sQuality')settings.s01sQuality=input.value;
+      else if(input.dataset.sourceQuality)settings.sourceQualities={...settings.sourceQualities,[input.dataset.sourceQuality]:input.value};
       if(input.name==='xhsNetease'||input.name==='xhsQQ')settings[input.name]=input.checked;
       if(input.name==='lxMusicEnabled')settings.lxMusicEnabled=input.checked;
       if(input.name==='searchMode'){
@@ -8541,6 +8583,15 @@ ${latest.slice(-1500)}
       #${ID} .now .current-favorite{background:transparent!important;border:0!important;box-shadow:none!important}
       #${ID} .settings-panel{background:var(--smp-settings-bg,#1b1c25f2)!important;color:var(--smp-text)!important;color-scheme:inherit!important;backdrop-filter:blur(20px);padding:16px!important;scrollbar-width:thin;scrollbar-color:var(--smp-control-border) transparent}
       #${ID} .settings-panel .set-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;margin:14px 0!important}#${ID} .settings-panel .settings-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}#${ID} .settings-panel h3{display:flex;align-items:center;gap:8px;margin:0!important;font:600 16px/1.5 system-ui!important}#${ID} .settings-panel [data-player-version]{font:11px/1.5 system-ui!important;border:1px solid var(--smp-control-border);border-radius:999px;padding:2px 7px;white-space:nowrap}#${ID} .settings-panel .setting-field{display:grid;gap:9px}#${ID} .settings-panel .setting-toggle,#${ID} .settings-panel .setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px}#${ID} .settings-panel small{font:11px/1.6 system-ui!important}#${ID} .settings-panel .set-card{min-width:0;box-sizing:border-box;padding:14px!important;border:1px solid var(--smp-control-border)!important;border-radius:16px!important;background:color-mix(in srgb,var(--smp-text) 3%,transparent)!important;box-shadow:none!important;line-height:1.7}
+      #${ID} .settings-panel .settings-group{padding:0 12px!important}
+      #${ID} .settings-group>summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;font-size:13px;font-weight:600;list-style:none}
+      #${ID} .settings-group>summary::-webkit-details-marker{display:none}
+      #${ID} .settings-group>summary::after{content:'';width:7px;height:7px;margin-right:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.7}
+      #${ID} .settings-group[open]>summary::after{transform:translateY(-2px) rotate(45deg)}
+      #${ID} .settings-group>.setting-field{grid-template-columns:minmax(0,1fr);padding-bottom:12px}
+      #${ID} .settings-group .source-setting{display:grid;grid-template-columns:minmax(68px,1fr) minmax(0,1.35fr) 39px;gap:8px;align-items:center;font-size:12px}
+      #${ID} .source-setting>small{text-align:center}
+      #${ID} .settings-panel .source-setting select{min-width:0!important;padding-inline:6px!important}
       #${ID} .settings-panel .selene-recommend-prompt{min-width:0;max-width:100%;overflow-wrap:anywhere}
       #${ID} .settings-panel .selene-recommend-prompt textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;resize:vertical;min-height:116px;max-height:310px;padding:9px;border:1px solid var(--smp-control-border);border-radius:10px;background:var(--smp-input-bg);color:var(--smp-text);font:12px/1.6 system-ui;white-space:pre-wrap;overflow-wrap:anywhere}
       #${ID} .settings-panel .selene-recommend-prompt .setting-row{flex-wrap:wrap;gap:5px}
@@ -8987,7 +9038,7 @@ ${latest.slice(-1500)}
     if(source==='lx-tencent')return Object.entries(S01S_QUALITIES).map(([id,info])=>[id,info.label]);
     if(XHS_SOURCES[source])return [['standard','标准'],['high','高音质'],['lossless','无损']];
     if(GD_SOURCES.includes(source))return [['','默认'],...sourceBitrates(source).filter(br=>['128','192','320'].includes(br)).map(br=>[br,br+' kbps'])];
-    return [['','跟随渠道']];
+    return [['','跟随各渠道设置']];
   }
   function bindPlaybackSources(el){
     const controls=el.querySelector('.controls');
@@ -9016,7 +9067,8 @@ ${latest.slice(-1500)}
       const refreshQuality=()=>{
         buttons.forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.playbackSource===choice)));
         const rows=sourceQualityOptions(choice);
-        const preferred=playbackQualityChoice(song,choice)||(XHS_SOURCES[choice]?settings.xhsQuality:choice==='lx-tencent'?s01sQuality():'');
+        const preferred=playbackQualityChoice(song,choice)||sourceQualityPreference(choice);
+        if(GD_SOURCES.includes(choice)&&sourceQualityPreference(choice))rows[0][1]='跟随设置';
         select.innerHTML=rows.map(([value,label])=>`<option value="${value}">${esc(label)}</option>`).join('');
         select.value=rows.some(([value])=>value===preferred)?preferred:rows[0][0];
         select.disabled=choice==='auto';
@@ -9145,13 +9197,13 @@ ${latest.slice(-1500)}
     </style>`);updateQuickLyricsButton(el);
   }
   function applyCustomScales(el=DOC.getElementById(ID)){if(!el)return;for(const key of ['buttonScale','textScale','coverScale','listScale']){const value=Math.max(.6,Math.min(1.6,Number(settings[key])||1));settings[key]=value;el.style.setProperty(`--${key.replace('Scale','-scale').replace(/[A-Z]/g,m=>`-${m.toLowerCase()}`)}`,String(value));}}
-  function bindScaleSettings(el){const gear=el.querySelector('.gear'),open=gear.onclick,labels={buttonScale:'按钮大小',textScale:'文字大小',coverScale:'封面大小',listScale:'歌曲列表规格',miniScale:'悬浮窗大小'};gear.onclick=e=>{open?.call(gear,e);const panel=el.querySelector('.settings-panel'),grid=panel?.querySelector('.set-grid');if(!grid)return;let card=grid.querySelector('.custom-scales');if(!card){card=DOC.createElement('div');card.className='set-card custom-scales';card.innerHTML=`<b>独立尺寸调整</b>${Object.entries(labels).map(([key,label])=>`<div class="scale-row" data-scale="${key}"><span>${label}</span><button type="button" data-step="-.1">−</button><output></output><button type="button" data-step=".1">＋</button></div>`).join('')}<button type="button" data-scale-reset>恢复默认</button>`;grid.appendChild(card);card.onclick=event=>{const reset=event.target.closest('[data-scale-reset]'),row=event.target.closest('[data-scale]'),step=Number(event.target.closest('[data-step]')?.dataset.step);if(reset){for(const key of Object.keys(labels))settings[key]=1;}else if(row&&step){const key=row.dataset.scale;settings[key]=Math.round(Math.max(.6,Math.min(1.6,(Number(settings[key])||1)+step))*10)/10;}else return;applyCustomScales(el);update();save();};}const update=()=>card.querySelectorAll('[data-scale]').forEach(row=>{row.querySelector('output').textContent=`${Math.round((Number(settings[row.dataset.scale])||1)*100)}%`;});update();};}
+  function bindScaleSettings(el){const gear=el.querySelector('.gear'),open=gear.onclick,labels={buttonScale:'按钮大小',textScale:'文字大小',coverScale:'封面大小',listScale:'歌曲列表规格',miniScale:'悬浮窗大小'};gear.onclick=e=>{open?.call(gear,e);const panel=el.querySelector('.settings-panel'),grid=panel?.querySelector('[data-window-options]');if(!grid)return;let card=grid.querySelector('.custom-scales');if(!card){card=DOC.createElement('div');card.className='set-card custom-scales';card.innerHTML=`<b>独立尺寸调整</b>${Object.entries(labels).map(([key,label])=>`<div class="scale-row" data-scale="${key}"><span>${label}</span><button type="button" data-step="-.1">−</button><output></output><button type="button" data-step=".1">＋</button></div>`).join('')}<button type="button" data-scale-reset>恢复默认</button>`;grid.appendChild(card);card.onclick=event=>{const reset=event.target.closest('[data-scale-reset]'),row=event.target.closest('[data-scale]'),step=Number(event.target.closest('[data-step]')?.dataset.step);if(reset){for(const key of Object.keys(labels))settings[key]=1;}else if(row&&step){const key=row.dataset.scale;settings[key]=Math.round(Math.max(.6,Math.min(1.6,(Number(settings[key])||1)+step))*10)/10;}else return;applyCustomScales(el);update();save();};}const update=()=>card.querySelectorAll('[data-scale]').forEach(row=>{row.querySelector('output').textContent=`${Math.round((Number(settings[row.dataset.scale])||1)*100)}%`;});update();};}
   function bindUiPresetOnly(el){el.classList.remove('ui-size-s','ui-size-m','ui-size-l');el.classList.add(`ui-size-${['s','m','l'].includes(settings.playerSize)?settings.playerSize:'m'}`);}
   function bindWindowResetSetting(el){
     const gear=el.querySelector('.gear'),open=gear.onclick;
     gear.onclick=e=>{
       open?.call(gear,e);
-      const grid=el.querySelector('.settings-panel .set-grid');
+      const grid=el.querySelector('.settings-panel [data-window-options]');
       if(!grid||grid.querySelector('.window-settings-card'))return;
       const card=DOC.createElement('section');
       card.className='set-card window-settings-card';
@@ -9712,7 +9764,7 @@ ${latest.slice(-1500)}
   }
   function emitPlaybackOptionsState(force=false){
     if(!playbackPublicReady)return;
-    const detail=playbackOptionsState(),key=JSON.stringify([detail,!!settings.lxMusicEnabled,!!settings.xhsNetease,!!settings.xhsQQ,settings.xhsQuality]);
+    const detail=playbackOptionsState(),key=JSON.stringify([detail,!!settings.lxMusicEnabled,!!settings.xhsNetease,!!settings.xhsQQ,settings.sourceQualities]);
     if(!force&&key===lastPlaybackOptionsStateKey)return;
     lastPlaybackOptionsStateKey=key;
     try{ROOT.dispatchEvent(new ROOT.CustomEvent('selene-music-playback-options-state',{detail}));}catch{}

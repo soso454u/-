@@ -39,7 +39,7 @@ function player(fetch, enabled, resolveGd = () => null, playMedia = () => {}, sa
     let playbackRecoveryCount=0,playbackBlobRetryUsed=false,lyricTimeline=[],currentLyricWords='',lyricState='';
     const emitPlaybackOptionsState=()=>{},emitLyricsState=()=>{},resetLyrics=(message='暂无歌词')=>{lyricTimeline=[];currentLyricWords='';lyricState=message;};
     const cancelPlaybackProbe=()=>{},applyAudioSessionMode=()=>{},pauseKeepAliveForTrack=()=>{},primeAudioFromGesture=()=>{},updatePlayButton=()=>{},show=(song,message)=>{current=song;if(message!==undefined)resetLyrics(message);},paintTime=()=>{};
-    const playOfflineSong=async()=>offline(),gdFallback=async(song,attempt,isActive,excluded,sources)=>{fallback.push(sources);return resolveGd(sources,song);};
+    const playOfflineSong=async()=>offline(),gdFallback=async(song,attempt,isActive,excluded,sources,onSource,quick,preferences)=>{fallback.push(sources);return resolveGd(sources,song,preferences);};
     const isNotAllowed=e=>e.name==='NotAllowedError',clearFailedPlayback=()=>{playbackWanted=false;},mediaDetail=e=>e.message;
     const playUrl=async(url,label,isolated,options)=>{urls.push({url,label,isolated,options});return playMedia(url);};
     const recordCompanionPlay=()=>{},maybeAutoCompanion=()=>{},applyCurrentCover=()=>{};
@@ -472,4 +472,27 @@ test('per-song source quality overrides leave both X and S defaults intact',asyn
   }
   assert.deepEqual(requested,['standard','lossless','high']);
   assert.deepEqual(api.urls.slice(-2).map(item=>item.url),['https://test.invalid/sq','https://cdn.test/default.m4a']);
+});
+
+test('automatic selection restores independent channel preferences after a track override',async()=>{
+  const requested=[],bitrates=[];
+  const sourceQualities={netease:'128',joox:'192','xhs-netease':'standard','xhs-qq':'lossless'};
+  const api=player(async url=>{
+    if(url.hostname==='tang.api.s01s.cn')return Response.json(payload({song_play_url_sq:'https://test.invalid/sq'}));
+    requested.push([url.pathname,url.searchParams.get('quality')]);
+    return Response.json({code:403});
+  },true,([source],song,preferences)=>{
+    bitrates.push(preferences[source]);
+    return null;
+  },undefined,[],{xhs:{...xhs,sourceQualities,s01sQuality:'sq'}});
+  const song={...xhsTrack(),audio:'https://test.invalid/old'};
+  api.select(song,'netease','320');
+  await api.play(song);
+  api.select(song,'auto');
+  assert.equal(await api.play(song),true);
+  assert.equal(bitrates[0],'320');
+  assert.equal(bitrates.at(-1),'128');
+  assert.deepEqual(requested,[['/API/NetEaseMusic/Song.php','standard'],
+    ...['lossless','high','standard'].map(q=>['/API/QQMusic/Song.php',q])]);
+  assert.deepEqual(api.urls.map(item=>item.url),['https://test.invalid/sq']);
 });

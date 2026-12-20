@@ -22,12 +22,12 @@ function requests(fetch,{fastDeadline=false,rootExtras={}}={}){
   `)(root,fetch,quiet);
   return {...api,delays,deadlines,logs:()=>root.__SELENE_GD_DIAGNOSTICS__||[]};
 }
-function fallback(get,play=async()=>{},active=()=>true,requested=song,quick=false,sources=['joox','netease'],quality=''){
+function fallback(get,play=async()=>{},active=()=>true,requested=song,quick=false,sources=['joox','netease'],preferredBitrates={}){
   return new Function('gdJson','playUrl','console',`
     const GD_SOURCES=['netease','joox'],GD_SOURCE_LABELS={joox:'JOOX',netease:'网易云'},isNotAllowed=e=>e.name==='NotAllowedError';
     ${matching};${urls};${section('function gdSong','async function searchSource')};
     ${section('async function resolveGdSourceTracks','async function gdMetadata')};return gdFallback;
-  `)(get,play,quiet)(requested,0,active,new Set(),sources,()=>{},quick,quality);
+  `)(get,play,quiet)(requested,0,active,new Set(),sources,()=>{},quick,preferredBitrates);
 }
 
 test('signed and empty URL responses share only in-flight work, while searches retain caching',async()=>{
@@ -407,6 +407,18 @@ test('automatic GD fallback retains the short deadline after S01S has already ru
 test('manual GD bitrate takes priority over a previous successful bitrate',async()=>{
   const calls=[];
   await fallback(async params=>{calls.push(params.br);return {url:'https://test.invalid/track'};},
-    undefined,undefined,{...song,requestedBitrate:'320'},false,['joox'],'192');
+    undefined,undefined,{...song,requestedBitrate:'320'},false,['joox'],{joox:'192'});
   assert.deepEqual(calls,['192']);
+});
+
+test('automatic GD fallback uses the preference of each source before the previous bitrate',async()=>{
+  const calls=[];
+  const result=await fallback(async params=>{
+    if(params.types==='search')return [{id:'other',name:song.title,artist:[song.artist]}];
+    calls.push([params.source,params.br]);
+    if(params.source==='netease')throw Error('unavailable');
+    return {url:'https://test.invalid/joox'};
+  },undefined,undefined,{...song,requestedBitrate:'320'},true,['netease','joox'],{netease:'128',joox:'192'});
+  assert.deepEqual(calls,[['netease','128'],['joox','192']]);
+  assert.equal(result.requestedBitrate,'192');
 });
