@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.180';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.181';
   // A superseded extension import must not tear down its successor.
   if (ROOT.__SELENE_EXTENSION_IMPORT__ && !ROOT.__SELENE_EXTENSION_IMPORT__.current()) return;
   try { ROOT.__SAFE_MUSIC_CLEANUP__?.(); } catch (error) { console.warn('[Selene] 旧播放器清理失败',error); }
@@ -5259,7 +5259,6 @@ ${latest.slice(-1500)}
             <div class="setting-field">
               <small>选择「自动」时，各渠道优先使用这里的音质。</small>
               ${sourceRows}
-              <small>X 为巡回寺，S 为 S01S。X 取址时会发送歌曲 ID 或歌名和歌手。</small>
             </div>
           </details>
           <details class="set-card settings-group">
