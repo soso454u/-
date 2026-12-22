@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.181';
+const PLAYER_MODULE_VERSION = '2.10.182';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.182', '修复刷新后小手机可能失去播放器连接的问题。'],
   ['2.10.181', '移除播放源与音质分组底部的渠道说明。'],
-  ['2.10.180', '设置按用途分组，可分别保存五个渠道的优先音质，自动切源时沿用。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -23,6 +23,7 @@ const extensionAsset = file => {
 };
 const playerModuleUrl = () => extensionAsset('纯音乐播放器.js');
 let playerLoad;
+let cancelStartupRetry;
 let startupError = '';
 let readyPlayer;
 let retired = false;
@@ -52,6 +53,7 @@ const panelOwner = {
   detach() {
     retired = true;
     lifecycleActive = false;
+    cancelStartupRetry?.();
     readyPlayer = undefined;
     playerLoad = undefined;
     detachPanel();
@@ -271,7 +273,7 @@ function mountPanel() {
   });
 
   $(`#${PANEL_ID} [data-selene-retry]`).on('click', () => {
-    if (ownsPanel() && startupError) void activateRuntime({ retry: true });
+    if (ownsPanel() && startupError) void activateRuntime();
   });
   $(`#${PANEL_ID} [data-selene-return-keepalive]`).on('click', async () => {
     const controls = api();
@@ -369,10 +371,13 @@ function watchPanel(panel) {
 }
 
 function playerReady() {
-  let state;
-  try { state = api()?.getState?.(); }
+  const player = api();
+  try {
+    const state = player?.getState?.();
+    return state?.version === PLAYER_MODULE_VERSION && state.loaded && player.getPlaybackState?.()?.loaded &&
+      typeof player.getCapabilities === 'function' && !!DOC.getElementById('safe-music-player');
+  }
   catch { return false; }
-  return state?.version === PLAYER_MODULE_VERSION && state.loaded && DOC.getElementById('safe-music-player');
 }
 
 async function ensurePlayer(current) {
@@ -382,14 +387,31 @@ async function ensurePlayer(current) {
     await ROOT.__SELENE_EXTENSION_IMPORT__.pending.catch(() => {});
   }
   if (!current()) return;
+  // A standalone copy belongs to its script iframe and dies when that frame is removed.
+  const reuse = ROOT.__SELENE_EXTENSION_MODE__ && playerReady();
   configureRuntimeAssets();
-  if (playerReady()) return;
+  if (reuse) return;
+  try {
+    await importPlayer(current);
+  } catch (error) {
+    // A transient module fetch failure is cached by URL. Retry once with a fresh instance.
+    if (!current() || error?.name !== 'TypeError') throw error;
+    await new Promise(resolve => {
+      const timer = ROOT.setTimeout(resolve, 800);
+      cancelStartupRetry = () => { ROOT.clearTimeout(timer); resolve(); };
+    });
+    cancelStartupRetry = undefined;
+    if (current()) await importPlayer(current);
+  }
+}
+
+async function importPlayer(current) {
   const url = playerModuleUrl();
   const seq = (ROOT.__SELENE_EXTENSION_SEQUENCE__ || 0) + 1;
   ROOT.__SELENE_EXTENSION_SEQUENCE__ = seq;
   url.searchParams.set('instance', String(seq));
   const previousCleanup = ROOT.__SAFE_MUSIC_CLEANUP__;
-  const job = { current, pending: import(url.href) };
+  const job = { current, host: window, pending: import(url.href) };
   ROOT.__SELENE_EXTENSION_IMPORT__ = job;
   try {
     await job.pending;
@@ -406,7 +428,7 @@ async function ensurePlayer(current) {
   }
 }
 
-async function activateRuntime({ announce = false, forceVisible = false, retry = false } = {}) {
+async function activateRuntime({ announce = false, forceVisible = false } = {}) {
   if (retired) return;
   lifecycleActive = true;
   const epoch = lifecycleEpoch;
@@ -417,7 +439,6 @@ async function activateRuntime({ announce = false, forceVisible = false, retry =
     ROOT.__SELENE_EXTENSION_PANEL_OWNER__ = panelOwner;
   }
   mountPanel();
-  if (startupError && !retry) return;
   if (!playerLoad && (!readyPlayer || readyPlayer !== api() || !playerReady())) {
     startupError = '';
     readyPlayer = undefined;
@@ -486,6 +507,7 @@ function detachPanel() {
 export async function onDisable() {
   lifecycleActive = false;
   lifecycleEpoch++;
+  cancelStartupRetry?.();
   playerLoad = undefined;
   readyPlayer = undefined;
   startupError = '';

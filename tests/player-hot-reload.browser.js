@@ -103,5 +103,32 @@ async function runSeleneHotReloadRegression(entryUrl) {
   await nativeEntry.onActivate({ reason: 'extension-delete-rollback' });
   assert(window.__SELENE_MUSIC_PLAYER__?.getState().loaded, 'a cancelled deletion can restore its runtime');
   await nativeEntry.onDisable();
+
+  // Standalone scripts can start before or after the extension during login.
+  const loadFrame = async token => {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    const script = frame.contentDocument.createElement('script');
+    script.type = 'module';
+    script.src = new URL(`纯音乐播放器.js?frame=${token}`, new URL(entryUrl, location.href)).href;
+    await new Promise((resolve, reject) => {
+      script.onload = resolve;
+      script.onerror = reject;
+      frame.contentDocument.head.append(script);
+    });
+    return frame;
+  };
+  const early = await loadFrame('early');
+  const standalone = window.__SELENE_MUSIC_PLAYER__;
+  assert(standalone?.getCapabilities().available, 'standalone exposes the phone library');
+  await nativeEntry.onEnable();
+  const extension = window.__SELENE_MUSIC_PLAYER__;
+  assert(extension !== standalone, 'extension takes ownership from the temporary iframe');
+  early.remove();
+  const late = await loadFrame('late');
+  late.remove();
+  assert(extension === window.__SELENE_MUSIC_PLAYER__ && extension.getPlaybackState().loaded &&
+    extension.getCapabilities().available, 'removing either iframe preserves the same live phone API');
+  await nativeEntry.onDisable();
   return { passed: checks.length };
 }
