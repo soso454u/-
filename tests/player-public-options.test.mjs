@@ -72,3 +72,15 @@ test('failed, replaced and unloaded replays return structured errors without cha
   const error=await thrown.setPlaybackSource('auto');assert.equal(error.error.code,'PLAYBACK_FAILED');assert.doesNotMatch(JSON.stringify(error),/internal secret/);
   const unloading=api.setPlaybackSource('auto');api.unload();finish(true);assert.equal((await unloading).error.code,'UNLOADED');
 });
+
+test('single-rate catalogs label the fixed quality, leaving multi-rate choices available',()=>{
+  const fixed=new Function(`
+    const sourceRates=new Map([['XW',['standard']],['SY',['auto']],['A',['128','320']],['NEW',['192']]]);
+    ${section('function qualityLabel','function sourceQualityOptions')}
+    return fixedQualityLabel;
+  `)();
+  assert.equal(fixed('XW'),'标准音质 · 仅此档');
+  assert.equal(fixed('SY'),'自动音质');
+  assert.equal(fixed('NEW'),'192 kbps · 仅此档');
+  assert.equal(fixed('A'),'');
+});

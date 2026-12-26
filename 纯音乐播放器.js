@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.10';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.11';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -2791,11 +2791,15 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return sourceRates.get(source)?.includes(value)?value:'';
   }
   const playbackLabel=song=>song.offline?'离线缓存':audio.dataset?.seleneChannel||(song.customAudio||song.source==='direct'?'手动音源':'自动');
-  async function resolveManaged(s,source,exclude,owner=null){
+  async function resolveManaged(s,source,exclude,owner=null,retryQuality=''){
     const qualities={};
     for(const code of SOURCE_CODES){
-      const preference=playbackQualityChoice(s,code)||sourceQualityPreference(code);
-      if(preference&&sourceRates.get(code)?.includes(preference))qualities[code]=preference;
+      const rates=sourceRates.get(code)||[];
+      if(rates.length<2)continue;
+      const preference=(code===source&&retryQuality)||playbackQualityChoice(s,code)||sourceQualityPreference(code);
+      const best=['hi_res','999','flac24bit','740','lossless','flac','SQ','highest','high','320','320k','HQ','higher','192','standard','medium','128','128k','PQ','low'].find(q=>rates.includes(q));
+      const requested=rates.includes(preference)?preference:best;
+      if(requested)qualities[code]=requested;
     }
     const result=await gatewayRequest('resolve',{source:source==='auto'?'AUTO':source,song:managedTrack(s),qualities,exclude},connection,owner);
     if(!channelCode(result?.source)||typeof result.quality!=='string'||!/^[a-zA-Z0-9_-]{1,12}$/.test(result.quality)||exclude.includes(result.source)||source!=='auto'&&source!==result.source||!/^https:\/\//i.test(result.url))throw gatewayError('网关未返回有效地址');
@@ -2803,19 +2807,20 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function playManaged(s,source,isActive,allowFallback=true){
     const exclude=[];
-    let failure='音频加载失败';
+    let failure='音频加载失败',retryQuality='';
     // Catalog loading can lag behind the first play. The gateway caps sources at 48.
     while(isActive()&&exclude.length<48){
-      if(exclude.length)setStatus(exclude.at(-1)+' 未能播放，正在从其他音源寻找同一版本…',true);
+      if(retryQuality)setStatus(source+' 正在尝试兼容音质…');
+      else if(exclude.length)setStatus(exclude.at(-1)+' 未能播放，正在从其他音源寻找同一版本…',true);
       else setStatus(source==='auto'?'正在自动寻找可播放版本…':'正在从 '+source+' 寻找可播放版本…');
       let data;
-      try{data=await resolveManaged(s,source,exclude,pendingPlay);}
+      try{data=await resolveManaged(s,source,exclude,pendingPlay,retryQuality);}
       catch(e){
         if(!isActive())return null;
         if(source!=='auto'&&allowFallback&&e.channelFailure){
           failure='没有找到其他可播放的同一版本';
           exclude.push(source);
-          source='auto';
+          retryQuality='';source='auto';
           continue;
         }
         if(exclude.length&&e.gateway&&e.exhausted)break;
@@ -2828,7 +2833,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         await playUrl(data.url,label,false,{isActive,streamFallback:true,blobRetry:false,expectedDuration:songDuration(s)});
         if(!isActive())return null;
         audio.dataset.seleneChannel=label;
-        audio.dataset.seleneFallback=source==='auto'&&exclude.length?'yes':'';
+        audio.dataset.seleneFallback=exclude.length?'yes':'';
         const result={offline:false,audio:''};
         if(!s.cover&&/^https:\/\//i.test(data.cover||''))result.fallbackCover=data.cover;
         if(['A','B'].includes(data.source)&&data.id)result.gdTrack={source:data.source,id:data.id,lyricId:data.lyricId};
@@ -2838,6 +2843,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(isNotAllowed(e)||e.pausedAtStart||e.name==='AbortError')throw e;
         const code=e.media?.code;
         failure=code===3?'浏览器无法解码此音频':code===2?'音频地址失效或网络中断':code===4?'音频地址或格式不受支持':/试听/.test(e.message)?'时长不符，可能是试听片段':'音频加载失败';
+        if(!retryQuality&&(code===3||code===4||e.name==='NotSupportedError')&&
+            ['hi_res','lossless','999','740','flac','flac24bit','SQ'].includes(data.quality)){
+          const rates=sourceRates.get(data.source)||[];
+          retryQuality=['highest','high','320','320k','HQ','higher','192','standard','medium','128','128k','PQ','low'].find(q=>rates.includes(q));
+          if(retryQuality){source=data.source;continue;}
+        }
+        retryQuality='';
         if(source!=='auto'&&!allowFallback)break;
         exclude.push(data.source);
         source='auto';
@@ -4541,19 +4553,30 @@ ${latest.slice(-1500)}
     f.elements.searchSource.disabled=settings.searchMode!=='gateway';
     f.elements.searchSource.innerHTML='<option value="auto">自动'+(gd.length?' · '+gd.join(' + ')+' 优先':'')+'</option>'+SEARCH_CODES.map(id=>'<option>'+id+'</option>').join('');
     f.elements.searchSource.value=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    f.querySelector('[data-reset-qualities]').onclick=()=>{
+      settings.sourceQualities={};save();drawGatewaySettings(f);
+    };
     const rows=f.querySelector('[data-channel-rows]');
     rows.replaceChildren();
     const refresh=f.querySelector('[data-refresh-catalog]');
     refresh.onclick=()=>refreshCatalog();
     for(const id of SOURCE_CODES){
       const line=DOC.createElement('div');line.className='source-setting';
-      const label=DOC.createElement('label'),select=DOC.createElement('select');
-      label.textContent=id;label.htmlFor=select.id=ID+'-quality-'+id;
+      const fixed=fixedQualityLabel(id);
+      const label=DOC.createElement(fixed?'span':'label');
+      label.textContent=id;line.append(label);rows.append(line);
+      if(fixed){
+        const text=DOC.createElement('span');text.className='source-fixed';text.textContent=fixed;
+        line.append(text);continue;
+      }
+      const select=DOC.createElement('select');
+      label.htmlFor=select.id=ID+'-quality-'+id;
+      select.setAttribute('aria-label',id+' 音质');
       select.name='quality-'+id;select.dataset.sourceQuality=id;
       for(const [value,text] of sourceQualityOptions(id)){
         const option=DOC.createElement('option');option.value=value;option.textContent=text;select.append(option);
       }
-      select.value=sourceQualityPreference(id);line.append(label,select);rows.append(line);
+      select.value=sourceQualityPreference(id);line.append(select);
     }
     button.onclick=async()=>{
       button.disabled=true;notice.textContent='正在验证…';
@@ -4587,7 +4610,8 @@ ${latest.slice(-1500)}
           <details class="set-card settings-group" open>
             <summary>播放源与音质</summary>
             <div class="setting-field">
-              <small>自动切源时优先使用各渠道的设置。</small>
+              <small>默认优先最高可用音质，解析失败时尝试较低档位。也可按渠道手动选择。</small>
+              <button type="button" data-reset-qualities>全部改为自动</button>
               <div data-channel-rows></div>
               <small data-gateway-status role="status"></small>
               <button type="button" data-refresh-catalog>刷新音源</button>
@@ -7935,8 +7959,9 @@ ${latest.slice(-1500)}
       #${ID} .settings-group>summary::after{content:'';width:7px;height:7px;margin-right:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.7}
       #${ID} .settings-group[open]>summary::after{transform:translateY(-2px) rotate(45deg)}
       #${ID} .settings-group>.setting-field{grid-template-columns:minmax(0,1fr);padding-bottom:12px}
-      #${ID} .settings-group .source-setting{display:grid;grid-template-columns:minmax(68px,1fr) minmax(0,1.35fr) 39px;gap:8px;align-items:center;font-size:12px}
-      #${ID} .source-setting>small{text-align:center}
+      #${ID} [data-channel-rows]{display:grid;gap:6px}
+      #${ID} .settings-group .source-setting{display:grid;grid-template-columns:minmax(46px,1fr) minmax(0,2fr);gap:8px;align-items:center;font-size:12px;min-height:32px}
+      #${ID} .source-fixed{padding:0 8px;color:var(--smp-muted)}
       #${ID} .settings-panel .source-setting select{min-width:0!important;padding-inline:6px!important}
       #${ID} .settings-panel .selene-recommend-prompt{min-width:0;max-width:100%;overflow-wrap:anywhere}
       #${ID} .settings-panel .selene-recommend-prompt textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;resize:vertical;min-height:116px;max-height:310px;padding:9px;border:1px solid var(--smp-control-border);border-radius:10px;background:var(--smp-input-bg);color:var(--smp-text);font:12px/1.6 system-ui;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -8377,10 +8402,20 @@ ${latest.slice(-1500)}
     playbackSources.set(song,{source,quality,allowFallback:source==='auto'||allowFallback});emitPlaybackOptionsState();
     return play(song);
   }
-  function qualityLabel(q){return q==='auto'?'自动':/^\d+$/.test(q)?q+' kbps':q;}
+  function qualityLabel(q){
+    const labels={standard:'标准音质',high:'高音质',lossless:'无损',hi_res:'录音室',highest:'极高',higher:'较高',medium:'标准',low:'低音质',auto:'自动',
+      '999':'24 位无损','740':'16 位无损',flac:'无损',flac24bit:'24 位无损'};
+    return Object.hasOwn(labels,q)?labels[q]:/^\d+k?$/.test(q)?q.replace(/k$/,'')+' kbps':q;
+  }
+  function fixedQualityLabel(source){
+    if(source==='auto')return '';
+    const rates=sourceRates.get(source)||[];
+    if(!rates.length||rates.length===1&&rates[0]==='auto')return '自动音质';
+    return rates.length===1?qualityLabel(rates[0])+' · 仅此档':'';
+  }
   function sourceQualityOptions(source){
     if(source==='auto')return [['','跟随各渠道设置']];
-    return [['','网关默认'],...(sourceRates.get(source)||[]).map(q=>[q,qualityLabel(q)])];
+    return [['','自动 · 优先高音质'],...(sourceRates.get(source)||[]).map(q=>[q,qualityLabel(q)])];
   }
   function bindPlaybackSources(el){
     const controls=el.querySelector('.controls');
@@ -8407,6 +8442,7 @@ ${latest.slice(-1500)}
       <div class="source-quality">
         <label for="${ID}-track-quality">优先音质</label>
         <select id="${ID}-track-quality"></select>
+        <span data-fixed-quality></span>
         <button type="button" data-source-apply>应用</button>
       </div>`);
       const select=panel.querySelector('select'),buttons=panel.querySelectorAll('[data-playback-source]');
@@ -8418,7 +8454,12 @@ ${latest.slice(-1500)}
         const preferred=playbackQualityChoice(song,choice)||sourceQualityPreference(choice);
         select.innerHTML=rows.map(([value,label])=>`<option value="${value}">${esc(label)}</option>`).join('');
         select.value=rows.some(([value])=>value===preferred)?preferred:rows[0][0];
-        select.disabled=choice==='auto';
+        const fixed=panel.querySelector('[data-fixed-quality]');
+        fixed.textContent=fixedQualityLabel(choice);
+        fixed.hidden=!fixed.textContent;
+        select.hidden=!fixed.hidden;
+        select.disabled=choice==='auto'||select.hidden;
+        panel.querySelector('.source-quality label').textContent=select.hidden?'当前音质':'优先音质';
         fallback.parentElement.hidden=choice==='auto';
       };
       buttons.forEach(item=>bindReliableTap(item,()=>{
@@ -8428,7 +8469,7 @@ ${latest.slice(-1500)}
       refreshQuality();
       bindReliableTap(panel.querySelector('[data-source-apply]'),()=>{
         if(panel.hidden||current!==song||!playbackSourceOptions(song).some(item=>item.id===choice))return;
-        close();void selectPlaybackSource(song,choice,select.value,fallback.checked);
+        close();void selectPlaybackSource(song,choice,select.value||(!select.disabled?'best':''),fallback.checked);
       });
       panel.hidden=false;button.setAttribute('aria-expanded','true');placeFloatingPanel(panel,button,220);
     });
@@ -8454,6 +8495,8 @@ ${latest.slice(-1500)}
       #${ID}-source-float .source-quality{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding-top:9px;border-top:1px solid var(--picker-line,#ffffff26)}
       #${ID}-source-float .source-quality label{grid-column:1/-1;margin:0;color:var(--picker-muted,#b9bac8);font:11px/1.4 system-ui}
       #${ID}-source-float .source-quality select{appearance:auto!important;box-sizing:border-box;width:100%!important;min-width:0!important;height:34px!important;margin:0!important;padding:0 8px!important;border:1px solid var(--picker-line,#ffffff26)!important;border-radius:9px!important;background:var(--picker-control,#ffffff0d)!important;color:inherit!important;font:12px system-ui!important;cursor:pointer}
+      #${ID}-source-float .source-quality [hidden]{display:none!important}
+      #${ID}-source-float [data-fixed-quality]{align-self:center}
       #${ID}-source-float .source-quality select:disabled{opacity:.65;cursor:default}
       #${ID}-source-float .source-quality option{color:CanvasText;background:Canvas}
       #${ID}-source-float [data-source-apply]{padding-inline:14px!important;border-color:var(--picker-accent,#a8d9ce);background:color-mix(in srgb,var(--picker-accent,#a8d9ce) 18%,transparent)}
@@ -9896,7 +9939,8 @@ ${latest.slice(-1500)}
     const loaded=playbackOptionsLoaded(),song=loaded?current:null;
     const actual=!!song&&verifiedPlaybackSong===song&&!audioPriming&&!pendingPlaybackSelection&&!!(audio.currentSrc||audio.src);
     const actualSong=song?.customAudio&&song.audio!==song.customAudio?{...song,customAudio:''}:song;
-    return {protocolVersion:1,loaded,trackId:song?String(song.id||song.mediaId||''):'',playMode:publicPlayMode(),selectedSource:song?playbackSourceChoice(song):'auto',actualSource:actual?playbackLabel(actualSong):'',quality:song?playbackSources.get(song)?.quality||sourceQualityPreference(playbackSourceChoice(song))||'auto':'auto'};
+    const quality=song&&(playbackSources.get(song)?.quality||sourceQualityPreference(playbackSourceChoice(song)));
+    return {protocolVersion:1,loaded,trackId:song?String(song.id||song.mediaId||''):'',playMode:publicPlayMode(),selectedSource:song?playbackSourceChoice(song):'auto',actualSource:actual?playbackLabel(actualSong):'',quality:quality&&quality!=='best'?quality:'auto'};
   }
   function emitPlaybackOptionsState(force=false){
     if(!playbackPublicReady)return;

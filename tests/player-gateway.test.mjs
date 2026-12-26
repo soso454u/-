@@ -14,7 +14,7 @@ function harness(fetch,connection=session){
     ${section('const dataRequestControllers=','function querySongHits')}
     ${section('function playbackSourceChoice','async function managedCover')}
     ${section('function sourceQualityPreference','async function playManaged')}
-    return {gatewayRequest,playbackSources,resolveManaged,searchSource,gatewayOrigin};
+    return {settings,sourceRates,gatewayRequest,playbackSources,resolveManaged,searchSource,gatewayOrigin};
   `)(ROOT,connection);
 }
 test('one credential per installation, HTTPS roots only and no implicit fallback on denial',async()=>{
@@ -236,4 +236,48 @@ test('strict selection, session errors, gateway rate limits and obsolete request
   const {play}=playbackHarness(async()=>{calls++;active=false;return channelError('NO_MATCH');});
   assert.equal(await play(song,'XQ',()=>active),null);
   assert.equal(calls,1);
+});
+
+test('automatic quality follows available tiers, with per-channel and per-track overrides',async()=>{
+  const seen=[];
+  const api=harness(async(url,init)=>{
+    seen.push(JSON.parse(init.body).qualities);
+    return {ok:true,json:async()=>({data:{source:'B',quality:'high',url:'https://cdn.test/clip'}})};
+  });
+  api.sourceRates.set('A',['standard','lossless','high']);
+  api.sourceRates.set('B',['highest','medium','hi_res']);
+  await api.resolveManaged(song,'auto',[]);
+  assert.deepEqual(seen.pop(),{A:'lossless',B:'hi_res'});
+  api.settings.sourceQualities={A:'standard',B:'medium'};
+  api.playbackSources.set(song,{source:'B',quality:'best'});
+  await api.resolveManaged(song,'B',[]);
+  assert.deepEqual(seen.pop(),{A:'standard',B:'hi_res'});
+  api.sourceRates.set('B',['320','192','128','740','999']);
+  await api.resolveManaged(song,'auto',[]);
+  assert.equal(seen.pop().B,'999');
+});
+
+test('an unsupported lossless format retries once on the pinned channel, respecting autoplay denial',async()=>{
+  const attempts=[],audio={dataset:{}};
+  const play=new Function('audio','attempts',`
+    const sourceRates=new Map([['XQ',['standard','high','lossless']]]),failedPlaybackUrls=new Set(),pendingPlay=null;
+    const isNotAllowed=e=>e.name==='NotAllowedError',setStatus=()=>{},songDuration=()=>10,gatewayError=Error;
+    async function resolveManaged(s,source,exclude,owner,quality){
+      attempts.push([source,quality]);
+      return {source:'XQ',quality:quality||'lossless',url:'https://cdn.test/'+(quality||'lossless')};
+    }
+    async function playUrl(url){
+      if(audio.denied)throw new DOMException('denied','NotAllowedError');
+      if(url.endsWith('lossless'))throw Object.assign(Error('decode'),{media:{code:3}});
+    }
+    ${section('function qualityLabel','function sourceQualityOptions')}
+    ${section('async function playManaged','let pendingPlay=null')}
+    return playManaged;
+  `)(audio,attempts);
+  await play(song,'XQ',()=>true,false);
+  assert.deepEqual(attempts,[['XQ',''],['XQ','high']]);
+  assert.equal(audio.dataset.seleneChannel,'XQ · 高音质');
+  audio.denied=true;
+  await assert.rejects(play(song,'auto',()=>true),{name:'NotAllowedError'});
+  assert.equal(attempts.length,3);
 });
