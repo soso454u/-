@@ -105,3 +105,12 @@ test('first play can fall back before the public catalog arrives',async()=>{
   assert.deepEqual(attempts,[[],['MC']]);
   assert.equal(audio.dataset.seleneChannel,'SY · 自动');
 });
+
+test('old preview duration never rejects the replacement track, no invented cooldown',async()=>{
+  const duration=new Function(section('function songDuration','const SONG_VERSION_PATTERN')+'return songDuration;')();
+  assert.equal(duration({source:'SY',duration:30}),0);
+  assert.equal(duration({source:'MC',duration:30}),30);
+  assert.equal(duration({source:'SY',duration:196}),196);
+  const api=harness(async()=>({ok:false,status:429}));
+  await assert.rejects(api.resolveManaged(song,'auto',[]),e=>!e.retryAt&&e.message.includes('音源限制'));
+});
