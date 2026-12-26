@@ -69,9 +69,9 @@ test('playback defaults to automatic fallback independently of search; per-song 
   const song={source:'joox'};
   assert.deepEqual(order(song),['netease','joox']);
   assert.deepEqual(order({source:'netease'}),['netease','joox']);
-  choices.set(song,'joox');assert.deepEqual(order(song),['joox']);
-  choices.set(song,'netease');assert.deepEqual(order(song),['netease']);
-  choices.set(song,'auto');assert.deepEqual(order(song),['netease','joox']);
+  choices.set(song,{source:'joox',quality:''});assert.deepEqual(order(song),['joox']);
+  choices.set(song,{source:'netease',quality:''});assert.deepEqual(order(song),['netease']);
+  choices.set(song,{source:'auto',quality:''});assert.deepEqual(order(song),['netease','joox']);
 });
 test('GD opaque track IDs are preserved verbatim and deprecated url_id never replaces them',async()=>{
   const id='joox:opaque+/==#',calls=[];

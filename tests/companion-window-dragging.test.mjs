@@ -37,7 +37,7 @@ function createHarness(companionMini = false) {
     'placeCompanion',
     'persistCompanionPosition',
     'fitCompanionToViewport',
-    'companionViewport',
+    'miniViewport',
     'ROOT',
     `let companionDragged=false;${source.slice(source.indexOf('function optimizeWindowInteractions'), source.indexOf('function handleAudioPlay'))};${source.slice(start, end)};return {bindCompanionDragging,get dragged(){return companionDragged;}};`,
   )(

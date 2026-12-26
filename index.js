@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.182';
+const PLAYER_MODULE_VERSION = '2.10.183';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.10.183', '新增队列排序、角色歌单、分享卡片与备份，优化陪听配色并适配 TauriTavern。'],
   ['2.10.182', '修复刷新后小手机可能失去播放器连接的问题。'],
-  ['2.10.181', '移除播放源与音质分组底部的渠道说明。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -381,6 +381,8 @@ function playerReady() {
 }
 
 async function ensurePlayer(current) {
+  const hostReady = ROOT.__TAURITAVERN__?.ready ?? ROOT.__TAURITAVERN_MAIN_READY__;
+  if (hostReady) await hostReady;
   // The shared script also runs standalone. Serialize its side effects across
   // entry URLs so a late import sees its own owner before touching globals.
   while (ROOT.__SELENE_EXTENSION_IMPORT__) {

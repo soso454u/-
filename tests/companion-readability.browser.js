@@ -53,3 +53,22 @@ async function runSeleneCompanionReadabilityRegression(setCover) {
   dialog.querySelector('[data-contact-toggle]').click();
   return {passed:checks.length,viewport:[innerWidth,innerHeight]};
 }
+
+// The local fixture contains a user song card with a quoted lyric.
+function checkSeleneShareCard() {
+  const dialog=document.getElementById('safe-music-player-companion');
+  const card=dialog.querySelector('.companion-share-card');
+  if(!card)throw Error('Missing share card fixture');
+  const original=dialog.dataset.tone;
+  try{
+    for(const tone of ['light','dark']){
+      dialog.dataset.tone=tone;
+      for(const selector of ['.companion-share-lyric','.companion-share-meta b','.companion-share-head small']){
+        const style=getComputedStyle(card.querySelector(selector));
+        const rgb=style.webkitTextFillColor.match(/\d+/g).slice(0,3).map(Number);
+        if(!rgb.every(c=>tone==='light'?c<85:c>210))throw Error(tone+' share card ink '+selector);
+      }
+      if(card.scrollWidth>card.clientWidth+1)throw Error('Share card overflows');
+    }
+  }finally{dialog.dataset.tone=original;}
+}

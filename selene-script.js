@@ -6,7 +6,7 @@ const ROOT = (() => {
   return root;
 })();
 
-const SCRIPT_ASSET_VERSION = '2.10.182';
+const SCRIPT_ASSET_VERSION = '2.10.183';
 const entryUrl = new URL(import.meta.url);
 const scriptAsset = file => {
   const url = new URL(file, entryUrl);
@@ -14,6 +14,8 @@ const scriptAsset = file => {
   return url;
 };
 
+const hostReady = ROOT.__TAURITAVERN__?.ready ?? ROOT.__TAURITAVERN_MAIN_READY__;
+if (hostReady) await hostReady;
 if (!ROOT.__SELENE_EXTENSION_PANEL_OWNER__) {
   ROOT.__SELENE_WINTER_ASSET_BASE__ = scriptAsset('winter-notebook/').href;
   ROOT.__SELENE_MUSICBOX_ASSET_BASE__ = scriptAsset('musicbox/').href;

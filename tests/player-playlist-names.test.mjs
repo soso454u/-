@@ -15,13 +15,13 @@ function harness(metadata={code:200,result:{id:123,name:'网易云真实歌单'}
   };
   const api=new Function('settings','fetch','timeouts',`
     const PLAYLIST_SOURCE_LABELS={netease:'网易云音乐',tencent:'QQ 音乐',kugou:'酷狗音乐'},PLAYLIST_IMPORT_LIMIT=1000,METING_COVER_APIS=['https://meting.test/api'];
-    const ROOT={AbortController,prompt:()=> '我的自定名称',setTimeout(fn,delay){timeouts.push(delay);return 1;},clearTimeout(){}};
+    const ROOT={AbortController,setTimeout(fn,delay){timeouts.push(delay);return 1;},clearTimeout(){}};
     const meta={type:'music.playlist',url:'https://y.qq.com/n/ryqq_v2/playlist/123',title:'QQ 真实歌单 - QQ音乐'};
     const DOC={createElement:()=>({content:{querySelector:selector=>({content:meta[selector.match(/og:([^\"]+)/)[1]]})}})};
     const context=()=>null,setStatus=()=>{},toast=()=>{},save=()=>{},showPlaylists=()=>{},console={warn(){}};
     const getSongTitle=s=>s.name,getSongArtist=s=>s.artist,getSongAlbum=()=>'',songDuration=()=>0,getResponseUrl=()=>'',metingPlaybackId=x=>String(x.id),strip=s=>({...s}),offlineKey=s=>s.title+'::'+s.artist,lyricVersion=()=>'';
     ${section('  function playlistInputUrl','  let activeCompanionWorldText=')}
-    ${section('  function renamePlaylist','  function askForPlaylist')}
+    ${section('  function renamePlaylist','  function queuePlaylistSongs')}
     return {importPlaylist,renamePlaylist,qqPlaylistTitle,neteasePlaylistTitle,neteasePlaylistTitleFromShare,fetchNeteasePlaylistTitle};
   `)(settings,fetch,timeouts);
   return {...api,settings,requests,timeouts};
@@ -36,7 +36,7 @@ test('QQ and NetEase imports use verified names and merge into existing placehol
     const api=harness(undefined,[placeholder]);await api.importPlaylist(url);
     assert.equal(api.settings.playlists.length,1);assert.equal(placeholder.name,expected);assert.equal(placeholder.songs.length,1);
     assert.ok(api.timeouts.includes(4000));
-    api.renamePlaylist(placeholder);assert.equal(placeholder.importNameEdited,true);
+    api.renamePlaylist(placeholder,'我的自定名称');assert.equal(placeholder.importNameEdited,true);
     const count=api.requests.length;await api.importPlaylist(url);
     assert.equal(placeholder.name,'我的自定名称');assert.equal(api.requests.length,count+1,'refresh reads songs without another name lookup');
   }
