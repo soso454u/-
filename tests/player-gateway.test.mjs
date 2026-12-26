@@ -57,3 +57,13 @@ test('no media through the gateway, no managed URL reuse and no redirect to a di
   assert.match(section('async function playManaged','let pendingPlay=null'),/playUrl\(data.url,.*blobRetry:false/);
   assert.doesNotMatch(section('async function performPlay','function parse(text'),/playUrl\(s.audio/);
 });
+test('default public playback sends no activation or authorization and uses a separate API',async()=>{
+  const api=harness(async(url,init)=>{
+    assert.equal(url,'https://gateway.test/public/v1/search');
+    assert.equal(init.headers.Authorization,undefined);
+    assert.equal(init.credentials,'omit');
+    return {ok:true,json:async()=>({data:[{title:'Fixture',id:'1',source:'A'}]})};
+  },{base:'https://gateway.test',public:true});
+  assert.equal((await api.searchSource('auto','Fixture'))[0].mediaId,'1');
+  await assert.rejects(api.gatewayRequest('playlist',{}),/公共渠道/);
+});

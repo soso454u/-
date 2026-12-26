@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.0';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.1';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -22,6 +22,7 @@
   const GATEWAY_KEY='selene-gateway-v1';
   const SOURCE_CODES=[],SOURCE_UI_NAMES={auto:'自动'},sourceRates=new Map();
   const channelCode=value=>typeof value==='string'&&/^[A-Z]{1,4}$/.test(value)&&value!=='AUTO';
+  const publicConnection=()=>({base:'https://music.seleneverse.cn',public:true,sources:[]});
   let connection=null;
   try{connection=JSON.parse(ROOT.localStorage.getItem(GATEWAY_KEY)||'null');}catch{}
   function updateCatalog(sources){
@@ -30,9 +31,10 @@
     for(const key of Object.keys(SOURCE_UI_NAMES))if(key!=='auto')delete SOURCE_UI_NAMES[key];
     for(const p of sources){SOURCE_CODES.push(p.code);sourceRates.set(p.code,p.qualities);SOURCE_UI_NAMES[p.code]=p.code;}
   }
-  try{updateCatalog(connection?.sources||[]);}catch{connection=null;updateCatalog([]);}
+  if(!connection?.credential||connection.expires<=Date.now())connection=publicConnection();
+  try{updateCatalog(connection.sources||[]);}catch{connection=publicConnection();updateCatalog([]);}
   const SEARCH_MODES = {
-    gateway:{label:'音乐网关',placeholder:'歌曲名、歌手'},
+    gateway:{label:'在线音乐',placeholder:'歌曲名、歌手'},
     'bilibili-web':{label:'B站网页',placeholder:'视频或 UP 主关键词'},
   };
   const LEGACY_COMPANION_PRESET_V2 = `[CHARACTER]
@@ -216,7 +218,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }catch{settings={...defaults,playlists:[],companionConversations:{}};}
   if(settings.libraryLayoutVersion!==1){settings.actionsCollapsed=true;settings.libraryLayoutVersion=1;persistSettings();}
   if(!Object.keys(SEARCH_MODES).includes(settings.searchMode))settings.searchMode=defaults.searchMode;
-  if(!SOURCE_CODES.includes(settings.searchSource))settings.searchSource='auto';
+  if(SOURCE_CODES.length&&!SOURCE_CODES.includes(settings.searchSource))settings.searchSource='auto';
   const previousQualities=settings.sourceQualities||{};
   settings.sourceQualities=Object.fromEntries(Object.entries(previousQualities).filter(([code])=>channelCode(code)));
   if(!settings.companionRosters||typeof settings.companionRosters!=='object'||Array.isArray(settings.companionRosters))settings.companionRosters={};
@@ -1623,13 +1625,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!session)throw gatewayError('请先在设置中激活音乐网关');
     const base=gatewayOrigin(session.base);
     const headers={'Content-Type':'application/json'};
-    if(action!=='activate')headers.Authorization='Bearer '+session.credential;
+    if(session.public&&action==='playlist')throw gatewayError('公共渠道暂不支持外部歌单链接，请使用本地歌单');
+    if(!session.public&&action!=='activate')headers.Authorization='Bearer '+session.credential;
     const controller=new ROOT.AbortController(),cancel=()=>controller.abort();
     if(owner)owner.cancelLookup=cancel;
     dataRequestControllers.add(controller);
     const timer=ROOT.setTimeout(cancel,27000);
     try{
-      const response=await ROOT.fetch(base+'/v1/'+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      const response=await ROOT.fetch(base+(session.public?'/public/v1/':'/v1/')+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
       if(response.status===429)throw Object.assign(gatewayError('网关请求频繁，请稍后再试'),{retryAt:Date.now()+60000});
       if(!response.ok)throw gatewayError(({401:'激活码或授权已失效',403:'当前网站未获授权',404:'未匹配到同一录音',503:'渠道未启用或正在冷却',504:'渠道响应超时'})[response.status]||'音乐网关请求失败');
       const result=await response.json();
@@ -4409,13 +4412,24 @@ ${latest.slice(-1500)}
   function drawGatewaySettings(f){
     const address=f.querySelector('[data-gateway-base]'),code=f.querySelector('[data-gateway-code]');
     const status=f.querySelector('[data-gateway-status]'),button=f.querySelector('[data-gateway-connect]');
-    address.value=connection?.base||'';
-    status.textContent=connection?'已保存授权 · '+(SOURCE_CODES.join(' / ')||'暂无可用渠道'):'未激活 · 请向管理员申请一次性激活码';
-    button.textContent=connection?'连接 / 刷新渠道':'激活网关';
+    const restore=f.querySelector('[data-use-public]'),notice=f.querySelector('[data-personal-status]');
+    notice.textContent=connection.public?'公共音源可直接使用。仅有个人授权时才需要填写。':'个人音源已连接';
+    address.value=connection.base;
+    restore.hidden=!!connection.public;
+    restore.onclick=()=>{
+      try{ROOT.localStorage.removeItem(GATEWAY_KEY);}catch{notice.textContent='无法清除本机个人授权';return;}
+      for(const controller of dataRequestControllers)controller.abort();
+      connection=publicConnection();code.value='';updateCatalog([]);
+      drawGatewaySettings(f);emitPlaybackOptionsState();void refreshCatalog();
+    };
+    status.textContent=(connection.public?'当前使用公共音源':'当前使用个人音源')+' · '+(SOURCE_CODES.join(' / ')||'暂无可用渠道');
+    button.textContent=connection.public?'连接个人音源':'刷新个人音源';
     f.elements.searchSource.innerHTML='<option value="auto">自动</option>'+SOURCE_CODES.map(id=>'<option>'+id+'</option>').join('');
     f.elements.searchSource.value=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     const rows=f.querySelector('[data-channel-rows]');
     rows.replaceChildren();
+    const refresh=f.querySelector('[data-refresh-catalog]');
+    refresh.onclick=()=>refreshCatalog();
     for(const id of SOURCE_CODES){
       const line=DOC.createElement('div');line.className='source-setting';
       const label=DOC.createElement('label'),select=DOC.createElement('select');
@@ -4427,9 +4441,10 @@ ${latest.slice(-1500)}
       select.value=sourceQualityPreference(id);line.append(label,select);rows.append(line);
     }
     button.onclick=async()=>{
-      button.disabled=true;status.textContent='正在验证…';
+      button.disabled=true;notice.textContent='正在验证…';
       try{
         const base=gatewayOrigin(address.value.trim()),activation=code.value.trim();
+        if(!activation&&connection.public)throw gatewayError('连接个人音源需要一次性激活码');
         if(!activation&&base!==connection?.base)throw gatewayError('更换网关需要新的激活码');
         const next=activation?{base,...await gatewayRequest('activate',{code:activation},{base})}:{...connection,...await gatewayRequest('catalog',{},connection)};
         if(disposed)return;
@@ -4438,8 +4453,8 @@ ${latest.slice(-1500)}
         for(const controller of dataRequestControllers)controller.abort();
         connection={base,credential:next.credential,expires:next.expires,sources:next.sources};code.value='';
         drawGatewaySettings(f);emitPlaybackOptionsState();
-        try{ROOT.localStorage.setItem(GATEWAY_KEY,JSON.stringify(connection));}catch{status.textContent='本次已激活，但浏览器不允许保存授权';}
-      }catch(error){status.textContent=error.message;}
+        try{ROOT.localStorage.setItem(GATEWAY_KEY,JSON.stringify(connection));}catch{notice.textContent='本次已激活，但浏览器不允许保存授权';}
+      }catch(error){notice.textContent=error.message;}
       finally{button.disabled=false;}
     };
   }
@@ -4455,19 +4470,13 @@ ${latest.slice(-1500)}
         <div class="settings-heading"><h3><span class="selene-settings-label">播放器设置</span><span class="selene-winter-settings-label">设置中心</span><small data-player-version>v${VERSION}</small></h3><button type="button" data-x aria-label="关闭设置">×</button></div>
         <div class="set-grid">
           <details class="set-card settings-group" open>
-            <summary>音乐网关</summary>
-            <div class="setting-field">
-              <label class="setting-field"><span>网关地址</span><input type="url" placeholder="https://music.example.com" data-gateway-base autocomplete="off"></label>
-              <label class="setting-field"><span>一次性激活码</span><input type="password" placeholder="已激活时留空" data-gateway-code autocomplete="off"></label>
-              <button type="button" data-gateway-connect>激活网关</button>
-              <small data-gateway-status role="status"></small>
-            </div>
-          </details>
-          <details class="set-card settings-group">
             <summary>播放源与音质</summary>
             <div class="setting-field">
               <small>自动切源时优先使用各渠道的设置。</small>
               <div data-channel-rows></div>
+              <small data-gateway-status role="status"></small>
+              <button type="button" data-refresh-catalog>刷新音源</button>
+              <small>音乐与歌词数据由 GD音乐台（music.gdstudio.xyz）提供，仅供个人学习，请勿下载、传播或商用。</small>
             </div>
           </details>
           <details class="set-card settings-group">
@@ -4475,6 +4484,16 @@ ${latest.slice(-1500)}
             <div class="setting-field">
               <label class="setting-field"><span>搜索入口</span><select name="searchMode">${Object.entries(SEARCH_MODES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
               <label class="setting-field"><span>搜索渠道</span><select name="searchSource"></select></label>
+            </div>
+          </details>
+          <details class="set-card settings-group">
+            <summary>个人音源（可选）</summary>
+            <div class="setting-field">
+              <small data-personal-status role="status"></small>
+              <label class="setting-field"><span>网关地址</span><input type="url" placeholder="https://music.example.com" data-gateway-base autocomplete="off"></label>
+              <label class="setting-field"><span>一次性激活码</span><input type="password" placeholder="已激活时留空" data-gateway-code autocomplete="off"></label>
+              <button type="button" data-gateway-connect>激活网关</button>
+              <button type="button" data-use-public hidden>退出个人音源，恢复公共音源</button>
             </div>
           </details>
           <details class="set-card settings-group">
@@ -7750,6 +7769,7 @@ ${latest.slice(-1500)}
       #${ID}:not(.mini)>.selene-player-head>b{position:static!important;display:block!important;flex:1 1 0!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important;font:600 13px/1.2 system-ui,sans-serif!important;letter-spacing:0!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;transform:none!important;visibility:visible!important;opacity:1!important}
       #${ID}:not(.mini)>.selene-player-head>button{position:relative!important;inset:auto!important;z-index:35!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 28px!important;width:28px!important;min-width:28px!important;max-width:28px!important;height:30px!important;min-height:30px!important;max-height:30px!important;margin:0!important;padding:0!important;border-radius:7px!important;font:600 14px/1 system-ui,sans-serif!important;letter-spacing:0!important;white-space:nowrap!important;transform:none!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;cursor:pointer!important;touch-action:manipulation!important;-webkit-appearance:none!important;appearance:none!important}
       #${ID}:not(.mini)>.selene-player-head>button::before,#${ID}:not(.mini)>.selene-player-head>button::after{content:none!important;display:none!important}
+      #${ID}[data-storybook-settings-open]:not(.mini){z-index:10003!important}
       #${ID} .settings-panel[style*="display: block"]{display:block!important;z-index:60!important;inset:45px 0 0!important;overflow:auto!important;pointer-events:auto!important}
       #${ID} .settings-panel [data-keepalive-card]{background:#11121a!important;color:#f5f5f7!important;border-color:#ffffff22!important;color-scheme:dark!important}
       #${ID} .settings-panel [data-keepalive-card].keepalive-running{background:linear-gradient(145deg,#18231d,#11151a)!important;border-color:#70b88188!important;box-shadow:inset 0 1px #ffffff12!important}
@@ -10410,18 +10430,29 @@ ${latest.slice(-1500)}
     resetWindow:resetPublicWindow,
     resetCompanionPosition:resetPublicCompanionPosition,
   };
-  if(connection)void (async()=>{
+  async function refreshCatalog(){
     const saved=connection;
+    const panel=()=>DOC.querySelector('#'+ID+' .settings-panel');
+    const status=panel()?.querySelector('[data-gateway-status]');
+    if(status)status.textContent='正在获取音源…';
     try{
       const {sources}=await gatewayRequest('catalog',{});
       if(disposed||connection!==saved)return;
       updateCatalog(sources);saved.sources=sources;
       if(!SOURCE_CODES.includes(settings.searchSource))settings.searchSource='auto';
-      const panel=DOC.querySelector('#'+ID+' .settings-panel');
-      if(panel&&!panel.querySelector('[data-gateway-code]')?.value)drawGatewaySettings(panel);
+      const f=panel();
+      if(f){
+        const address=f.querySelector('[data-gateway-base]'),pending=address.value;
+        drawGatewaySettings(f);address.value=pending;
+      }
       emitPlaybackOptionsState();
-    }catch{}
-  })();
+    }catch(error){
+      if(disposed||saved!==connection)return;
+      const message=panel()?.querySelector('[data-gateway-status]');
+      if(message)message.textContent=error.message;
+    }
+  }
+  void refreshCatalog();
   for(const event of playbackPublicEvents)audio.addEventListener(event,handlePublicPlaybackEvent);
   playbackPublicReady=true;
   emitPublicState();

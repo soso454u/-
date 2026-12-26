@@ -7,12 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.11.0';
+const PLAYER_MODULE_VERSION = '2.11.1';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
-  ['2.11.0', '新增独立音乐网关激活、渠道目录和音质偏好。'],
-  ['2.10.183', '新增队列排序、角色歌单、分享卡片与备份，优化陪听配色并适配 TauriTavern。'],
-  ['2.10.182', '修复刷新后小手机可能失去播放器连接的问题。'],
+  ['2.11.1', '公共音源开箱即用，可直接搜索、播放和切换音质。'],
+  ['2.11.0', '新增渠道目录和音质偏好。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -220,7 +219,7 @@ function mountPanel() {
               </section>
               <section>
                 <h4>搜索、播放与音源</h4>
-                <p>在播放器设置中填写 HTTPS 网关地址和一次性激活码。自动切源遵循网关优先级，也可按渠道设置音质，或在播放键左侧为本曲切源。</p>
+                <p>安装后可直接搜歌播放。自动切源遵循网关优先级，也可按渠道设置音质，或在播放键左侧为本曲切源。</p><p>音乐与歌词数据由 GD音乐台（music.gdstudio.xyz）提供，仅供个人学习，请勿下载、传播或商用。</p>
               </section>
               <section>
                 <h4>收藏、导入和批量管理</h4>
