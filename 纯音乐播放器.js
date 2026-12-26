@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.4';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.5';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -1632,6 +1632,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         try{reason=(await response.json()).error;}catch{}
         const messages={
           NO_MATCH:'没找到匹配的版本，请从搜索结果选择歌曲',
+          PREVIEW:'当前渠道只返回试听片段，请切换音源',
+          UPSTREAM_DENIED:'该渠道没有此曲目的播放授权',
+          UPSTREAM_ERROR:'音源服务异常，请稍后再试',
+          CHANNELS_CHANGED:'渠道已更新，请重试',
           NO_URL:'当前歌曲没有可用播放地址，请切换音源',
           BLOCKED:'播放地址未通过安全检查，请切换音源',
           BAD_RESPONSE:'音源返回异常，请稍后重试或切换音源',
@@ -1659,13 +1663,18 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const data={title:getSongTitle(s).slice(0,140),artist:getSongArtist(s).slice(0,140),album:getSongAlbum(s).slice(0,140),version:String(s.version||'').slice(0,140)};
     const duration=songDuration(s);if(duration>0&&duration<86400)data.duration=duration;
     // Translate saved identities only when sending a request. Local playlist keys stay unchanged.
-    const legacy=s.source==='netease'?'A':s.source==='joox'?'B':'';
+    const extended=connection?.sources?.some(p=>p.platform);
+    const legacy=s.source==='netease'?'A':s.source==='joox'?'B':extended&&s.source==='tencent'?'TX':'';
     const source=legacy||s.source;
     if(channelCode(source)){
       data.source=source;
       const stored=String(s.id||''),prefix=s.source+':';
       const mediaId=s.mediaId|| (stored.startsWith(prefix)?stored.slice(prefix.length).split(':')[0]:'');
-      const id=legacy==='A'&&!/^[0-9]{1,24}$/.test(mediaId)?'':mediaId;
+      const id=legacy==='A'&&!/^[0-9]{1,24}$/.test(mediaId)?'':s.gatewayId||mediaId;
+      if(extended){
+        const ids={songmid:s.songmid||s.qqMid,songid:s.songid,mediaId:s.upstreamMediaId,urlId:s.urlId};
+        for(const [key,value] of Object.entries(ids))if(/^[a-zA-Z0-9_+=/-]{1,128}$/.test(String(value||'')))data[key]=String(value);
+      }
       for(const [key,value] of Object.entries({id,coverId:s.coverId,lyricId:s.lyricId||s.gdLyricId}))if(/^[a-zA-Z0-9_+=/-]{1,128}$/.test(String(value||'')))data[key]=String(value);
     }
     return data;
@@ -1674,7 +1683,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!isActive())return [];
     const rows=await gatewayRequest('search',{source:source==='auto'?'AUTO':source,query:word.trim().slice(0,140)});
     if(!Array.isArray(rows))throw gatewayError('网关搜索响应异常');
-    return rows.filter(x=>channelCode(x.source)&&x.title&&x.id).map(x=>({...x,id:x.source+':'+x.id,mediaId:String(x.id)}));
+    return rows.filter(x=>channelCode(x.source)&&x.title&&x.id).map(x=>({...x,id:x.source+':'+x.id,mediaId:String(x.id),upstreamMediaId:x.mediaId}));
   }
   function querySongHits(rows,word,preferredSong){
     if(preferredSong)return rows.filter(song=>Number.isFinite(scoreSongHit(song,preferredSong)));
@@ -2020,14 +2029,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(event.target.closest('[data-history-play]'))void play({...song});
     };
   }
-  const strip = s => ({ album:typeof s.album==='object'?s.album?.name||'':s.album||'',version:s.version||'',id:s.id,mediaId:s.mediaId||s.id,title:s.title,artist:s.artist,cover:s.cover,coverId:s.coverId||'',lyricId:s.lyricId||'',duration:Number(s.duration)||0,audio:s.source==='direct'?s.audio||'':'',customAudio:s.customAudio||'',source:s.source||'archive',...(s.bvid?{bvid:s.bvid,uid:s.uid,views:s.views}:{}), });
+  const strip = s => ({ album:typeof s.album==='object'?s.album?.name||'':s.album||'',version:s.version||'',songmid:s.songmid||s.qqMid,songid:s.songid,upstreamMediaId:s.upstreamMediaId,urlId:s.urlId,gatewayId:s.gatewayId,id:s.id,mediaId:s.mediaId||s.id,title:s.title,artist:s.artist,cover:s.cover,coverId:s.coverId||'',lyricId:s.lyricId||'',duration:Number(s.duration)||0,audio:s.source==='direct'?s.audio||'':'',customAudio:s.customAudio||'',source:s.source||'archive',...(s.bvid?{bvid:s.bvid,uid:s.uid,views:s.views}:{}), });
   // The record contains track references only. Never serialize resolved stream URLs or audio bytes.
   const PLAYBACK_RECORD_KEY='selene-music-playback-v1',RECENT_PLAY_LIMIT=100;
   let playbackRecord,playbackRecordStore,resumePoint=null,verifiedPlaybackSong=null,lastProgressSave=0;
   function playbackRecordTrack(song){
     if(!song||typeof song.title!=='string'||!song.title.trim())return null;
     const track={title:song.title};
-    for(const key of ['id','mediaId','artist','album','version','source','coverId','lyricId','bvid','uid','views']){
+    for(const key of ['id','mediaId','songmid','songid','upstreamMediaId','urlId','gatewayId','artist','album','version','source','coverId','lyricId','bvid','uid','views']){
       if(typeof song[key]==='string'||typeof song[key]==='number'&&Number.isFinite(song[key]))track[key]=String(song[key]);
     }
     if(Number.isFinite(song.duration)&&song.duration>0)track.duration=song.duration;
@@ -2041,7 +2050,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       track.audio=track.customAudio;
     }else{
       // Repair of untrusted or older records must not recover an embedded media URL as an ID.
-      for(const key of ['id','mediaId','coverId','lyricId'])if(/^(?:https?:|data:|blob:|direct:)/i.test(track[key]||''))delete track[key];
+      for(const key of ['id','mediaId','songmid','songid','upstreamMediaId','urlId','gatewayId','coverId','lyricId'])if(/^(?:https?:|data:|blob:|direct:)/i.test(track[key]||''))delete track[key];
     }
     return track;
   }
@@ -2474,7 +2483,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   const isNotAllowed = error => error?.name === 'NotAllowedError';
   function playbackSourceChoice(song){
     const source=playbackSources.get(song)?.source;
-    return SOURCE_CODES.includes(source)?source:'auto';
+    return source||'auto';
   }
   function playbackQualityChoice(song,source){
     const selection=playbackSources.get(song);
@@ -2730,8 +2739,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function playManaged(s,source,isActive){
     const exclude=[];
+    let failure='音频加载失败';
     // Catalog loading can lag behind the first play. The gateway caps sources at 32.
-    while(isActive()&&exclude.length<(SOURCE_CODES.length||32)){
+    while(isActive()&&exclude.length<32){
       setStatus('正在获取播放地址…');
       let data;
       try{data=await resolveManaged(s,source,exclude,pendingPlay);}
@@ -2750,11 +2760,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }catch(e){
         if(!isActive())return null;
         if(isNotAllowed(e)||e.pausedAtStart||e.name==='AbortError')throw e;
+        const code=e.media?.code;
+        failure=code===3?'浏览器无法解码此音频':code===2?'音频地址失效或网络中断':code===4?'音频地址或格式不受支持':/试听/.test(e.message)?'时长不符，可能是试听片段':'音频加载失败';
         if(source!=='auto')break;
         exclude.push(data.source);
       }
     }
-    throw gatewayError('音频加载失败，请重试或切换渠道');
+    throw gatewayError(failure+'，请重试或切换渠道');
   }
   let pendingPlay=null;
   // One source generation, independent of playRequest (pause increments that too).
@@ -3225,7 +3237,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(!x||typeof x!=='object')continue;
       const title=getSongTitle(x),artist=getSongArtist(x),audio='';
       const mediaId=String(x.id||'');
-      const song={id:`${source}:${mediaId||title}:${artist}`,mediaId,title,artist,album:getSongAlbum(x),version:String(x.version||''),duration:songDuration(x),cover:x.pic||x.cover||'',audio,source};
+      const song={id:`${source}:${mediaId||title}:${artist}`,mediaId,songmid:x.songmid,songid:x.songid,upstreamMediaId:x.mediaId,urlId:x.urlId,gatewayId:x.gatewayId,coverId:x.coverId,lyricId:x.lyricId,title,artist,album:getSongAlbum(x),version:String(x.version||''),duration:songDuration(x),cover:x.pic||x.cover||'',audio,source};
       const key=mediaId||`${offlineKey(song)}:${lyricVersion(song)}`;
       if(title&&!known.has(key)){songs.push(strip(song));known.add(key);}
     }
@@ -8189,7 +8201,7 @@ ${latest.slice(-1500)}
     const row=toggle.closest('[data-type="script"],[data-script-name],.script-item,.TH-script-item');
     if(isOwnScriptRow(row,toggle))cleanupPlayer();
   };
-  function cleanupPlayer(){if(disposed||ROOT.__SAFE_MUSIC_CLEANUP__!==cleanupPlayer)return;closeSeleneModal(null);queueDragCleanup?.();queueDragCleanup=null;DOC.getElementById(`${ID}-ux-upgrade-style`)?.remove();mobileWindowObserver?.disconnect();checkpointPlayback(true);disposed=true;for(const controller of dataRequestControllers)controller.abort();resetLyrics();emitPlaybackState(true);disposeMusicLibrary();playbackPublicReady=false;for(const event of playbackPublicEvents)audio.removeEventListener(event,handlePublicPlaybackEvent);cleanupMoonlight?.();stopFloatingLyricAnimation();DOC.removeEventListener('visibilitychange',flushPlaybackOnHide);watchMiniDock();ROOT.clearTimeout(miniTapTimer);miniMascotCleanup?.();miniMascotCleanup=null;dismissCompanionPickToast();bilibili.closeSearch();try{scriptRecoveryListener?.stop?.();}catch{}scriptRecoveryListener=null;resultCoverObserver?.disconnect();resultCoverObserver=null;immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=null;skinMenuCleanup?.();skinMenuCleanup=null;lyricMenuCleanup?.();lyricMenuCleanup=null;sourceMenuCleanup?.();sourceMenuCleanup=null;for(const cancel of companionToneLoads.values())cancel();companionToneLoads.clear();companionToneCache.clear();companionColorScheme?.removeEventListener?.('change',syncCompanionAppearance);companionColorScheme?.removeEventListener?.('change',syncFloatingPanelThemes);companionColorScheme?.removeEventListener?.('change',refreshVelvetAppearance);libraryObserver?.disconnect();libraryObserver=null;if(menuAddTimer){ROOT.clearTimeout(menuAddTimer);menuAddTimer=0;}menuObserver?.disconnect();menuObserver=null;cleanupContextEvents();clearInterruptionRetry();audioSession?.removeEventListener?.('statechange',handleAudioSessionState);stopPlayback({release:true});if(audioPrimeUrl){ROOT.URL.revokeObjectURL(audioPrimeUrl);audioPrimeUrl='';}audio.remove();clearMediaSession();cleanupKeepAlive();const menuHandler=ROOT.__SAFE_MUSIC_MENU_HANDLER__;if(menuHandler){menuHandler.btn?.removeEventListener('click',menuHandler.handler);menuHandler.btn?.removeAttribute('data-safe-music');delete ROOT.__SAFE_MUSIC_MENU_HANDLER__;}for(const timer of miniFocusTimers)ROOT.clearTimeout(timer);miniFocusTimers.clear();DOC.removeEventListener('focusin',miniFocusGuard,true);DOC.removeEventListener('pointerdown',scriptToggleCleanup,true);DOC.removeEventListener('click',scriptToggleCleanup,true);ROOT.removeEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.removeEventListener('pagehide',handlePlayerPageHide);ROOT.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);DOC.getElementById(ID)?.remove();DOC.querySelectorAll(`[id^="${ID}-"]`).forEach(x=>x.remove());delete ROOT.__SELENE_MUSIC_PLAYER__;delete ROOT.__SAFE_MUSIC_PAGEHIDE__;delete ROOT.__SAFE_MUSIC_RESIZE_HANDLER__;delete ROOT.__SAFE_MUSIC_CLEANUP__;}
+  function cleanupPlayer(){if(disposed||ROOT.__SAFE_MUSIC_CLEANUP__!==cleanupPlayer)return;closeSeleneModal(null);queueDragCleanup?.();queueDragCleanup=null;DOC.getElementById(`${ID}-ux-upgrade-style`)?.remove();mobileWindowObserver?.disconnect();checkpointPlayback(true);disposed=true;stopCatalogRefresh();for(const controller of dataRequestControllers)controller.abort();resetLyrics();emitPlaybackState(true);disposeMusicLibrary();playbackPublicReady=false;for(const event of playbackPublicEvents)audio.removeEventListener(event,handlePublicPlaybackEvent);cleanupMoonlight?.();stopFloatingLyricAnimation();DOC.removeEventListener('visibilitychange',flushPlaybackOnHide);watchMiniDock();ROOT.clearTimeout(miniTapTimer);miniMascotCleanup?.();miniMascotCleanup=null;dismissCompanionPickToast();bilibili.closeSearch();try{scriptRecoveryListener?.stop?.();}catch{}scriptRecoveryListener=null;resultCoverObserver?.disconnect();resultCoverObserver=null;immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=null;skinMenuCleanup?.();skinMenuCleanup=null;lyricMenuCleanup?.();lyricMenuCleanup=null;sourceMenuCleanup?.();sourceMenuCleanup=null;for(const cancel of companionToneLoads.values())cancel();companionToneLoads.clear();companionToneCache.clear();companionColorScheme?.removeEventListener?.('change',syncCompanionAppearance);companionColorScheme?.removeEventListener?.('change',syncFloatingPanelThemes);companionColorScheme?.removeEventListener?.('change',refreshVelvetAppearance);libraryObserver?.disconnect();libraryObserver=null;if(menuAddTimer){ROOT.clearTimeout(menuAddTimer);menuAddTimer=0;}menuObserver?.disconnect();menuObserver=null;cleanupContextEvents();clearInterruptionRetry();audioSession?.removeEventListener?.('statechange',handleAudioSessionState);stopPlayback({release:true});if(audioPrimeUrl){ROOT.URL.revokeObjectURL(audioPrimeUrl);audioPrimeUrl='';}audio.remove();clearMediaSession();cleanupKeepAlive();const menuHandler=ROOT.__SAFE_MUSIC_MENU_HANDLER__;if(menuHandler){menuHandler.btn?.removeEventListener('click',menuHandler.handler);menuHandler.btn?.removeAttribute('data-safe-music');delete ROOT.__SAFE_MUSIC_MENU_HANDLER__;}for(const timer of miniFocusTimers)ROOT.clearTimeout(timer);miniFocusTimers.clear();DOC.removeEventListener('focusin',miniFocusGuard,true);DOC.removeEventListener('pointerdown',scriptToggleCleanup,true);DOC.removeEventListener('click',scriptToggleCleanup,true);ROOT.removeEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.removeEventListener('pagehide',handlePlayerPageHide);ROOT.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);DOC.getElementById(ID)?.remove();DOC.querySelectorAll(`[id^="${ID}-"]`).forEach(x=>x.remove());delete ROOT.__SELENE_MUSIC_PLAYER__;delete ROOT.__SAFE_MUSIC_PAGEHIDE__;delete ROOT.__SAFE_MUSIC_RESIZE_HANDLER__;delete ROOT.__SAFE_MUSIC_CLEANUP__;}
   function handlePlayerPageHide(event){if(event?.persisted)checkpointPlayback(true);else cleanupPlayer();}
   ROOT.__SAFE_MUSIC_CLEANUP__=cleanupPlayer;ROOT.__SAFE_MUSIC_PAGEHIDE__=handlePlayerPageHide; ROOT.__SAFE_MUSIC_RESIZE_HANDLER__=()=>{const el=DOC.getElementById(ID),mobile=isMobile(),keyboard=mobile&&mobileKeyboardOpen();el?.classList.toggle('touch-layout',mobile);el?.classList.toggle('keyboard-open',keyboard);if((!keyboard||ROOT.__TAURITAVERN__)&&!el?.classList.contains('pointer-interacting')){refreshStableMobileViewport(el);if(!preserveMiniGeometry(el)&&mobile){applyPlayerSize(el);applyMobilePosition(el);}applyCompanionPosition();}else if(keyboard)preserveMiniGeometry(el);renderDesktopLyrics(currentLyricWords);}; DOC.addEventListener('focusin',miniFocusGuard,true); DOC.addEventListener('pointerdown',scriptToggleCleanup,true); DOC.addEventListener('click',scriptToggleCleanup,true); ROOT.addEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.addEventListener('pagehide',handlePlayerPageHide); ROOT.addEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); ROOT.visualViewport?.addEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); ROOT.visualViewport?.addEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); loadPlaybackRecord();const playerWindow=mount();applyPlayerVisibility(settings.enabled);events();restorePlaybackSelection();DOC.addEventListener('visibilitychange',flushPlaybackOnHide);audio.addEventListener('play',blockPlaybackWhenDisabled);menu();bindScriptRecoveryButton(playerWindow);
   function bindWindowFeatures(el){const toggleImmersive=value=>{settings.immersive=value??!el.classList.contains('immersive');el.classList.toggle('immersive',settings.immersive);syncStorybookLayout?.(el);updatePlayMode();el.classList.remove('lyrics-focus');renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true);if(settings.immersive&&!settings.windowSize&&!isMobile()){el.style.width='min(900px,calc(100vw - 28px))';el.style.height='min(680px,calc(100vh - 28px))';}save();};el.querySelector('.now .selene-player-artwork').onclick=()=>{if(current)toggleImmersive(true);};el.querySelector('.selene-open-synced-lyrics')?.addEventListener('click',()=>{toggleImmersive(true);el.querySelector('.immersive-close').focus({preventScroll:true});});if(ROOT.ResizeObserver){immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=new ROOT.ResizeObserver(()=>renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true));immersiveLyricsObserver.observe(el.querySelector('.immersive-lyric'));}el.querySelector('.immersive-close').onclick=()=>toggleImmersive(false);const cover=el.querySelector('.immersive-cover');cover.onclick=()=>toggleImmersive(false);cover.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();cover.click();}};el.querySelector('.immersive-lyric').onclick=event=>{const row=event.target.closest('[data-lyric-index]');if(!row)return;const line=lyricTimeline[Number(row.dataset.lyricIndex)],duration=Number(audio.duration);if(line&&Number.isFinite(duration)&&line.time<=duration){audio.currentTime=line.time;paintTime();updateMediaPosition(true);}};el.querySelector('.pin').onclick=()=>{settings.windowPinned=!settings.windowPinned;el.classList.toggle('pinned',settings.windowPinned);el.querySelector('.pin').title=settings.windowPinned?'取消固定窗口':'固定窗口，禁止移动和缩放';save();};const head=el.querySelector('.selene-player-head'),startMove=head.onpointerdown;head.onpointerdown=e=>{if(settings.windowPinned)return;startMove?.call(head,e);};let resize=null;el.querySelectorAll('.resize-handle').forEach(handle=>{handle.onpointerdown=e=>{if(settings.windowPinned||isMobile())return;const rect=el.getBoundingClientRect();resize={dir:handle.dataset.r,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,width:rect.width,height:rect.height};handle.setPointerCapture?.(e.pointerId);e.preventDefault();e.stopPropagation();};handle.onpointermove=e=>{if(!resize)return;const dx=e.clientX-resize.x,dy=e.clientY-resize.y,west=resize.dir.includes('w'),north=resize.dir.includes('n'),east=resize.dir.includes('e'),south=resize.dir.includes('s'),minW=300,minH=220,maxW=(ROOT.innerWidth||1200)-12,maxH=(ROOT.innerHeight||800)-12;let width=resize.width+(east?dx:west?-dx:0),height=resize.height+(south?dy:north?-dy:0),left=resize.left+(west?dx:0),top=resize.top+(north?dy:0);width=Math.max(minW,Math.min(maxW,width));height=Math.max(minH,Math.min(maxH,height));if(west)left=resize.left+resize.width-width;if(north)top=resize.top+resize.height-height;left=Math.max(6,Math.min((ROOT.innerWidth||1200)-width-6,left));top=Math.max(6,Math.min((ROOT.innerHeight||800)-height-6,top));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');el.style.setProperty('width',`${width}px`,'important');el.style.setProperty('height',`${height}px`,'important');e.preventDefault();};const finish=()=>{if(!resize)return;const rect=el.getBoundingClientRect();settings.windowSize={width:Math.round(rect.width),height:Math.round(rect.height)};settings.position={right:Math.max(0,Math.round((ROOT.innerWidth||0)-rect.right)),bottom:Math.max(0,Math.round((ROOT.innerHeight||0)-rect.bottom))};resize=null;save();};handle.onpointerup=finish;handle.onpointercancel=finish;});}
@@ -10458,15 +10470,28 @@ ${latest.slice(-1500)}
     resetWindow:resetPublicWindow,
     resetCompanionPosition:resetPublicCompanionPosition,
   };
-  async function refreshCatalog(){
-    const saved=connection;
+  let catalogRequest=0,lastCatalogCheck=0;
+  function checkCatalog(){
+    if(!disposed&&!DOC.hidden&&Date.now()-lastCatalogCheck>=300000)void refreshCatalog(true);
+  }
+  const catalogTimer=ROOT.setInterval(checkCatalog,60000);
+  DOC.addEventListener('visibilitychange',checkCatalog);
+  function stopCatalogRefresh(){
+    ROOT.clearInterval(catalogTimer);
+    DOC.removeEventListener('visibilitychange',checkCatalog);
+  }
+  async function refreshCatalog(background=false){
+    const saved=connection,request=++catalogRequest;
+    lastCatalogCheck=Date.now();
     const panel=()=>DOC.querySelector('#'+ID+' .settings-panel');
     const status=panel()?.querySelector('[data-gateway-status]');
-    if(status)status.textContent='正在获取音源…';
+    if(status&&!background)status.textContent='正在获取音源…';
     try{
       const {sources}=await gatewayRequest('catalog',{});
-      if(disposed||connection!==saved)return;
+      if(disposed||connection!==saved||request!==catalogRequest)return;
+      if(background&&JSON.stringify(saved.sources)===JSON.stringify(sources))return;
       updateCatalog(sources);saved.sources=sources;
+      if(!saved.public)try{ROOT.localStorage.setItem(GATEWAY_KEY,JSON.stringify(saved));}catch{}
       if(!SOURCE_CODES.includes(settings.searchSource))settings.searchSource='auto';
       const f=panel();
       if(f){
@@ -10475,7 +10500,7 @@ ${latest.slice(-1500)}
       }
       emitPlaybackOptionsState();
     }catch(error){
-      if(disposed||saved!==connection)return;
+      if(disposed||saved!==connection||request!==catalogRequest||background)return;
       const message=panel()?.querySelector('[data-gateway-status]');
       if(message)message.textContent=error.message;
     }

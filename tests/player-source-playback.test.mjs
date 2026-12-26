@@ -382,6 +382,7 @@ test('iPhone standalone: a paused first CDN URL times out without cancelling the
   const fallback=new Function('playUrl','failedPlaybackUrls',`
     const SOURCE_CODES=['A','B'],audio={dataset:{}},setStatus=()=>{},pendingPlay=null,isNotAllowed=e=>e.name==='NotAllowedError',songDuration=()=>0,gatewayError=Error;
     const resolveManaged=async(s,source,exclude)=>({source:exclude.length?'B':'A',url:'https://cdn.test/'+(exclude.length?'192':'320')});
+    ${section('function qualityLabel','function sourceQualityOptions')}
     ${section('async function playManaged','let pendingPlay=null')}
     return playManaged;
   `)(api.playUrl,api.failed());

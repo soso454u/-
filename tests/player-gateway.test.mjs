@@ -9,7 +9,7 @@ function harness(fetch,connection=session){
   const ROOT={AbortController,setTimeout,clearTimeout,fetch};
   return new Function('ROOT','connection',`
     const SOURCE_CODES=['A','B'],settings={sourceQualities:{A:'128',B:'320'}},sourceRates=new Map([['A',['128','320']],['B',['192','320']]]);
-    const channelCode=s=>SOURCE_CODES.includes(s),playbackSources=new WeakMap();
+    const channelCode=s=>/^[A-Z]{1,4}$/.test(s)&&s!=='AUTO',playbackSources=new WeakMap();
     const getSongTitle=s=>s.title,getSongArtist=s=>s.artist,getSongAlbum=()=>'',songDuration=()=>10;
     ${section('const dataRequestControllers=','function querySongHits')}
     ${section('function playbackSourceChoice','async function managedCover')}
@@ -113,4 +113,27 @@ test('old preview duration never rejects the replacement track, no invented cool
   assert.equal(duration({source:'SY',duration:196}),196);
   const api=harness(async()=>({ok:false,status:429}));
   await assert.rejects(api.resolveManaged(song,'auto',[]),e=>!e.retryAt&&e.message.includes('音源限制'));
+});
+
+test('extended catalogs preserve distinct IDs across search, resolve and legacy QQ records',async()=>{
+  const seen=[],ids={songmid:'mid',songid:'42',mediaId:'filemid',urlId:'urlref',coverId:'cover',lyricId:'lyric'};
+  const api=harness(async(url,init)=>{
+    if(url.endsWith('/search'))return {ok:true,json:async()=>({data:[{source:'A',id:'raw',title:'Fixture',artist:'Test',...ids}]})};
+    seen.push(JSON.parse(init.body).song);
+    return {ok:true,json:async()=>({data:{source:'A',quality:'128',url:'https://cdn.test/a'}})};
+  },{...session,sources:[{code:'A',platform:'tx'}]});
+  const [hit]=await api.searchSource('auto','Fixture');
+  await api.resolveManaged(hit,'auto',[]);
+  assert.equal(hit.id,'A:raw');assert.equal(seen[0].id,'raw');
+  for(const [key,value] of Object.entries(ids))assert.equal(seen[0][key],value);
+  await api.resolveManaged({...song,source:'tencent',qqMid:'oldmid'},'auto',[]);
+  assert.equal(seen[1].songmid,'oldmid');
+});
+
+test('cancelling a superseded lookup aborts transport and releases ownership',async()=>{
+  const owner={},api=harness((url,{signal})=>new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason))));
+  const task=api.resolveManaged(song,'auto',[],owner);
+  owner.cancelLookup();
+  await assert.rejects(task,/取消/);
+  assert.equal(owner.cancelLookup,undefined);
 });
