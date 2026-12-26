@@ -86,3 +86,22 @@ test('safe gateway error messages distinguish missing streams from upstream fail
     await assert.rejects(api.resolveManaged(song,'auto',[]),e=>pattern.test(e.message)&&!e.message.includes('secret'));
   }
 });
+
+test('first play can fall back before the public catalog arrives',async()=>{
+  const attempts=[],audio={dataset:{}};
+  const play=new Function('audio','attempts',`
+    const SOURCE_CODES=[],failedPlaybackUrls=new Set(),pendingPlay=null;
+    const isNotAllowed=()=>false,setStatus=()=>{},songDuration=()=>10;
+    async function resolveManaged(s,source,exclude){
+      attempts.push([...exclude]);
+      return {source:exclude.length?'SY':'MC',quality:'auto',url:'https://cdn.test/sample'};
+    }
+    async function playUrl(){if(attempts.length===1)throw Error('CDN unavailable')}
+    ${section('function qualityLabel','function sourceQualityOptions')}
+    ${section('async function playManaged','let pendingPlay=null')}
+    return playManaged;
+  `)(audio,attempts);
+  await play(song,'auto',()=>true);
+  assert.deepEqual(attempts,[[],['MC']]);
+  assert.equal(audio.dataset.seleneChannel,'SY · 自动');
+});

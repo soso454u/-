@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.2';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.3';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -1643,13 +1643,15 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           BLOCKED:'播放地址未通过安全检查，请切换音源',
           BAD_RESPONSE:'音源返回异常，请稍后重试或切换音源',
           UPSTREAM_BUSY:'音源繁忙，请稍后重试或切换音源',
-          COOLING:'音源暂时冷却，请切换音源',
+          COOLING:body?.source==='AUTO'?'可用音源暂时繁忙，请稍后重试':'此音源暂时冷却，可切回自动',
           DISABLED:'当前没有可用音源，请在设置中刷新音源',
           BUSY:'网关繁忙，请稍后重试',
           INVALID_INPUT:'歌曲或音源信息已失效，请刷新音源后重新搜索',
         };
-        const fallback=({401:'激活码或授权已失效',403:'当前网站未获授权',404:'未匹配到同一录音',502:'音源暂时无法连接，请稍后重试或切换音源',503:'渠道未启用或正在冷却',504:'渠道响应超时，请重试或切换音源'})[response.status];
-        throw gatewayError(typeof reason==='string'&&Object.hasOwn(messages,reason)?messages[reason]:fallback||'音乐网关请求失败');
+        const fallback=({401:'激活码或授权已失效',403:'当前网站未获授权',404:'未匹配到同一录音',502:'音源暂时无法连接，请稍后重试或切换音源',503:'服务暂时不可用，请稍后再试',504:'渠道响应超时，请重试或切换音源'})[response.status];
+        const error=gatewayError(typeof reason==='string'&&Object.hasOwn(messages,reason)?messages[reason]:fallback||'音乐网关请求失败');
+        if(reason==='DISABLED')error.exhausted=true;
+        throw error;
       }
       const result=await response.json();
       return action==='activate'||action==='catalog'?result:result.data;
@@ -2734,11 +2736,17 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function playManaged(s,source,isActive){
     const exclude=[];
-    while(isActive()&&exclude.length<Math.max(SOURCE_CODES.length,1)){
+    // Catalog loading can lag behind the first play. The gateway caps sources at 32.
+    while(isActive()&&exclude.length<(SOURCE_CODES.length||32)){
       setStatus('正在获取播放地址…');
-      const data=await resolveManaged(s,source,exclude,pendingPlay);
+      let data;
+      try{data=await resolveManaged(s,source,exclude,pendingPlay);}
+      catch(e){
+        if(exclude.length&&e.gateway&&e.exhausted)break;
+        throw e;
+      }
       if(!isActive())return null;
-      const label=data.source+' · '+data.quality+(/^\d+$/.test(data.quality)?' kbps':'');
+      const label=data.source+' · '+qualityLabel(data.quality);
       try{
         if(failedPlaybackUrls.has(data.url))throw Error('地址不可用');
         await playUrl(data.url,label,false,{isActive,streamFallback:true,blobRetry:false,expectedDuration:songDuration(s)});
@@ -8283,9 +8291,10 @@ ${latest.slice(-1500)}
     playbackSources.set(song,{source,quality});emitPlaybackOptionsState();
     return play(song);
   }
+  function qualityLabel(q){return q==='auto'?'自动':/^\d+$/.test(q)?q+' kbps':q;}
   function sourceQualityOptions(source){
     if(source==='auto')return [['','跟随各渠道设置']];
-    return [['','网关默认'],...(sourceRates.get(source)||[]).map(q=>[q,/^\d+$/.test(q)?q+' kbps':q])];
+    return [['','网关默认'],...(sourceRates.get(source)||[]).map(q=>[q,qualityLabel(q)])];
   }
   function bindPlaybackSources(el){
     const controls=el.querySelector('.controls');
