@@ -9,7 +9,7 @@ function harness(provider=async()=>[]){
   const ROOT={crypto:{randomUUID:()=> 'runtime-1'},CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail;}},dispatchEvent:e=>events.push(e)};
   const DOC={getElementById:()=>({}),querySelector:()=>null};
   const api=new Function('ROOT','DOC','settings','calls','provider',`
-    const ID='player',SOURCE_CODES=['A','B'];let publicMusicLibrary=null,disposed=false,playbackPublicReady=true,current=null,queue=[],queueIndex=-1;
+    const ID='player',SEARCH_CODES=['A','B'];let publicMusicLibrary=null,disposed=false,playbackPublicReady=true,current=null,queue=[],queueIndex=-1;
     const getSongTitle=s=>s.title||'',getSongArtist=s=>s.artist||'',getSongAlbum=s=>s.album||'',songDuration=s=>Number(s?.duration)||0;
     const isVideoEntry=s=>s?.source==='bilibili-video',offlineKey=s=>s.title+'::'+s.artist;
     const playlistPlaybackOrigins=new WeakMap(),reuseLibraryCovers=()=>false;

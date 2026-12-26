@@ -30,10 +30,10 @@ test('version, album version and available duration evidence constrain candidate
 function searchHarness(responses,settings={}){
   const calls=[],statuses=[],api=matcher();let played;
   const searchSource=async(source,word)=>{calls.push(source);return typeof responses[source]==='function'?responses[source](word):responses[source]||[];};
-  const searchRecommendationCandidates=new Function('settings','SOURCE_CODES','recommendationQueries','scoreRecommendationHit','searchSource',
+  const searchRecommendationCandidates=new Function('settings','SEARCH_CODES','recommendationQueries','scoreRecommendationHit','searchSource',
     `let disposed=false;${section('async function searchRecommendationCandidates','async function search(word')};return searchRecommendationCandidates;`
   )(settings,['A','B'],api.recommendationQueries,api.scoreRecommendationHit,searchSource);
-  const search=new Function('SOURCE_CODES','searchSource','querySongHits','play','DOC','ROOT','render','setStatus','toast','hydrateResultCovers','settings','rankSearchResults','normalizeSongText','searchRecommendationCandidates',`
+  const search=new Function('SEARCH_CODES','searchSource','querySongHits','play','DOC','ROOT','render','setStatus','toast','hydrateResultCovers','settings','rankSearchResults','normalizeSongText','searchRecommendationCandidates',`
     let searchRequest=0,disposed=false,results=[];const ID='test',current=null,queue=[],save=()=>{};
     ${section('async function search(word','function showBilibiliVideo')}
     return {search,results:()=>results};

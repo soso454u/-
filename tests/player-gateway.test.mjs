@@ -150,3 +150,20 @@ test('channel budgets only extend opted-in requests and are bounded',()=>{
   session.sources[0].budget.resolve=Infinity;
   assert.equal(timeout('resolve',{source:'C'},session),27000);
 });
+
+test('resolve-only channels stay out of searches and legacy X/S IDs only change on the wire',async()=>{
+  const catalog=new Function('ROOT',section('const SOURCE_CODES=','const SEARCH_MODES =')+'return {updateCatalog,SOURCE_CODES,SEARCH_CODES};')({localStorage:{getItem:()=>null}});
+  const sources=[{code:'SQ',platform:'tx',qualities:['auto'],capabilities:['match','resolve']},{code:'XQ',platform:'tx',qualities:['standard']}];
+  catalog.updateCatalog(sources);
+  assert.deepEqual(catalog.SEARCH_CODES,['XQ']);assert.deepEqual(catalog.SOURCE_CODES,['SQ','XQ']);
+  const sent=[];
+  const api=harness(async(url,init)=>{
+    const s=JSON.parse(init.body).song;sent.push(s);
+    return {ok:true,json:async()=>({data:{source:s.source,quality:'128',url:'https://cdn.test/mock'}})};
+  },{...session,sources});
+  for(const source of ['xhs-netease','xhs-qq','lx-tencent']){
+    const track={source,id:source+':'+(source==='xhs-netease'?'123':'000123456789AB'),title:'Test',artist:'Artist'};
+    await api.resolveManaged(Object.freeze(track),'auto',[]);
+  }
+  assert.deepEqual(sent.map(s=>[s.source,s.id,s.songmid]),[['XW','123',undefined],['XQ','000123456789AB','000123456789AB'],['SQ','000123456789AB','000123456789AB']]);
+});

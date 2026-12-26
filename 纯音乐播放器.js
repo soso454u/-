@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.6';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.7';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -20,16 +20,21 @@
   const libraryShellSelector=LIBRARY_SHELL_SKINS.map(skin=>'.skin-'+skin).join(',');
   const EXTENSION_MODE = ROOT.__SELENE_EXTENSION_MODE__ === true;
   const GATEWAY_KEY='selene-gateway-v1';
-  const SOURCE_CODES=[],SOURCE_UI_NAMES={auto:'自动'},sourceRates=new Map();
+  const SOURCE_CODES=[],SEARCH_CODES=[],SOURCE_UI_NAMES={auto:'自动'},sourceRates=new Map();
   const channelCode=value=>typeof value==='string'&&/^[A-Z]{1,4}$/.test(value)&&value!=='AUTO';
   const publicConnection=()=>({base:'https://music.seleneverse.cn',public:true,sources:[]});
   let connection=null;
   try{connection=JSON.parse(ROOT.localStorage.getItem(GATEWAY_KEY)||'null');}catch{}
   function updateCatalog(sources){
     if(!Array.isArray(sources)||sources.length>48||!sources.every(p=>channelCode(p.code)&&Array.isArray(p.qualities)&&p.qualities.every(q=>typeof q==='string'&&/^[a-zA-Z0-9_-]{1,12}$/.test(q))))throw Error('网关渠道配置无效');
-    SOURCE_CODES.length=0;sourceRates.clear();
+    SOURCE_CODES.length=0;SEARCH_CODES.length=0;sourceRates.clear();
     for(const key of Object.keys(SOURCE_UI_NAMES))if(key!=='auto')delete SOURCE_UI_NAMES[key];
-    for(const p of sources){SOURCE_CODES.push(p.code);sourceRates.set(p.code,p.qualities);SOURCE_UI_NAMES[p.code]=p.code;}
+    for(const p of sources){
+      const supports=op=>!Array.isArray(p.capabilities)||p.capabilities.includes(op);
+      if(supports('search'))SEARCH_CODES.push(p.code);
+      if(supports('resolve'))SOURCE_CODES.push(p.code);
+      sourceRates.set(p.code,p.qualities);SOURCE_UI_NAMES[p.code]=p.code;
+    }
   }
   if(!connection?.credential||connection.expires<=Date.now())connection=publicConnection();
   try{updateCatalog(connection.sources||[]);}catch{connection=publicConnection();updateCatalog([]);}
@@ -218,7 +223,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }catch{settings={...defaults,playlists:[],companionConversations:{}};}
   if(settings.libraryLayoutVersion!==1){settings.actionsCollapsed=true;settings.libraryLayoutVersion=1;persistSettings();}
   if(!Object.keys(SEARCH_MODES).includes(settings.searchMode))settings.searchMode=defaults.searchMode;
-  if(SOURCE_CODES.length&&!SOURCE_CODES.includes(settings.searchSource))settings.searchSource='auto';
+  if(SEARCH_CODES.length&&!SEARCH_CODES.includes(settings.searchSource))settings.searchSource='auto';
   const previousQualities=settings.sourceQualities||{};
   settings.sourceQualities=Object.fromEntries(Object.entries(previousQualities).filter(([code])=>channelCode(code)));
   if(!settings.companionRosters||typeof settings.companionRosters!=='object'||Array.isArray(settings.companionRosters))settings.companionRosters={};
@@ -1681,15 +1686,17 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const duration=songDuration(s);if(duration>0&&duration<86400)data.duration=duration;
     // Translate saved identities only when sending a request. Local playlist keys stay unchanged.
     const extended=connection?.sources?.some(p=>p.platform);
-    const legacy=s.source==='netease'?'A':s.source==='joox'?'B':extended&&s.source==='tencent'?'TX':'';
+    const legacy=s.source==='netease'?'A':s.source==='joox'?'B':extended?({tencent:'TX','xhs-netease':'XW','xhs-qq':'XQ','lx-tencent':'SQ'})[s.source]:'';
     const source=legacy||s.source;
     if(channelCode(source)){
       data.source=source;
       const stored=String(s.id||''),prefix=s.source+':';
       const mediaId=s.mediaId|| (stored.startsWith(prefix)?stored.slice(prefix.length).split(':')[0]:'');
-      const id=legacy==='A'&&!/^[0-9]{1,24}$/.test(mediaId)?'':s.gatewayId||mediaId;
+      const qq=extended&&['TX','XQ','SQ'].includes(legacy);
+      const mid=s.songmid||s.qqMid||s.songMid||s.mid||(qq&&/^[a-zA-Z0-9]{14}$/.test(mediaId)?mediaId:'');
+      const id=['A','XW'].includes(legacy)&&!/^[0-9]{1,24}$/.test(mediaId)?'':s.gatewayId||(['XQ','SQ'].includes(legacy)?mid:mediaId);
       if(extended){
-        const ids={songmid:s.songmid||s.qqMid,songid:s.songid,mediaId:s.upstreamMediaId,urlId:s.urlId};
+        const ids={songmid:mid,songid:s.songid,mediaId:s.upstreamMediaId,urlId:s.urlId};
         for(const [key,value] of Object.entries(ids))if(/^[a-zA-Z0-9_+=/-]{1,128}$/.test(String(value||'')))data[key]=String(value);
       }
       for(const [key,value] of Object.entries({id,coverId:s.coverId,lyricId:s.lyricId||s.gdLyricId}))if(/^[a-zA-Z0-9_+=/-]{1,128}$/.test(String(value||'')))data[key]=String(value);
@@ -1716,7 +1723,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return rows.filter((song,index,list)=>list.findIndex(item=>item.source===song.source&&item.id===song.id&&item.title===song.title&&item.artist===song.artist)===index).sort((a,b)=>score(b)-score(a));
   }
   async function searchRecommendationCandidates(choice,{isActive=()=>!disposed}={}){
-    const selected=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    const selected=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     for(const word of recommendationQueries(choice)){
       if(!isActive())return [];
       const rows=await searchSource(selected,word);
@@ -1731,7 +1738,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     word=String(word||'').trim();if(!word)return;
     search.cancelLookup?.();
     const request=++searchRequest,strict=autoPlayFirst||!!preferredSong;
-    const selected=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    const selected=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     setStatus('正在搜索…',showList&&!strict);let found=[],lastError;
     const isActive=()=>request===searchRequest&&!disposed;
     try{
@@ -3839,7 +3846,7 @@ ${latest.slice(-1500)}
   }
   function rankCompanionResults(rows,choice,before=''){const titleKey=normalizeSongText(choice?.title),artistKey=normalizeSongText(choice?.artist);if(!titleKey)return[];return(rows||[]).map(song=>{const title=normalizeSongText(song.title),artist=normalizeSongText(song.artist),titleScore=title===titleKey?12:title.startsWith(titleKey)||titleKey.startsWith(title)?7:0,artistScore=!artistKey?0:artist===artistKey?8:artist.includes(artistKey)||artistKey.includes(artist)?4:0;return{song,titleScore,artistScore,score:titleScore+artistScore-(before&&offlineKey(song)===before?20:0)};}).filter(item=>item.titleScore>0&&(!artistKey||item.artistScore>0)).sort((a,b)=>b.score-a.score);}
   async function searchCompanionChoice(choice,{isActive=()=>!disposed}={}){
-    const source=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    const source=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     const before=current?offlineKey(current):'';
     for(const word of [`${choice.title} ${choice.artist}`,choice.title]){
       if(!isActive())return null;
@@ -4481,8 +4488,8 @@ ${latest.slice(-1500)}
     };
     status.textContent=(connection.public?'当前使用公共音源':'当前使用个人音源')+' · '+(SOURCE_CODES.join(' / ')||'暂无可用渠道');
     button.textContent=connection.public?'连接个人音源':'刷新个人音源';
-    f.elements.searchSource.innerHTML='<option value="auto">自动</option>'+SOURCE_CODES.map(id=>'<option>'+id+'</option>').join('');
-    f.elements.searchSource.value=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    f.elements.searchSource.innerHTML='<option value="auto">自动</option>'+SEARCH_CODES.map(id=>'<option>'+id+'</option>').join('');
+    f.elements.searchSource.value=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     const rows=f.querySelector('[data-channel-rows]');
     rows.replaceChildren();
     const refresh=f.querySelector('[data-refresh-catalog]');
@@ -4646,7 +4653,7 @@ ${latest.slice(-1500)}
     refreshRecommendPromptStatus();
     f.querySelector('[data-reset-recommend-prompt]').onclick=()=>{settings.recommendPromptText=DEFAULT_RECOMMEND_PROMPT;f.elements.recommendPromptText.value=DEFAULT_RECOMMEND_PROMPT;save();};
     f.elements.searchMode.value=settings.searchMode;
-    f.elements.audioSessionMode.value=settings.audioSessionMode==='mix'?'mix':'priority';f.elements.searchSource.value=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    f.elements.audioSessionMode.value=settings.audioSessionMode==='mix'?'mix':'priority';f.elements.searchSource.value=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     f.querySelector('[data-keepalive-toggle]').onclick=async()=>{if(settings.keepAlive)stopKeepAlive({persist:true,notify:true});else await startKeepAlive({persist:true,notify:true});updateKeepAliveUI();};
     f.onchange=event=>{
       const input=event.target;if(!input.name)return;
@@ -4669,7 +4676,7 @@ ${latest.slice(-1500)}
         ++searchRequest;
         syncSearchPlaceholder(host);
       }
-      if(input.name==='searchSource')settings.searchSource=SOURCE_CODES.includes(input.value)?input.value:'auto';
+      if(input.name==='searchSource')settings.searchSource=SEARCH_CODES.includes(input.value)?input.value:'auto';
       if(input.name==='playerSize'){settings.playerSize=input.value;settings.windowSize=null;bindUiPresetOnly(host);applyPlayerSize(host);fitPlayerWindow(host);syncStorybookAppearance(host);}
       if(input.name==='audioSessionMode')setPublicAudioSessionMode(input.value);
       save();
@@ -9794,7 +9801,7 @@ ${latest.slice(-1500)}
       return musicLibraryResult({searchId:session.id,expiresAt:session.expiresAt,query,mode:session.mode,source:session.source,...musicPage(session.rows,options,song=>musicTrackData(song,{kind:'search',searchId:session.id}))});
     }
     const mode=options.mode??settings.searchMode,source=options.source??settings.searchSource;
-    if(!['gateway','gd'].includes(mode)||!['auto',...SOURCE_CODES].includes(source))return musicLibraryError('UNSUPPORTED_SEARCH','不支持此渠道');
+    if(!['gateway','gd'].includes(mode)||!['auto',...SEARCH_CODES].includes(source))return musicLibraryError('UNSUPPORTED_SEARCH','不支持此渠道');
     const previous=publicMusicLibrary.jobs.get(channel);
     if(!previous&&publicMusicLibrary.jobs.size>=4)return musicLibraryError('BUSY','最多同时进行 4 个音乐搜索');
     previous?.cancel('STALE_SEARCH');
@@ -10513,7 +10520,7 @@ ${latest.slice(-1500)}
       if(background&&JSON.stringify(saved.sources)===JSON.stringify(sources))return;
       updateCatalog(sources);saved.sources=sources;
       if(!saved.public)try{ROOT.localStorage.setItem(GATEWAY_KEY,JSON.stringify(saved));}catch{}
-      if(!SOURCE_CODES.includes(settings.searchSource))settings.searchSource='auto';
+      if(!SEARCH_CODES.includes(settings.searchSource))settings.searchSource='auto';
       const f=panel();
       if(f){
         const address=f.querySelector('[data-gateway-base]'),pending=address.value;
