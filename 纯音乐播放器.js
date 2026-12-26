@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.1';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.2';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -1634,7 +1634,23 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     try{
       const response=await ROOT.fetch(base+(session.public?'/public/v1/':'/v1/')+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
       if(response.status===429)throw Object.assign(gatewayError('网关请求频繁，请稍后再试'),{retryAt:Date.now()+60000});
-      if(!response.ok)throw gatewayError(({401:'激活码或授权已失效',403:'当前网站未获授权',404:'未匹配到同一录音',503:'渠道未启用或正在冷却',504:'渠道响应超时'})[response.status]||'音乐网关请求失败');
+      if(!response.ok){
+        let reason;
+        try{reason=(await response.json()).error;}catch{}
+        const messages={
+          NO_MATCH:'没找到匹配的版本，请从搜索结果选择歌曲',
+          NO_URL:'当前歌曲没有可用播放地址，请切换音源',
+          BLOCKED:'播放地址未通过安全检查，请切换音源',
+          BAD_RESPONSE:'音源返回异常，请稍后重试或切换音源',
+          UPSTREAM_BUSY:'音源繁忙，请稍后重试或切换音源',
+          COOLING:'音源暂时冷却，请切换音源',
+          DISABLED:'当前没有可用音源，请在设置中刷新音源',
+          BUSY:'网关繁忙，请稍后重试',
+          INVALID_INPUT:'歌曲或音源信息已失效，请刷新音源后重新搜索',
+        };
+        const fallback=({401:'激活码或授权已失效',403:'当前网站未获授权',404:'未匹配到同一录音',502:'音源暂时无法连接，请稍后重试或切换音源',503:'渠道未启用或正在冷却',504:'渠道响应超时，请重试或切换音源'})[response.status];
+        throw gatewayError(typeof reason==='string'&&Object.hasOwn(messages,reason)?messages[reason]:fallback||'音乐网关请求失败');
+      }
       const result=await response.json();
       return action==='activate'||action==='catalog'?result:result.data;
     }catch(e){
@@ -1648,9 +1664,15 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   function managedTrack(s){
     const data={title:getSongTitle(s).slice(0,140),artist:getSongArtist(s).slice(0,140),album:getSongAlbum(s).slice(0,140),version:String(s.version||'').slice(0,140)};
     const duration=songDuration(s);if(duration>0&&duration<86400)data.duration=duration;
-    if(channelCode(s.source)){
-      data.source=s.source;
-      for(const [key,value] of Object.entries({id:s.mediaId,coverId:s.coverId,lyricId:s.lyricId}))if(/^[a-zA-Z0-9_+=/-]{1,128}$/.test(String(value||'')))data[key]=String(value);
+    // Translate saved identities only when sending a request. Local playlist keys stay unchanged.
+    const legacy=s.source==='netease'?'A':s.source==='joox'?'B':'';
+    const source=legacy||s.source;
+    if(channelCode(source)){
+      data.source=source;
+      const stored=String(s.id||''),prefix=s.source+':';
+      const mediaId=s.mediaId|| (stored.startsWith(prefix)?stored.slice(prefix.length).split(':')[0]:'');
+      const id=legacy==='A'&&!/^[0-9]{1,24}$/.test(mediaId)?'':mediaId;
+      for(const [key,value] of Object.entries({id,coverId:s.coverId,lyricId:s.lyricId||s.gdLyricId}))if(/^[a-zA-Z0-9_+=/-]{1,128}$/.test(String(value||'')))data[key]=String(value);
     }
     return data;
   }
@@ -4413,7 +4435,7 @@ ${latest.slice(-1500)}
     const address=f.querySelector('[data-gateway-base]'),code=f.querySelector('[data-gateway-code]');
     const status=f.querySelector('[data-gateway-status]'),button=f.querySelector('[data-gateway-connect]');
     const restore=f.querySelector('[data-use-public]'),notice=f.querySelector('[data-personal-status]');
-    notice.textContent=connection.public?'公共音源可直接使用。仅有个人授权时才需要填写。':'个人音源已连接';
+    notice.textContent=connection.public?'公共音源可直接使用。仅有个人授权时才需要填写。（作者测试使用）':'个人音源已连接';
     address.value=connection.base;
     restore.hidden=!!connection.public;
     restore.onclick=()=>{
@@ -4476,7 +4498,7 @@ ${latest.slice(-1500)}
               <div data-channel-rows></div>
               <small data-gateway-status role="status"></small>
               <button type="button" data-refresh-catalog>刷新音源</button>
-              <small>音乐与歌词数据由 GD音乐台（music.gdstudio.xyz）提供，仅供个人学习，请勿下载、传播或商用。</small>
+              <small>A、B 渠道由 GD音乐台（music.gdstudio.xyz）提供，仅供个人学习，请勿下载、传播或商用。</small>
             </div>
           </details>
           <details class="set-card settings-group">
@@ -4484,16 +4506,6 @@ ${latest.slice(-1500)}
             <div class="setting-field">
               <label class="setting-field"><span>搜索入口</span><select name="searchMode">${Object.entries(SEARCH_MODES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
               <label class="setting-field"><span>搜索渠道</span><select name="searchSource"></select></label>
-            </div>
-          </details>
-          <details class="set-card settings-group">
-            <summary>个人音源（可选）</summary>
-            <div class="setting-field">
-              <small data-personal-status role="status"></small>
-              <label class="setting-field"><span>网关地址</span><input type="url" placeholder="https://music.example.com" data-gateway-base autocomplete="off"></label>
-              <label class="setting-field"><span>一次性激活码</span><input type="password" placeholder="已激活时留空" data-gateway-code autocomplete="off"></label>
-              <button type="button" data-gateway-connect>激活网关</button>
-              <button type="button" data-use-public hidden>退出个人音源，恢复公共音源</button>
             </div>
           </details>
           <details class="set-card settings-group">
@@ -4552,6 +4564,16 @@ ${latest.slice(-1500)}
           <details class="set-card settings-group">
             <summary>备份、修复与重置</summary>
             <div class="setting-field"><small>备份含歌单、播放记录、陪听聊天和偏好，不含模型连接配置。请妥善保管。</small><button type="button" data-backup-export>导出数据备份</button><button type="button" data-backup-import>导入备份</button><small>清缓存会移除离线歌曲，恢复默认仅重置播放器偏好。</small><input type="file" accept="application/json,.json" data-backup-file hidden><button type="button" data-clear-player-cache>清空播放器缓存</button><button type="button" data-reset-player-defaults>恢复默认设置</button></div>
+          </details>
+          <details class="set-card settings-group">
+            <summary>个人音源（可选）</summary>
+            <div class="setting-field">
+              <small data-personal-status role="status"></small>
+              <label class="setting-field"><span>网关地址</span><input type="url" placeholder="https://music.example.com" data-gateway-base autocomplete="off"></label>
+              <label class="setting-field"><span>一次性激活码</span><input type="password" placeholder="已激活时留空" data-gateway-code autocomplete="off"></label>
+              <button type="button" data-gateway-connect>激活网关</button>
+              <button type="button" data-use-public hidden>退出个人音源，恢复公共音源</button>
+            </div>
           </details>
         </div>
       </form>`);f=host.querySelector('.settings-panel');
@@ -7770,6 +7792,9 @@ ${latest.slice(-1500)}
       #${ID}:not(.mini)>.selene-player-head>button{position:relative!important;inset:auto!important;z-index:35!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 28px!important;width:28px!important;min-width:28px!important;max-width:28px!important;height:30px!important;min-height:30px!important;max-height:30px!important;margin:0!important;padding:0!important;border-radius:7px!important;font:600 14px/1 system-ui,sans-serif!important;letter-spacing:0!important;white-space:nowrap!important;transform:none!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;cursor:pointer!important;touch-action:manipulation!important;-webkit-appearance:none!important;appearance:none!important}
       #${ID}:not(.mini)>.selene-player-head>button::before,#${ID}:not(.mini)>.selene-player-head>button::after{content:none!important;display:none!important}
       #${ID}[data-storybook-settings-open]:not(.mini){z-index:10003!important}
+      @media(max-width:480px){
+        #${ID}[data-storybook-settings-open]:not(.mini,.hidden,[hidden]) ~ #${ID}-desktop-lyrics{visibility:hidden!important}
+      }
       #${ID} .settings-panel[style*="display: block"]{display:block!important;z-index:60!important;inset:45px 0 0!important;overflow:auto!important;pointer-events:auto!important}
       #${ID} .settings-panel [data-keepalive-card]{background:#11121a!important;color:#f5f5f7!important;border-color:#ffffff22!important;color-scheme:dark!important}
       #${ID} .settings-panel [data-keepalive-card].keepalive-running{background:linear-gradient(145deg,#18231d,#11151a)!important;border-color:#70b88188!important;box-shadow:inset 0 1px #ffffff12!important}

@@ -67,3 +67,22 @@ test('default public playback sends no activation or authorization and uses a se
   assert.equal((await api.searchSource('auto','Fixture'))[0].mediaId,'1');
   await assert.rejects(api.gatewayRequest('playlist',{}),/公共渠道/);
 });
+
+test('legacy saved IDs survive gateway migration without changing the playlist',async()=>{
+  const seen=[];
+  const api=harness(async(url,init)=>{
+    const {song}=JSON.parse(init.body);seen.push(song);
+    return {ok:true,json:async()=>({data:{source:song.source,url:'https://cdn.test/mock',quality:'320'}})};
+  });
+  const old={title:'Fixture',artist:'Test',source:'netease',id:'netease:123:Test',mediaId:'123'};
+  await api.resolveManaged(old,'auto',[]);
+  await api.resolveManaged({...old,source:'joox',id:'joox:ab+cd==',mediaId:''},'B',[]);
+  assert.deepEqual(seen.map(x=>[x.source,x.id]),[['A','123'],['B','ab+cd==']]);
+  assert.equal(old.source,'netease');
+});
+test('safe gateway error messages distinguish missing streams from upstream failures',async()=>{
+  for(const [error,pattern] of [['NO_URL',/播放地址/],['BAD_RESPONSE',/音源返回异常/],['BLOCKED',/安全检查/]]){
+    const api=harness(async()=>({ok:false,status:502,json:async()=>({error,detail:'secret'})}));
+    await assert.rejects(api.resolveManaged(song,'auto',[]),e=>pattern.test(e.message)&&!e.message.includes('secret'));
+  }
+});
