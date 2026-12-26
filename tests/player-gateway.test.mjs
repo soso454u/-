@@ -168,3 +168,72 @@ test('resolve-only channels stay out of searches and legacy X/S IDs only change 
   }
   assert.deepEqual(sent.map(s=>[s.source,s.id,s.songmid]),[['XW','123',undefined],['XQ','000123456789AB','000123456789AB'],['SQ','000123456789AB','000123456789AB']]);
 });
+
+function playbackHarness(fetch,playUrl=async()=>{}){
+  const {resolveManaged}=harness(fetch);
+  const audio={dataset:{}},statuses=[];
+  const play=new Function('resolveManaged','audio','statuses','playUrl',`
+    const failedPlaybackUrls=new Set(),pendingPlay={},gatewayError=Error,songDuration=()=>10;
+    const setStatus=(...args)=>statuses.push(args),isNotAllowed=e=>e.name==='NotAllowedError';
+    ${section('function qualityLabel','function sourceQualityOptions')}
+    ${section('async function playManaged','let pendingPlay=null')}
+    return playManaged;
+  `)(resolveManaged,audio,statuses,playUrl);
+  return {play,audio,statuses};
+}
+const channelError=(error,status=404)=>({ok:false,status,json:async()=>({error})});
+const resolved=source=>({ok:true,json:async()=>({data:{source,quality:'128',url:'https://cdn.test/'+source}})});
+test('preferred channels hand the original track to AUTO once on matching and provider failures',async()=>{
+  for(const [code,error,status] of [['XQ','NO_MATCH',404],['MC','DURATION_UNKNOWN',404],['YW','BLOCKED',502],
+    ['YQ','VERSION_MISMATCH',404],['B','TIMEOUT',504],['SY','PREVIEW',404],['TX','NO_URL',404],
+    ['NEW','COOLDOWN',429],['A','UPSTREAM_BUSY',503]]){
+    const calls=[];
+    const {play,audio,statuses}=playbackHarness(async(_,init)=>{
+      calls.push(JSON.parse(init.body));
+      return calls.length===1?channelError(error,status):resolved('XW');
+    });
+    await play(song,code,()=>true);
+    assert.deepEqual(calls.map(x=>[x.source,x.exclude]),[[code,[]],['AUTO',[code]]]);
+    assert.deepEqual(calls[1].song,calls[0].song);
+    assert.equal(calls[1].song.source,'A');
+    assert.equal(audio.dataset.seleneChannel,'XW · 128 kbps');
+    assert.equal(audio.dataset.seleneFallback,'yes');
+    assert.ok(statuses.some(([msg,visible])=>visible&&msg.includes(code)&&msg.includes('同一版本')));
+  }
+});
+test('after a decoder error AUTO excludes both the unavailable preference and failed CDN channel',async()=>{
+  const calls=[];
+  const {play}=playbackHarness(async(_,init)=>{
+    calls.push(JSON.parse(init.body));
+    return calls.length===1?channelError('NO_MATCH'):resolved(calls.length===2?'A':'B');
+  },async url=>{if(url.endsWith('/A'))throw {media:{code:3}};});
+  await play(song,'XQ',()=>true);
+  assert.deepEqual(calls.map(x=>x.exclude),[[],['XQ'],['XQ','A']]);
+});
+test('media failure can switch directly from a preferred channel, never on pause or autoplay denial',async()=>{
+  for(const problem of [{media:{code:2}},{name:'NotAllowedError'},{name:'AbortError'},{pausedAtStart:true}]){
+    const calls=[];
+    const {play}=playbackHarness(async(_,init)=>{
+      calls.push(JSON.parse(init.body));return resolved(calls.length===1?'B':'A');
+    },async()=>{if(calls.length===1)throw problem;});
+    if(problem.media){
+      await play(song,'B',()=>true);
+      assert.deepEqual(calls.map(x=>x.exclude),[[],['B']]);
+    }else{
+      await assert.rejects(play(song,'B',()=>true),e=>e===problem);
+      assert.equal(calls.length,1);
+    }
+  }
+});
+test('strict selection, session errors, gateway rate limits and obsolete requests never switch channels',async()=>{
+  for(const [error,status,strict] of [['NO_MATCH',404,true],['RATE_LIMIT',429],['CANCELED',499],['FORBIDDEN',403],['UPSTREAM_ERROR',401],['BUSY',503]]){
+    let calls=0;
+    const {play}=playbackHarness(async()=>{calls++;return channelError(error,status);});
+    await assert.rejects(play(song,'XQ',()=>true,!strict));
+    assert.equal(calls,1);
+  }
+  let active=true,calls=0;
+  const {play}=playbackHarness(async()=>{calls++;active=false;return channelError('NO_MATCH');});
+  assert.equal(await play(song,'XQ',()=>active),null);
+  assert.equal(calls,1);
+});

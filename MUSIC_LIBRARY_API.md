@@ -339,7 +339,7 @@ readLyrics();
 
 返回 Promise，完成后返回与 `getPlaybackSources()` 相同的结构；失败有 `ok:false,error:{code,message}`。
 
-接受当前 `options` 中可用渠道的 id。选择 `auto` 时由网关自动切源，单曲手动选择只尝试指定渠道。
+接受当前 `options` 中可用渠道的 id。选择 `auto` 时由网关自动切源，通过此接口指定渠道时只尝试该渠道。播放器面板另有「失败时自动寻找同一版本」选项，默认开启。
 
 
 设置方法操作调用时的当前歌曲；解析期间被切歌、暂停或新请求替代，返回 `CANCELED`。卸载返回 `UNLOADED`。可能的其他错误码：`NO_TRACK`、`PLAYER_DISABLED`、`UNSUPPORTED_TRACK`（直链或视频）、`INVALID_SOURCE`、`SOURCE_UNAVAILABLE`（渠道未启用）、`INVALID_QUALITY`、`PLAYBACK_NOT_STARTED`（包括浏览器拒绝授权）、`PLAYBACK_FAILED`。原播放器保留具体失败提示，接口不透传内部异常。
