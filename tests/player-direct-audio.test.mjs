@@ -54,88 +54,37 @@ test('replacing and clearing manual audio updates saved copies without losing pl
   assert.equal(saves, 2);
 });
 
-const fallbackSource = section('async function gdFallback', 'async function gdMetadata');
-function fallback({ gd, play, sources = ['netease', 'joox'] }) {
-  return new Function('GD_SOURCES', 'GD_SOURCE_LABELS', 'resolveGdSourceTracks', 'playUrl', 'isNotAllowed', 'console', 'songDuration', 'sourceBitrates', 'playbackSourceOrder', `${fallbackSource};return gdFallback;`)(sources, {}, gd, play, error => error.name === 'NotAllowedError', { warn() {} }, song => Number(song.duration)||0, source => source==='joox'?['320','192','128','740','999']:['320','128'], song => [...new Set([song.source,...sources].filter(source=>sources.includes(source)))]);
-}
-
-test('unplayable 320k and duplicate candidates do not prevent lower bitrate playback', async () => {
-  const tried = [];
-  const gdFallback = fallback({ gd: async () => [{ source: 'netease', audio: 'bad' }, { source: 'netease', audio: 'bad' }, { source: 'netease', audio: 'good', bitrate: '128' }], play: async url => { tried.push(url); if (url === 'bad') throw Error('media error'); } });
-  const result = await gdFallback({ source: 'netease', offline: true });
-  assert.deepEqual(tried, ['bad', 'good']);
-  assert.equal(result.bitrate, '128');
-  assert.equal(result.offline, false);
-});
-
-test('failed GD playback proceeds to JOOX without requesting Meting', async () => {
-  const tried = [];
-  const gdFallback = fallback({ gd: async (_, source) => [{ source, audio: `${source}-gd` }], play: async url => { tried.push(url); if (url !== 'joox-gd') throw Error('unplayable'); } });
-  const result = await gdFallback({ source: 'netease' });
-  assert.deepEqual(tried, ['netease-gd', 'joox-gd']);
-  assert.equal(result.source, 'joox');
-});
-
-test('browser autoplay denial stops fallback without cycling through every provider', async () => {
-  let attempts = 0;
-  const denial = Object.assign(Error('tap required'), { name: 'NotAllowedError' });
-  const gdFallback = fallback({ gd: async () => [{ audio: 'one' }, { audio: 'two' }], play: async () => { attempts++; throw denial; } });
-  await assert.rejects(gdFallback({ source: 'netease' }), error => error === denial);
-  assert.equal(attempts, 1);
-});
-
-test('superseded playback cannot start a late resolved candidate', async () => {
-  let active = true, attempts = 0;
-  const gdFallback = fallback({ gd: async () => { active = false; return [{ audio: 'late' }]; }, play: async () => attempts++ });
-  assert.equal(await gdFallback({ source: 'netease' }, 0, () => active), null);
-  assert.equal(attempts, 0);
-});
-
-test('fallback starts at the default quality without forced refresh rounds', async () => {
-  const options = [];
-  const gdFallback = fallback({ gd: async (_, source, all, opts) => { options.push(opts); return [{ source, audio: 'good' }]; }, play: async () => {} });
-  await gdFallback({ source: 'netease' }, 1);
-  assert.equal(options.length,1);assert.equal(options[0].bitrate,'320');assert.equal(options[0].fresh,false);
-});
-
 const importSource = section('function playlistMatchesImport', 'let activeCompanionWorldText');
 function importer(settings) {
   const rows = [{ title: '稻香', author: '周杰伦', pic: '', url: 'https://cdn.test/official.mp3?id=1' }];
-  const build = new Function('settings', 'offlineKey', 'strip', 'resolvePlaylistShareLink', 'fetch', 'save', 'showPlaylists', 'setStatus', 'toast', `
+  const build = new Function('settings', 'offlineKey', 'strip', 'resolvePlaylistShareLink', 'gatewayRequest', 'save', 'showPlaylists', 'setStatus', 'toast', `
     const PLAYLIST_IMPORT_LIMIT = 1000;
     const PLAYLIST_SOURCE_LABELS = { netease: '网易云音乐', tencent: 'QQ 音乐', kugou: '酷狗音乐' };
-    const METING_COVER_APIS = ['https://meting.test/api'];
-    ${section('const LX_SOURCES=', 'const S01S_URL_API')}
-    ${section('function normalizeSongText','// Share upstream cooldown')}
-    ${section('function getResponseUrl','function sourceBitrates')}
+    ${section('function normalizeSongText','function lastLyricTime')}
     ${section('function playlistInputUrl','function playlistShareSource')}
-    ${section('function qqSongMid','async function searchMetingSource')}
     ${importSource}
     return { importPlaylist, playlistSongsFromRows };
   `);
   return build(settings, offlineKey, strip, async url => ({ url, title: '' }),
-    async () => ({ ok: true, json: async () => rows }), () => {}, () => {}, () => {}, () => {});
+    async () => rows, () => {}, () => {}, () => {}, () => {});
 }
 
-test('platform imports retain playable URLs instead of discarding them', () => {
-  const { playlistSongsFromRows } = importer({ playlists: [] });
-  assert.equal(playlistSongsFromRows([{ title: '稻香', author: '周杰伦', url: 'https://cdn.test/official.mp3?id=1' }], 'netease')[0].audio, 'https://cdn.test/official.mp3?id=1');
-  assert.equal(playlistSongsFromRows([{ title: '稻香', author: '周杰伦', url: 'javascript:alert(1)' }], 'netease')[0].audio, '');
+test('playlist imports discard direct addresses supplied by metadata',()=>{
+  const {playlistSongsFromRows}=importer({playlists:[]});
+  assert.equal(playlistSongsFromRows([{title:'Song',artist:'Artist',url:'https://cdn.test/x'}],'A')[0].audio,'');
 });
-
 test('QQ import preserves distinct recordings, duration, performer and platform ID', () => {
   const { playlistSongsFromRows } = importer({ playlists: [] });
-  const endpoint = new URL('https://meting.test/api');
   const rows = [
-    { name: '夜曲', singer: [{ name: '翻唱歌手' }], album: { name: '巡演纪念' }, version: 'Live', interval: 228, songmid: '001AT6MC1nTzDO' },
-    { title: '夜曲', author: '翻唱歌手', duration: '03:37', songmid: 123, mid: '456', mediaId: '12345678901234', url: '//meting.test/api?server=tencent&type=url&id=002FsceO4WxKyF' },
+    {name:'夜曲',artist:'翻唱歌手',album:'巡演纪念',version:'Live',duration:228,id:'001AT6MC1nTzDO'},
+    {title:'夜曲',artist:'翻唱歌手',duration:217,id:'002FsceO4WxKyF'},
   ];
-  const songs = playlistSongsFromRows([...rows, rows[1]], 'tencent', endpoint);
+  const songs = playlistSongsFromRows([...rows, rows[1]], 'tencent');
   assert.deepEqual(songs.map(({ mediaId, title, artist, album, version, duration }) => ({ mediaId, title, artist, album, version, duration })), [
     { mediaId: '001AT6MC1nTzDO', title: '夜曲', artist: '翻唱歌手', album: '巡演纪念', version: 'Live', duration: 228 },
     { mediaId: '002FsceO4WxKyF', title: '夜曲', artist: '翻唱歌手', album: '', version: '', duration: 217 },
   ]);
-  assert.match(songs[1].audio, /^https:/);
+  assert.equal(songs[1].audio,'');
 });
 
 test('platform sync preserves manual audio and existing playlist identity', async () => {
@@ -144,10 +93,10 @@ test('platform sync preserves manual audio and existing playlist identity', asyn
   assert.equal(settings.playlists[0].id, 'existing');
   assert.equal(settings.playlists[0].name, '我的音乐');
   assert.equal(settings.playlists[0].songs[0].customAudio, 'https://cdn.test/manual.mp3');
-  assert.equal(settings.playlists[0].songs[0].audio, 'https://cdn.test/official.mp3?id=1');
+  assert.equal(settings.playlists[0].songs[0].audio, '');
 });
 
-const offlineSource = section('async function playOfflineSong', 'const GD_SOURCE_LABELS');
+const offlineSource = section('async function playOfflineSong', 'function cacheDownloadError');
 function offlinePlayer(record, onPlay) {
   return new Function('getOfflineSong', 'ROOT', 'releaseOfflineObjectUrl', 'playUrl', 'isNotAllowed', 'console', `let currentCacheObjectUrl='';${offlineSource};return playOfflineSong;`)(async () => record, { URL: { createObjectURL: () => 'blob:cached' } }, () => {}, onPlay, () => false, { warn() {} });
 }

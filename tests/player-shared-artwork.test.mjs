@@ -43,20 +43,20 @@ test('artwork obtained after queue creation updates the playlist, queue and disp
 
 test('new main-track artwork is saved back to its real playlist origin, without altering playback identities',async()=>{
   const original=track('one'),api=harness([original]);api.play();
-  Object.assign(api.current(),{source:'joox',mediaId:'fallback',id:'joox:fallback'});
+  Object.assign(api.current(),{source:'B',mediaId:'fallback',id:'joox:fallback'});
   await api.apply();assert.equal(original.cover,'https://cover.test/resolved.jpg');assert.equal(api.writes.length,1);
   assert.equal(original.source,'tencent');assert.equal(original.mediaId,'one');assert.equal(api.current().mediaId,'fallback');
 });
 
 test('a fallback source reuses the linked playlist artwork without revalidating or requesting it',async()=>{
   const original=track('one','https://cover.test/known.jpg'),api=harness([original]);api.play();
-  Object.assign(api.current(),{source:'joox',mediaId:'fallback',id:'joox:fallback',cover:''});
+  Object.assign(api.current(),{source:'B',mediaId:'fallback',id:'joox:fallback',cover:''});
   await api.apply();assert.equal(api.current().cover,original.cover);assert.equal(api.requests.length,0);
 });
 
 test('lookup never guesses by title or crosses platform IDs or versions, and keeps an existing cover',()=>{
   const original={...track('one','https://cover.test/known.jpg'),version:'Live'},api=harness([original]);
-  const wrongSource={...original,source:'joox',cover:''},wrongVersion={...original,version:'Remix',cover:''},noId={title:original.title,artist:original.artist,cover:''};
+  const wrongSource={...original,source:'B',cover:''},wrongVersion={...original,version:'Remix',cover:''},noId={title:original.title,artist:original.artist,cover:''};
   assert.equal(api.reuseLibraryCovers([wrongSource,wrongVersion,noId]),false);
   assert.equal(wrongSource.cover,'');assert.equal(wrongVersion.cover,'');assert.equal(noId.cover,'');
   const custom={...original,cover:'https://cover.test/custom.jpg'};api.reuseLibraryCovers([custom]);assert.equal(custom.cover,'https://cover.test/custom.jpg');

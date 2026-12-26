@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const playerSource = readFileSync(new URL('../纯音乐播放器.js', import.meta.url), 'utf8');
 const playbackStart = playerSource.indexOf('function playUrl');
-const playbackEnd = playerSource.indexOf('async function resolveGdSourceTracks', playbackStart);
+const playbackEnd = playerSource.indexOf('function imageLoads', playbackStart);
 const floorStart = playerSource.indexOf('function recentFloorRecommendationKeys');
 const floorEnd = playerSource.indexOf('async function recommendation', floorStart);
 const rankStart = playerSource.indexOf('function rankCompanionResults');

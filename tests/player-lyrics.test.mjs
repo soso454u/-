@@ -8,19 +8,15 @@ function section(start, end) {
   assert.ok(first >= 0 && last > first);
   return source.slice(first, last);
 }
-function lyrics(fetch = async () => { throw Error('unexpected request'); }, rate = { times: [], until: 0 }, meting = []) {
-  const ROOT = { __SELENE_GD_RATE__: rate, AbortController, setTimeout, clearTimeout };
-  return new Function('ROOT', 'fetch', 'URL', 'METING_METADATA_APIS', `
-    const GD_API='https://music-api.gdstudio.xyz/api.php', GD_SOURCES=['netease','joox'],isVideoEntry=()=>false,audio={duration:240};
+function lyrics() {
+  return new Function(`
+    const isVideoEntry=()=>false,audio={duration:240};
     let disposed=false,lyricTimeline=[];const lyricCache=new Map(),lyricRequests=new Map();
     ${section('function normalizeSongText', 'function activeLyricIndex')}
     ${section('function activeLyricIndex', 'function renderImmersiveLyrics')}
-    ${section('function getResponseUrl','function sourceBitrates')}
-    const coverResponses=new Map(),coverRequests=new Map();
-    ${section('function metingSearchUrl','async function metingCover')}
-    return {parseLrcGroups,mergeLyricTimeline,scoreLyricHit,lyricFitsAudio,lyricTimelinesMatch,resolveLyrics,gdFetch,lyricJson,
+    return {parseLrcGroups,mergeLyricTimeline,scoreLyricHit,lyricFitsAudio,lyricTimelinesMatch,resolveLyrics,
       index:(rows,time)=>{lyricTimeline=rows;return activeLyricIndex(time);}};
-  `)(ROOT, fetch, URL, meting);
+  `)();
 }
 const ok = value => ({ ok: true, status: 200, json: async () => value });
 const song = { title: 'Song', artist: 'Singer', source: 'netease', lyricId: 'lyric-7', mediaId: 'track-1', duration: 240 };
@@ -81,52 +77,6 @@ test('cross-source matching requires exact singers, version and measured duratio
   ]) assert.equal(scoreLyricHit(item, song), -Infinity);
 });
 
-test('current source lyric_id wins, concurrent loads share a request, and results are cached', async () => {
-  const calls = [];
-  const api = lyrics(async url => { calls.push(new URL(url)); await Promise.resolve(); return ok({ lyric: '[00:01]hello', tlyric: '[00:01]你好' }); });
-  const [a, b] = await Promise.all([api.resolveLyrics(song), api.resolveLyrics(song)]);
-  assert.deepEqual(a, b);assert.equal(calls.length, 1);
-  assert.equal(calls[0].searchParams.get('id'), 'lyric-7');
-  await api.resolveLyrics(song);assert.equal(calls.length, 1);
-});
-
-test('empty lyrics are cached and a pure instrumental does not trigger fallback', async () => {
-  let count = 0;
-  const api = lyrics(async () => { count++; return ok({ lyric: '' }); });
-  await api.resolveLyrics({ ...song, artist: '' });await api.resolveLyrics({ ...song, artist: '' });
-  assert.equal(count, 1);
-  const instrumental = lyrics(async () => ok({ lyric: '[00:00]纯音乐，请欣赏' }));
-  assert.equal((await instrumental.resolveLyrics(song)).instrumental, true);
-});
-
-test('missing primary lyrics use only a verified cross-source candidate; failures do not fan out', async () => {
-  const calls = [];
-  const api = lyrics(async url => {
-    const q = new URL(url).searchParams;calls.push(q.get('types') + ':' + q.get('id'));
-    if (q.get('types') === 'search') return ok([{ id: 8, lyric_id: 9, name: 'Song', artist: ['Singer'], duration: 240 }]);
-    return ok({ lyric: q.get('id') === '9' ? '[00:10]correct' : '' });
-  });
-  const result = await api.resolveLyrics({ ...song, source: 'joox' });
-  assert.equal(result.source, 'netease');assert.equal(result.id, '9');
-  assert.deepEqual(calls, ['lyric:lyric-7', 'search:null', 'lyric:9']);
-  let failures = 0;
-  const failed = lyrics(async () => { failures++; throw Error('offline'); });
-  await assert.rejects(failed.resolveLyrics(song), /offline/);
-  await assert.rejects(failed.resolveLyrics(song), /offline/);
-  assert.equal(failures, 2);
-});
-
-test('cancelled track stops fallback and GD 429 prevents more network traffic during cooldown', async () => {
-  let active = true, count = 0;
-  const api = lyrics(async () => { count++; active = false; return ok({ lyric: '' }); });
-  await api.resolveLyrics(song, () => active);assert.equal(count, 1);
-  const rate = { times: [], until: 0 };
-  const limited = lyrics(async () => { count++; return { status: 429, headers: { get: () => '300' } }; }, rate);
-  await assert.rejects(limited.resolveLyrics(song), /限流/);
-  await assert.rejects(limited.resolveLyrics({ ...song, lyricId: 'other' }), /限流/);
-  assert.equal(count, 3);
-});
-
 test('immersive empty/error/instrumental states replace loading text without a new timeline', () => {
   const box = { textContent: '', children: [], replaceChildren() { this.textContent = ''; } };
   const DOC = { querySelector: () => box, getElementById: () => ({ classList: { contains: () => false } }) };
@@ -134,44 +84,6 @@ test('immersive empty/error/instrumental states replace loading text without a n
   for (const state of ['加载歌词…', '暂无歌词', '纯音乐 · 请欣赏', '歌词暂时加载失败']) {
     render(state);assert.equal(box.textContent, state);
   }
-});
-
-test('GD rate limiting uses independent timed lyrics without requesting another GD source',async()=>{
-  const calls=[];
-  const api=lyrics(async(url,options)=>{
-    const u=new URL(url);calls.push(u);
-    if(u.hostname==='music-api.gdstudio.xyz')return {status:429,headers:{get:()=> '300'}};
-    assert.equal(u.hostname,'lrclib.net');assert.match(options.headers['Lrclib-Client'],/Selene Music/);
-    return ok([{id:44,trackName:'Song',artistName:'Singer',albumName:'Album',duration:240,syncedLyrics:'[00:01]correct backup'}]);
-  });
-  const resolved=await api.resolveLyrics({...song,source:'joox'});assert.equal(resolved.source,'lrclib');assert.equal(resolved.id,'44');
-  assert.equal(calls.length,2);assert.equal(calls.filter(url=>url.hostname==='music-api.gdstudio.xyz').length,1);
-  await api.resolveLyrics({...song,source:'joox'});assert.equal(calls.length,2,'cached backup and GD errors prevent repeated requests');
-});
-test('independent lyrics reject covers, other versions, and a mismatched measured duration',async()=>{
-  for(const change of [{artistName:'Cover Singer'},{trackName:'Song (Live)'},{duration:280}]){
-    const api=lyrics(async url=>new URL(url).hostname==='music-api.gdstudio.xyz'?{status:429,headers:{get:()=> '300'}}:ok([{id:44,trackName:'Song',artistName:'Singer',duration:240,syncedLyrics:'[00:01]wrong',...change}]));
-    await assert.rejects(api.resolveLyrics({...song,source:'joox'}),/限流/);
-  }
-});
-test('preferred Meting lyrics use the returned signed URL for the exact track without spending GD quota',async()=>{
-  const calls=[];
-  const api=lyrics(async url=>{
-    const u=new URL(url);calls.push(u);
-    assert.equal(u.hostname,'meting.test');
-    if(u.searchParams.get('type')==='search')return ok([
-      {lrc:'https://meting.test/api?server=netease&type=lrc&id=cover&auth=bad'},
-      {lrc:'https://meting.test/api?server=netease&type=lrc&id=track-1&auth=exact'}
-    ]);
-    assert.equal(u.searchParams.get('server'),'netease');assert.equal(u.searchParams.get('id'),'track-1');assert.equal(u.searchParams.get('type'),'lrc');
-    assert.equal(u.searchParams.get('auth'),'exact');
-    return {ok:true,text:async()=> '[00:01]same track'};
-  },{times:[],until:0},['https://meting.test/api','https://fallback.test/api']);
-  const resolved=await api.resolveLyrics(song);assert.equal(resolved.original,'[00:01]same track');assert.equal(calls.length,2);
-});
-test('GD lyrics still load after 50 recent requests when GD accepts the request',async()=>{
-  let calls=0;const api=lyrics(async()=>{calls++;return ok({lyric:'[00:01]available'});},{times:Array(50).fill(Date.now()),until:0});
-  const result=await api.resolveLyrics(song);assert.equal(calls,1);assert.equal(result.original,'[00:01]available');
 });
 
 test('hidden lyrics build no rows and seeking only updates the two highlight neighborhoods',()=>{
@@ -205,7 +117,7 @@ test('floating lyric ticks reuse layout but a resize or a new line measures agai
     querySelector:()=>text,getBoundingClientRect(){reads++;return {height:30};}};
   const render=new Function('DOC',`const ID='test',ROOT={},audio={duration:100},settings={floatingLyrics:true,desktopPosition:{}},
     isMobile=()=>false,stopFloatingLyricAnimation=()=>{},lyricTimeline=[{lines:['same']},{lines:['same']}];
-    ${section('function renderDesktopLyrics','function gdSong')};return renderDesktopLyrics;`)({getElementById:()=>el});
+    ${section('function renderDesktopLyrics','const dataRequestControllers')};return renderDesktopLyrics;`)({getElementById:()=>el});
   for(let n=0;n<20;n++)render('same',0,n/4,true);
   assert.equal(reads,1);
   render('same',0,5);assert.equal(reads,2);

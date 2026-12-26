@@ -1,0 +1,59 @@
+import test from 'node:test';
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../纯音乐播放器.js',import.meta.url),'utf8');
+const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
+const song={id:'A:1',source:'A',mediaId:'1',title:'Fixture',artist:'Test',audio:'https://stale.test/file',note:'private'};
+const session={base:'https://gateway.test',credential:'test_key'};
+function harness(fetch,connection=session){
+  const ROOT={AbortController,setTimeout,clearTimeout,fetch};
+  return new Function('ROOT','connection',`
+    const SOURCE_CODES=['A','B'],settings={sourceQualities:{A:'128',B:'320'}},sourceRates=new Map([['A',['128','320']],['B',['192','320']]]);
+    const channelCode=s=>SOURCE_CODES.includes(s),playbackSources=new WeakMap();
+    const getSongTitle=s=>s.title,getSongArtist=s=>s.artist,getSongAlbum=()=>'',songDuration=()=>10;
+    ${section('const dataRequestControllers=','function querySongHits')}
+    ${section('function playbackSourceChoice','async function managedCover')}
+    ${section('function sourceQualityPreference','async function playManaged')}
+    return {gatewayRequest,playbackSources,resolveManaged,searchSource,gatewayOrigin};
+  `)(ROOT,connection);
+}
+test('one credential per installation, HTTPS roots only and no implicit fallback on denial',async()=>{
+  const seen=[];
+  const api=harness(async(url,init)=>{seen.push([url,init]);return {ok:false,status:401};});
+  for(const base of ['http://local.test','https://example.org/redirect','https://user@example.org','https://example.org/?t=1'])assert.throws(()=>api.gatewayOrigin(base));
+  await assert.rejects(api.resolveManaged(song,'auto',[]),/授权/);
+  assert.equal(seen.length,1);
+  const [url,init]=seen[0];
+  assert.equal(url,session.base+'/v1/resolve');
+  assert.equal(init.headers.Authorization,'Bearer test_key');
+  assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');
+  assert.doesNotMatch(init.body,/stale|private|test_key/);
+  await assert.rejects(harness(()=>assert.fail(),null).searchSource('auto','Test'),/激活/);
+});
+test('activation is unauthenticated, rejection does not print raw upstream text',async()=>{
+  const api=harness(async(url,init)=>{
+    assert.equal(init.headers.Authorization,undefined);
+    return {ok:false,status:502,text:async()=>'private'};
+  });
+  await assert.rejects(api.gatewayRequest('activate',{code:'demo'}),e=>!e.message.includes('private'));
+});
+test('manual per-track quality does not mutate automatic preferences',async()=>{
+  const seen=[];
+  const api=harness(async(url,init)=>{
+    const b=JSON.parse(init.body);seen.push(b);
+    return {ok:true,json:async()=>({data:{url:'https://cdn.test/clip',source:'B',quality:b.qualities.B}})};
+  });
+  api.playbackSources.set(song,{source:'B',quality:'192'});
+  await api.resolveManaged(song,'B',[]);
+  api.playbackSources.set(song,{source:'auto',quality:''});
+  await api.resolveManaged(song,'auto',['A']);
+  assert.equal(seen[0].qualities.B,'192');
+  assert.deepEqual(seen[1].qualities,{A:'128',B:'320'});
+  assert.equal(seen[1].source,'AUTO');assert.deepEqual(seen[1].exclude,['A']);
+});
+test('no media through the gateway, no managed URL reuse and no redirect to a different manual channel',async()=>{
+  const api=harness(async()=>({ok:true,json:async()=>({data:{source:'B',quality:'320',url:'https://cdn.test/sample'}})}));
+  await assert.rejects(api.resolveManaged(song,'A',[]));
+  assert.match(section('async function playManaged','let pendingPlay=null'),/playUrl\(data.url,.*blobRetry:false/);
+  assert.doesNotMatch(section('async function performPlay','function parse(text'),/playUrl\(s.audio/);
+});

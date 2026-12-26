@@ -22,7 +22,7 @@ function harness(resolve=async()=>({original:'',translation:''})){
     ${section('function lrcTime','function songDuration')}
     ${section('  // Lyrics protocol v1','  // Read only the existing main-track runtime')}
     ${section('  function show(s,','  const clock =').replace('const e=DOC.getElementById(ID);','const e=null;')}
-    ${section('  async function loadLyrics','  const LX_SOURCES=')}
+    ${section('  async function loadLyrics','  function sourceQualityPreference(')}
     return {getLyricsState,emitLyricsState,resetLyrics,
       select(song,message){++playRequest;show(song,message);},
       load:()=>loadLyrics(current,playRequest),mutate:values=>Object.assign(current,values),
@@ -91,7 +91,7 @@ test('switching clears lyrics before notifications and rejects old results and e
 test('canceled requests, mutated sources and unloading cannot publish stale lyrics',async()=>{
   for(const stop of ['cancel','mutate','unload']){
     const pending=defer(),api=harness(()=>pending.promise);api.select(song(1));const load=api.load();
-    if(stop==='mutate')api.mutate({source:'joox',mediaId:'new'});else api[stop]();
+    if(stop==='mutate')api.mutate({source:'B',mediaId:'new'});else api[stop]();
     const count=api.events.length;
     pending.resolve({original:'[00:01]过期',translation:''});await load;
     assert.equal(api.events.length,count);assert.deepEqual(api.getLyricsState().lines,[]);

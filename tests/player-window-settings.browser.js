@@ -41,8 +41,8 @@ async function runSeleneWindowSettingsRegression(){
   assert(!settings.querySelector('[name=floatingLyrics],[name=lyricColor]'),'lyrics controls have moved out of general settings');
   assert(settings.scrollWidth<=settings.clientWidth+1,'settings do not overflow horizontally');
   assert(near(settings.querySelector('input[type=checkbox]').getBoundingClientRect().width,32),'settings switches keep their intended width');
-  const source=settings.querySelector('[name=searchSource]');source.value='joox';source.dispatchEvent(new Event('change',{bubbles:true}));
-  assert(read().searchSource==='joox','manual search source is saved');settings.querySelector('[data-x]').click();
+  const source=settings.querySelector('[name=searchSource]');source.value='B';source.dispatchEvent(new Event('change',{bubbles:true}));
+  assert(read().searchSource==='B','manual search source is saved');settings.querySelector('[data-x]').click();
   const lyricButton=player.querySelector('.desktop-lyric-toggle'),priorLyrics=read().floatingLyrics;lyricButton.click();
   const lyrics=document.getElementById(`${ID}-lyrics-float`),bounds=lyrics.getBoundingClientRect(),view=visualViewport;
   assert(!lyrics.hidden&&lyrics.parentElement===document.body,'lyrics settings open as a floating parent-page panel');

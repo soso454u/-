@@ -1,10 +1,10 @@
 /* Selene海莉
- * 音乐与歌词数据：GD音乐台 (music.gdstudio.xyz)
+ * 受管音乐服务仅通过 Selene 网关访问。
  */
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.10.183';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.0';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -19,15 +19,20 @@
   const winterTheme=()=>Object.hasOwn(WINTER_THEMES,settings.winterTheme)?settings.winterTheme:'warm';
   const libraryShellSelector=LIBRARY_SHELL_SKINS.map(skin=>'.skin-'+skin).join(',');
   const EXTENSION_MODE = ROOT.__SELENE_EXTENSION_MODE__ === true;
-  const GD_API = 'https://music-api.gdstudio.xyz/api.php';
-  const SELENE_METING_API = 'https://selene-meting-api.onrender.com/api';
-  const PUBLIC_METING_API = 'https://api.i-meto.com/meting/api';
-  const METING_COVER_APIS = [PUBLIC_METING_API,SELENE_METING_API];
-  const METING_METADATA_APIS = [SELENE_METING_API,PUBLIC_METING_API];
-  const GD_SOURCES = ['netease','joox'];
+  const GATEWAY_KEY='selene-gateway-v1';
+  const SOURCE_CODES=[],SOURCE_UI_NAMES={auto:'自动'},sourceRates=new Map();
+  const channelCode=value=>typeof value==='string'&&/^[A-Z]{1,4}$/.test(value)&&value!=='AUTO';
+  let connection=null;
+  try{connection=JSON.parse(ROOT.localStorage.getItem(GATEWAY_KEY)||'null');}catch{}
+  function updateCatalog(sources){
+    if(!Array.isArray(sources)||sources.length>32||!sources.every(p=>channelCode(p.code)&&Array.isArray(p.qualities)&&p.qualities.every(q=>typeof q==='string'&&/^[a-zA-Z0-9_-]{1,12}$/.test(q))))throw Error('网关渠道配置无效');
+    SOURCE_CODES.length=0;sourceRates.clear();
+    for(const key of Object.keys(SOURCE_UI_NAMES))if(key!=='auto')delete SOURCE_UI_NAMES[key];
+    for(const p of sources){SOURCE_CODES.push(p.code);sourceRates.set(p.code,p.qualities);SOURCE_UI_NAMES[p.code]=p.code;}
+  }
+  try{updateCatalog(connection?.sources||[]);}catch{connection=null;updateCatalog([]);}
   const SEARCH_MODES = {
-    gd:{label:'GD 音乐',placeholder:'歌曲名、歌手'},
-    other:{label:'其他音乐',placeholder:'QQ 音乐歌名、歌手'},
+    gateway:{label:'音乐网关',placeholder:'歌曲名、歌手'},
     'bilibili-web':{label:'B站网页',placeholder:'视频或 UP 主关键词'},
   };
   const LEGACY_COMPANION_PRESET_V2 = `[CHARACTER]
@@ -181,7 +186,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(['smart','strict','off'].includes(saved.recommendationMode))return saved.recommendationMode;
     return saved.skipDuplicateRecommendations===false?'off':'smart';
   }
-  const defaults = { enabled: true, autoLoad: true, recommendationMode: 'smart', recommendPromptEnabled: false, recommendPromptText: DEFAULT_RECOMMEND_PROMPT, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', musicboxChime: true, musicboxRoofRoll: false, mintTheme: 'mint', mintFeel: 'mochi', mintKeySound: true, playerSize: 'm', playMode: 'loop', searchMode: 'gd', searchSource: 'auto', lxMusicEnabled: true, xhsNetease: true, xhsQQ: true, xhsQuality: 'high', sourceQualities: {}, s01sQuality: 'auto', floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], characterPlaylists: {}, characterPlaylistAutoSwitch: true, companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
+  const defaults = { enabled: true, autoLoad: true, recommendationMode: 'smart', recommendPromptEnabled: false, recommendPromptText: DEFAULT_RECOMMEND_PROMPT, autoShow: true, menuEnabled: true, theme: 'auto', skin: 'albumglass', velvetAppearance: 'auto', winterTheme: 'warm', winterDancers: true, winterMomonga: true, musicboxTheme: 'cream-lavender', musicboxChime: true, musicboxRoofRoll: false, mintTheme: 'mint', mintFeel: 'mochi', mintKeySound: true, playerSize: 'm', playMode: 'loop', searchMode: 'gateway', searchSource: 'auto', sourceQualities: {}, floatingLyrics: true, lyricLiveColor: false, lyricsLocked: false, desktopLyricFontSize: 22, mobileLyricFontSize: 14, windowPinned: false, immersive: false, miniMode: false, miniShape: 'round', miniSnap: false, miniPosition: null, mobileMiniPosition: null, miniReturnPosition: null, actionsCollapsed: true, libraryLayoutVersion: 0, miniRestore: null, windowSize: null, buttonScale: 1, textScale: 1, coverScale: 1, listScale: 1, miniScale: 1, keepAlive: false, audioSessionMode: 'priority', lyricColor: '#f2cf70', lyricGradientColor: '#b48cff', lyricGradient: true, volume: .7, playlists: [], characterPlaylists: {}, characterPlaylistAutoSwitch: true, companionMode: 'custom', companionApiUrl: '', companionModel: '', companionApiKey: '', companionMaxTokens: 300, companionAutoSong: false, companionAutoLimit: 1, companionQuiet: false, companionDuoMode: false, companionTts: false, companionAutoTicket: false, companionMini: false, companionBackground: 'cover', companionWallpaper: '', companionPresetEnabled: true, companionPresetVersion: 5, companionPreset: DEFAULT_COMPANION_PRESET, companionPosition: null, companionMiniPosition: null, companionMobilePosition: null, companionMobileMiniPosition: null, companionModels: [], companionConversations: {}, companionSharedSongs: {}, companionMemories: {}, companionTickets: {}, companionListeningStats: {}, companionAudienceMode: 'single', companionChatMode: 'private', companionRosters: {}, position: { right: 18, bottom: 90 }, mobilePosition: { left: 14, top: 18 }, desktopPosition: { left: 50, bottom: 11 }, mobileLyricsPosition: { left: 50, top: 50 } };
   const KEEPALIVE_NAME = 'SillyTavern';
   const KEEPALIVE_ARTWORK_URL = String(ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__ || 'https://iili.io/CNgVgAF.png').trim();
   let settings,storageWriteWarningShown=false;
@@ -211,7 +216,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }catch{settings={...defaults,playlists:[],companionConversations:{}};}
   if(settings.libraryLayoutVersion!==1){settings.actionsCollapsed=true;settings.libraryLayoutVersion=1;persistSettings();}
   if(!Object.keys(SEARCH_MODES).includes(settings.searchMode))settings.searchMode=defaults.searchMode;
-  if(!GD_SOURCES.includes(settings.searchSource))settings.searchSource='auto';
+  if(!SOURCE_CODES.includes(settings.searchSource))settings.searchSource='auto';
+  const previousQualities=settings.sourceQualities||{};
+  settings.sourceQualities=Object.fromEntries(Object.entries(previousQualities).filter(([code])=>channelCode(code)));
   if(!settings.companionRosters||typeof settings.companionRosters!=='object'||Array.isArray(settings.companionRosters))settings.companionRosters={};
   if(!settings.characterPlaylists||typeof settings.characterPlaylists!=='object'||Array.isArray(settings.characterPlaylists))settings.characterPlaylists={};
   // Executing/enabling a standalone script must reveal it even after a previous
@@ -708,7 +715,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   keepAliveAudio.addEventListener('play',()=>{if(!settings.keepAlive||mainTrackOwnsMediaSession()){try{keepAliveAudio.pause();}catch{}if(mainTrackOwnsMediaSession())pauseKeepAliveForTrack();return;}keepAliveSuspendedForTrack=false;keepAlivePending=false;keepAliveError='';updateKeepAliveMediaMetadata(true);updateKeepAliveUI();emitPublicState();});
   keepAliveAudio.addEventListener('pause',()=>{if(settings.keepAlive&&!disposed&&!keepAliveSuspendedForTrack&&!mainTrackOwnsMediaSession()){keepAlivePending=true;if(settings.audioSessionMode==='priority')scheduleKeepAliveSync(900);}updateKeepAliveUI();emitPublicState();});
   keepAliveAudio.addEventListener('error',()=>{if(settings.keepAlive&&!keepAliveSuspendedForTrack)keepAliveError='保活媒体加载失败';updateKeepAliveUI();emitPublicState();});
-  let results = [], current = null, queue = [], queueIndex = -1, lastRecommendation = '', lastRecommendationSearched = '', lastRecommendationChat = null, lyricTimeline = [], currentLyricWords = '', playRequest = 0, disposed = false, menuAddTimer = 0, menuObserver = null, progressSeeking = false, pendingProgressValue = 0, currentCacheObjectUrl = '', playbackWanted = false, interruptionRetryTimer = 0, interruptionRetryCount = 0, companionBusy = false, companionRequest = 0, companionAutoSongKey = '', companionAutoCount = 0, companionMidSongDone = false, companionDragged = false, companionQueueDraining = false, companionListeningClock = null, companionListeningSavedAt = 0, companionListeningAwaitingPlay = false; const companionMessageQueue=[],lyricCache = new Map(),lyricRequests=new Map();
+  let results = [], current = null, queue = [], queueIndex = -1, lastRecommendation = '', lastRecommendationSearched = '', lastRecommendationChat = null, lyricTimeline = [], currentLyricWords = '', playRequest = 0, disposed = false, menuAddTimer = 0, menuObserver = null, progressSeeking = false, pendingProgressValue = 0, currentCacheObjectUrl = '', playbackWanted = false, interruptionRetryTimer = 0, interruptionRetryCount = 0, companionBusy = false, companionRequest = 0, companionAutoSongKey = '', companionAutoCount = 0, companionMidSongDone = false, companionDragged = false, companionQueueDraining = false, companionListeningClock = null, companionListeningSavedAt = 0, companionListeningAwaitingPlay = false; const companionMessageQueue=[];
   let lyricState='暂无歌词',immersiveLyricsObserver=null;
   let activeSeleneModal=null,lastCharacterPlaylistKey='',queueDragCleanup=null;
   let publicMusicLibrary=null;
@@ -898,7 +905,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       return {...song,...record.song,...(song.source==='direct'?{title:song.title,artist:song.artist}:{}),customAudio:song.customAudio||'',audio:'',offline:true};
     }catch(error){if(isNotAllowed(error)||error.name==='AbortError')throw error;console.warn('[音乐播放器] 离线缓存读取失败',error);return null;}
   }
-  const GD_SOURCE_LABELS={netease:'网易云',tencent:'QQ',kugou:'酷狗',kuwo:'酷我',migu:'咪咕',joox:'JOOX'};
   function cacheDownloadError(error){
     if(error?.name==='AbortError')return'下载超时';
     if(error?.status===403)return'403 防盗链或权限限制';
@@ -909,7 +915,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(error instanceof TypeError||/failed to fetch|load failed|networkerror/i.test(String(error?.message||'')))return'跨域 CORS 或网络限制';
     return String(error?.message||'下载失败').slice(0,80);
   }
-  const isExpiredAudioError=error=>[403,404,410].includes(Number(error?.status));
   async function fetchCacheBlob(candidate,timeout=45000,controller=new AbortController(),maxBytes=0){
     const timer=ROOT.setTimeout(()=>controller.abort(),timeout);
     try{
@@ -949,16 +954,16 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!song?.title)return false;
     try{
       const existing=await getOfflineSong(song);if(existing?.blob?.size&&(!song.customAudio||existing.song?.customAudio===song.customAudio)){if(!quiet){setStatus(`${song.title} 已有离线缓存`);toast('info','这首歌已经缓存');}return true;}
-      const failures=[],attempted=new Set(),uniqueUrls=new Set(),sources=song.source==='direct'?[]:[...new Set([song.source,...GD_SOURCES].filter(source=>GD_SOURCES.includes(source)))];let expiredFailures=0,attemptNumber=0;
-      const tryCandidate=async(candidate,phase)=>{if(!candidate?.audio)return false;const attemptKey=`${phase}:${candidate.audio}`;if(attempted.has(attemptKey))return false;attempted.add(attemptKey);uniqueUrls.add(candidate.audio);attemptNumber++;const sourceLabel=candidate.downloadLabel||GD_SOURCE_LABELS[candidate.source]||candidate.source||`音源 ${attemptNumber}`,baseLabel=candidate.refreshed?`${sourceLabel}刷新源`:sourceLabel,label=candidate.bitrate?`${baseLabel} ${candidate.bitrate}k`:baseLabel;setStatus(`正在尝试${label}缓存：${song.title}`);try{const blob=await fetchCacheBlob(candidate),savedSong=strip({...song,...candidate,audio:''});try{await putOfflineSong({key:offlineKey(savedSong),song:savedSong,blob,size:blob.size,type:blob.type||'audio/mpeg',cachedAt:Date.now(),downloadSource:candidate.source||'saved'});}catch(error){if(error?.name==='QuotaExceededError'||/quota|storage.*full|空间/i.test(String(error?.message||'')))throw Error('浏览器离线存储空间不足，请先删除部分缓存');throw error;}ROOT.navigator?.storage?.persist?.().catch?.(()=>{});setStatus(`已缓存 ${song.title} · ${formatBytes(blob.size)} · ${label}`);if(!quiet)toast('success',`已缓存，可离线播放（${formatBytes(blob.size)} · ${label}）`);return true;}catch(error){const detail=cacheDownloadError(error);failures.push(`${label}：${detail}`);if(isExpiredAudioError(error))expiredFailures++;console.warn(`[音乐播放器] ${label} 缓存源不可用`,error);if(/存储空间不足/.test(String(error?.message||'')))throw error;return false;}};
-      const sameCurrent=!!current&&offlineKey(current)===offlineKey(song),liveAudio=sameCurrent&&!audio.dataset?.seleneLxSource&&!audio.dataset?.seleneXhsSource&&audio.readyState>=2&&/^https?:/i.test(String(audio.currentSrc||''))?{...song,audio:audio.currentSrc,downloadLabel:'当前实际播放源'}:null,savedAudio=/^https?:/i.test(String(song.audio||''))?{...song,downloadLabel:sameCurrent?'当前播放源':'已保存播放源'}:null;
-      const customAudio=song.customAudio?{...song,audio:song.customAudio,downloadLabel:'手动音源'}:null;
-      for(const candidate of[customAudio,liveAudio,savedAudio])if(candidate&&await tryCandidate(candidate,'live'))return true;
-      for(const source of sources)for(const bitrate of ['320','128'])for(const candidate of await resolveGdSourceTracks(song,source,false,{bitrate}))if(await tryCandidate(candidate,'normal'))return true;
-      if(expiredFailures){setStatus(`当前音频地址已失效，正在强制刷新下载地址：${song.title}`);const nonce=`${Date.now()}-${Math.random().toString(36).slice(2,8)}`;for(const source of sources)for(const bitrate of ['320','128'])for(const candidate of await resolveGdSourceTracks(song,source,false,{bitrate,fresh:true,nonce:`${nonce}-${source}`}))if(await tryCandidate(candidate,'fresh'))return true;}
-      if(!uniqueUrls.size)throw Error('没有找到严格匹配的可下载音源');
-      throw Error(`所有下载源均失败（${failures.slice(-5).join('；')}${failures.length>5?'；此前候选也不可用':''}）`);
-    }catch(error){console.warn('[音乐播放器] 歌曲缓存失败',error);setStatus(`缓存失败：${error.message}`);if(!quiet)toast('error',`缓存失败：${error.message}`);return false;}
+      const custom=song.customAudio||(song.source==='direct'?song.audio:'');
+      if(!custom)throw Error('网关歌曲仅支持在线播放，手动添加的直链可缓存');
+      setStatus(`正在缓存：${song.title}`);
+      const blob=await fetchCacheBlob({audio:custom});
+      await putOfflineSong({key:offlineKey(song),song:strip(song),blob,size:blob.size,type:blob.type||'audio/mpeg',cachedAt:Date.now(),downloadSource:'direct'});
+      ROOT.navigator?.storage?.persist?.().catch?.(()=>{});
+      setStatus(`已缓存 ${song.title} · ${formatBytes(blob.size)}`);
+      if(!quiet)toast('success','已缓存，可离线播放');
+      return true;
+    }catch(error){const detail=error?.name==='QuotaExceededError'?'浏览器存储空间不足':cacheDownloadError(error);setStatus('缓存失败：'+detail);if(!quiet)toast('error','缓存失败：'+detail);return false;}
   }
 
   DOC.addEventListener('visibilitychange',ensureKeepAlive);
@@ -1607,30 +1612,50 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     el.style.setProperty('white-space','pre-line','important');el.style.cursor=settings.lyricsLocked?'default':'move';el.style.color=settings.lyricColor;el.style.backgroundImage='';if(textEl)textEl.style.backgroundImage=settings.lyricGradient&&!live?`linear-gradient(90deg,${settings.lyricColor},${settings.lyricGradientColor},${settings.lyricColor})`:'';
   }
-  function gdSong(source,x){
-    const mediaId=String(x.mediaId??x.id??'');
-    return {id:`${source}:${mediaId}`,mediaId,title:getSongTitle(x),artist:getSongArtist(x),album:getSongAlbum(x),version:String(x.version||''),cover:x.pic||x.picUrl||x.album?.picUrl||x.cover||'',coverId:String(x.pic_id||x.coverId||''),lyricId:String(x.lyric_id||x.lyricId||mediaId),duration:songDuration(x),audio:'',source,gdSource:source,gdLyricId:String(x.lyric_id||x.lyricId||mediaId)};
+  const dataRequestControllers=new Set();
+  const gatewayError=message=>Object.assign(Error(message),{gateway:true});
+  function gatewayOrigin(value){
+    let u;try{u=new URL(value);}catch{}
+    if(!u||u.protocol!=='https:'||u.username||u.password||u.search||u.hash||u.pathname!=='/')throw gatewayError('请填写 HTTPS 网关域名');
+    return u.origin;
   }
-  async function searchSource(source,word,{fallback=false,isActive=()=>true}={}){
-    let primaryError;
+  async function gatewayRequest(action,body,session=connection,owner=null){
+    if(!session)throw gatewayError('请先在设置中激活音乐网关');
+    const base=gatewayOrigin(session.base);
+    const headers={'Content-Type':'application/json'};
+    if(action!=='activate')headers.Authorization='Bearer '+session.credential;
+    const controller=new ROOT.AbortController(),cancel=()=>controller.abort();
+    if(owner)owner.cancelLookup=cancel;
+    dataRequestControllers.add(controller);
+    const timer=ROOT.setTimeout(cancel,27000);
     try{
-      const data=await gdJson({types:'search',source,name:word,count:'20',pages:'1'}),rows=Array.isArray(data)?data:(data?.data||[]);
-      if(!Array.isArray(rows))throw Error('音乐搜索接口返回异常数据');
-      const tracks=rows.map(x=>gdSong(source,x)).filter(x=>x.mediaId&&x.title);
-      if(tracks.length||!fallback||source!=='netease')return tracks;
-    }catch(error){
-      if(!fallback||source!=='netease'||error.name==='AbortError')throw error;
-      primaryError=error;
+      const response=await ROOT.fetch(base+'/v1/'+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      if(response.status===429)throw Object.assign(gatewayError('网关请求频繁，请稍后再试'),{retryAt:Date.now()+60000});
+      if(!response.ok)throw gatewayError(({401:'激活码或授权已失效',403:'当前网站未获授权',404:'未匹配到同一录音',503:'渠道未启用或正在冷却',504:'渠道响应超时'})[response.status]||'音乐网关请求失败');
+      const result=await response.json();
+      return action==='activate'||action==='catalog'?result:result.data;
+    }catch(e){
+      if(e.gateway)throw e;
+      throw gatewayError(controller.signal.aborted?'网关请求已超时或取消':'网关连接失败，请检查地址和授权网站');
+    }finally{
+      ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);
+      if(owner?.cancelLookup===cancel)delete owner.cancelLookup;
     }
+  }
+  function managedTrack(s){
+    const data={title:getSongTitle(s).slice(0,140),artist:getSongArtist(s).slice(0,140),album:getSongAlbum(s).slice(0,140),version:String(s.version||'').slice(0,140)};
+    const duration=songDuration(s);if(duration>0&&duration<86400)data.duration=duration;
+    if(channelCode(s.source)){
+      data.source=s.source;
+      for(const [key,value] of Object.entries({id:s.mediaId,coverId:s.coverId,lyricId:s.lyricId}))if(/^[a-zA-Z0-9_+=/-]{1,128}$/.test(String(value||'')))data[key]=String(value);
+    }
+    return data;
+  }
+  async function searchSource(source,word,{isActive=()=>true}={}){
     if(!isActive())return [];
-    try{
-      const rows=await searchMetingSource('netease',word,{isActive});
-      return isActive()?rows:[];
-    }catch(error){
-      if(!isActive())return [];
-      if(!primaryError||error.name==='AbortError')throw error;
-      throw new AggregateError([primaryError,error],`网易云主搜索失败：${primaryError.message}；备用搜索失败：${error.message}`);
-    }
+    const rows=await gatewayRequest('search',{source:source==='auto'?'AUTO':source,query:word.trim().slice(0,140)});
+    if(!Array.isArray(rows))throw gatewayError('网关搜索响应异常');
+    return rows.filter(x=>channelCode(x.source)&&x.title&&x.id).map(x=>({...x,id:x.source+':'+x.id,mediaId:String(x.id)}));
   }
   function querySongHits(rows,word,preferredSong){
     if(preferredSong)return rows.filter(song=>Number.isFinite(scoreSongHit(song,preferredSong)));
@@ -1646,65 +1671,31 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return rows.filter((song,index,list)=>list.findIndex(item=>item.source===song.source&&item.id===song.id&&item.title===song.title&&item.artist===song.artist)===index).sort((a,b)=>score(b)-score(a));
   }
   async function searchRecommendationCandidates(choice,{isActive=()=>!disposed}={}){
-    const selected=GD_SOURCES.includes(settings.searchSource)?settings.searchSource:'auto';
-    const sources=selected==='auto'?GD_SOURCES:[selected],queries=recommendationQueries(choice);
-    const match=rows=>rows.map(song=>({song,score:scoreRecommendationHit(song,choice)}))
-      .filter(hit=>Number.isFinite(hit.score)).sort((a,b)=>b.score-a.score).map(hit=>hit.song);
-    let lastError,received=false,gdLimited=false;
-    const unavailable=new Set();
-    for(const word of queries){
-      for(const source of sources){
-        if(unavailable.has(source))continue;
-        if(!isActive())return [];
-        try{
-          const rows=await searchSource(source,word);
-          if(!isActive())return [];
-          received=true;
-          const hits=match(rows);
-          if(hits.length)return hits;
-        }catch(error){lastError=error;unavailable.add(source);if(error.retryAt){gdLimited=true;break;}}
-      }
-      if(gdLimited||unavailable.size===sources.length)break;
+    const selected=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    for(const word of recommendationQueries(choice)){
+      if(!isActive())return [];
+      const rows=await searchSource(selected,word);
+      if(!isActive())return [];
+      const matches=rows.map(song=>({song,score:scoreRecommendationHit(song,choice)}))
+        .filter(hit=>Number.isFinite(hit.score)).sort((a,b)=>b.score-a.score);
+      if(matches.length)return matches.map(hit=>hit.song);
     }
-    // The existing metadata service supplies real platform IDs when GD cannot find a recommendation.
-    const platforms=selected==='auto'?['netease','tencent']:selected==='netease'?['netease']:[];
-    for(const word of queries){
-      for(const platform of platforms){
-        if(!isActive())return [];
-        try{
-          const rows=await searchMetingSource(platform,word,{isActive});
-          if(!isActive())return [];
-          received=true;
-          const hits=match(rows);
-          if(hits.length)return hits;
-        }catch(error){lastError=error;}
-      }
-    }
-    if(!received&&lastError)throw lastError;
     return [];
   }
   async function search(word,autoPlayFirst=false,showList=true,heading='',quiet=false,preferredSong=null){
     word=String(word||'').trim();if(!word)return;
     const request=++searchRequest,strict=autoPlayFirst||!!preferredSong;
-    const selected=GD_SOURCES.includes(settings.searchSource)?settings.searchSource:'auto';
-    const sources=selected==='auto'?GD_SOURCES:[selected];
+    const selected=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     setStatus('正在搜索…',showList&&!strict);let found=[],lastError;
-    if(preferredSong){
-      try{found=await searchRecommendationCandidates(preferredSong,{isActive:()=>request===searchRequest&&!disposed});}
-      catch(error){lastError=error;}
-    }else for(const source of sources){
-      try{
-        const rows=await searchSource(source,word,{fallback:!strict,isActive:()=>request===searchRequest&&!disposed});if(request!==searchRequest||disposed)return;
-        if(strict){found=querySongHits(rows,word,preferredSong);if(found.length)break;}
-        else{
-          found.push(...rows);
-          // Broad results stay visible, but covers alone must not hide a requested singer on JOOX.
-          const precise=querySongHits(rows,word).some(song=>normalizeSongText(word)!==normalizeSongText(song.title));
-          if(selected!=='auto'||precise)break;
-        }
-      }catch(error){lastError=error;if(error.retryAt)break;}
-    }
-    if(request!==searchRequest||disposed)return;
+    const isActive=()=>request===searchRequest&&!disposed;
+    try{
+      if(preferredSong)found=await searchRecommendationCandidates(preferredSong,{isActive});
+      else{
+        const rows=await searchSource(selected,word,{isActive});
+        found=strict?querySongHits(rows,word):rows;
+      }
+    }catch(error){lastError=error;}
+    if(!isActive())return;
     results=strict?found:rankSearchResults(found,word);
     const listBox=DOC.querySelector(`#${ID} .list`);
     if(showList)render(results,heading,'results',false);else if(listBox&&!listBox.closest?.('.skin-magazine.velvet-library[data-velvet-section=queue]')){listBox.hidden=true;listBox.innerHTML='';}
@@ -1718,23 +1709,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
   }
 
-  async function searchOtherMusic(word){
-    const request=++searchRequest,box=DOC.querySelector(`#${ID} .list`),previousClick=box?.onclick;
-    const isActive=()=>!disposed&&request===searchRequest&&box?.onclick===previousClick;
-    setStatus('正在搜索 QQ 音乐…',true);
-    try{
-      const rows=await searchMetingSource('tencent',word);
-      if(!isActive())return;
-      results=rows;
-      render(rows,'QQ 音乐','results',false);
-      setStatus(rows.length?`${rows.length} 个 QQ 音乐搜索结果`:'没有找到 QQ 音乐歌曲');
-    }catch(error){
-      if(!isActive())return;
-      results=[];
-      render(results,'QQ 音乐 · 搜索暂不可用','results',false,error.message);
-      setStatus(error.message,true);
-    }
-  }
 
   function showBilibiliVideo(bvid){
     ++searchRequest;
@@ -1746,7 +1720,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     setStatus('');
   }
 
-  const coverResponses=new Map(),coverRequests=new Map();
   let resultCoverObserver=null,displayedSongRows=null;
   function hydrateResultCovers(rows){
     if(disposed||results!==rows)return;
@@ -1831,7 +1804,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   // Cover metadata can be shared; playback objects and source state remain independent.
   function songArtworkKey(song){
     const id=song?.mediaId||song?.id;
-    return id?JSON.stringify([song.source||'netease',String(id),song.version||'']):'';
+    return id?JSON.stringify([song.source||'archive',String(id),song.version||'']):'';
   }
   function reuseLibraryCovers(rows){
     if(!Array.isArray(rows)||!rows.some(song=>song&&!song.cover))return false;
@@ -1923,7 +1896,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const tools=saved
         ? `${kind==='fav'?`<button data-next="${i}" title="下一首播放">下一首</button><button data-q="${i}" title="加入播放队列">＋</button>`:''}${kind==='queue'?`${queueOrderTools}<button data-save="${i}" title="加入收藏">☆</button>`:''}<button data-pl="${i}" title="加入歌单">歌单</button>${video?'':`<button data-audio="${i}" title="补充或更换 MP3 音源">音源</button><button data-cache="${i}" title="下载离线缓存">⇩</button>`}<button data-del="${i}" ${kind==='fav'?'data-row-heart':''} title="删除">×</button>`
         : `<button data-f="${i}" title="收藏">☆</button><button data-next="${i}" title="下一首播放">下一首</button><button data-pl="${i}" title="加入歌单">歌单</button>${video?'':`<button data-audio="${i}" title="补充或更换 MP3 音源">音源</button><button data-cache="${i}" title="下载离线缓存">⇩</button>`}<button data-q="${i}" title="加入播放队列">＋</button>`;
-      return `<article class="row${isPlayingQueueRow?' is-queue-current':''}" data-i="${i}" data-track-id="${esc(s.id)}">${dragHandle}<img alt="" loading="lazy" decoding="async" ${kind==='results'?'data-result-cover':''} ${s.cover?`src="${esc(s.cover)}"`:''}><div><b>${videoResult?`<button type="button" class="bilibili-result-title">${title}</button>`:title}</b><span>${esc(showPlayHint?'点击播放声音':subtitle)}${kind==='results'&&GD_SOURCE_LABELS[s.source]?` · ${esc(GD_SOURCE_LABELS[s.source])}`:''}${s.customAudio?' · 手动音源':''}</span></div><span class="row-tools">${tools}${bilibiliMenuButtons(s)}</span></article>`;
+      return `<article class="row${isPlayingQueueRow?' is-queue-current':''}" data-i="${i}" data-track-id="${esc(s.id)}">${dragHandle}<img alt="" loading="lazy" decoding="async" ${kind==='results'?'data-result-cover':''} ${s.cover?`src="${esc(s.cover)}"`:''}><div><b>${videoResult?`<button type="button" class="bilibili-result-title">${title}</button>`:title}</b><span>${esc(showPlayHint?'点击播放声音':subtitle)}${kind==='results'&&SOURCE_UI_NAMES[s.source]?` · ${esc(SOURCE_UI_NAMES[s.source])}`:''}${s.customAudio?' · 手动音源':''}</span></div><span class="row-tools">${tools}${bilibiliMenuButtons(s)}</span></article>`;
     }).join('')||storybookEmptyRow(kind,emptyMessage)}`;
     if(kind==='queue'&&rows.length>1)bindQueueDragSort(box);
     box.querySelectorAll('.row[data-i]>img').forEach(img=>{img.onerror=async()=>{
@@ -2028,17 +2001,16 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(event.target.closest('[data-history-play]'))void play({...song});
     };
   }
-  const strip = s => ({ album:typeof s.album==='object'?s.album?.name||'':s.album||'',version:s.version||'',id:s.id,mediaId:s.mediaId||s.id,title:s.title,artist:s.artist,cover:s.cover,coverId:s.coverId||'',lyricId:s.lyricId||'',gdSource:s.gdSource||'',gdLyricId:s.gdLyricId||'',duration:Number(s.duration)||0,audio:s.audio||'',customAudio:s.customAudio||'',source:s.source||'netease',...(s.bvid?{bvid:s.bvid,uid:s.uid,views:s.views}:{}),...(s.source==='tencent'&&s.lxSearch?{lxSearch:true}:{}),...(s.qqMid?{qqMid:s.qqMid}:{}) });
+  const strip = s => ({ album:typeof s.album==='object'?s.album?.name||'':s.album||'',version:s.version||'',id:s.id,mediaId:s.mediaId||s.id,title:s.title,artist:s.artist,cover:s.cover,coverId:s.coverId||'',lyricId:s.lyricId||'',duration:Number(s.duration)||0,audio:s.source==='direct'?s.audio||'':'',customAudio:s.customAudio||'',source:s.source||'archive',...(s.bvid?{bvid:s.bvid,uid:s.uid,views:s.views}:{}), });
   // The record contains track references only. Never serialize resolved stream URLs or audio bytes.
   const PLAYBACK_RECORD_KEY='selene-music-playback-v1',RECENT_PLAY_LIMIT=100;
   let playbackRecord,playbackRecordStore,resumePoint=null,verifiedPlaybackSong=null,lastProgressSave=0;
   function playbackRecordTrack(song){
     if(!song||typeof song.title!=='string'||!song.title.trim())return null;
     const track={title:song.title};
-    for(const key of ['id','mediaId','artist','album','version','source','coverId','lyricId','gdSource','gdLyricId','bvid','uid','views','qqMid']){
+    for(const key of ['id','mediaId','artist','album','version','source','coverId','lyricId','bvid','uid','views']){
       if(typeof song[key]==='string'||typeof song[key]==='number'&&Number.isFinite(song[key]))track[key]=String(song[key]);
     }
-    if(song.lxSearch===true)track.lxSearch=true;
     if(Number.isFinite(song.duration)&&song.duration>0)track.duration=song.duration;
     // A user-supplied link is the identity for a direct track, not a cached source.
     const direct=track.source==='direct',link=song.customAudio||(direct?song.audio:'');
@@ -2050,7 +2022,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       track.audio=track.customAudio;
     }else{
       // Repair of untrusted or older records must not recover an embedded media URL as an ID.
-      for(const key of ['id','mediaId','coverId','lyricId','gdLyricId','qqMid'])if(/^(?:https?:|data:|blob:|direct:)/i.test(track[key]||''))delete track[key];
+      for(const key of ['id','mediaId','coverId','lyricId'])if(/^(?:https?:|data:|blob:|direct:)/i.test(track[key]||''))delete track[key];
     }
     return track;
   }
@@ -2332,203 +2304,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return 800+(sameArtist?80:0)+(a&&b?60-Math.abs(a-b):0);
   }
   function bestSongHit(rows,song){return(Array.isArray(rows)?rows:[]).map(item=>({item,score:scoreSongHit(item,song)})).filter(x=>Number.isFinite(x.score)).sort((a,b)=>b.score-a.score)[0]?.item||null;}
-  function recordingTitle(song){
-    return getSongTitle(song).normalize('NFKC').replace(/(?:\(([^()]+)\)|\[([^\[\]]+)\]|【([^【】]+)】)\s*$/g,(suffix,paren,square,corner)=>{
-      const tag=(paren||square||corner).trim();
-      return /^(?:完整版|正式版|官方版|音频版|官方音频|高清音质|无损音质)$/.test(tag)||lyricVersion({version:tag})?'':suffix;
-    }).trim();
-  }
-  function recordingQueries(song){
-    const title=getSongTitle(song),artist=getSongArtist(song);
-    return [...new Set([`${title} ${artist}`.trim(),title,recordingTitle(song)].filter(Boolean))];
-  }
-  function scorePlaybackHit(item,song){
-    const artist=getSongArtist(item),wantedArtist=getSongArtist(song),strict=scoreSongHit(item,song);
-    if(wantedArtist&&Number.isFinite(strict))return strict;
-    const title=songTitleKey({title:recordingTitle(item)}),wantedTitle=songTitleKey({title:recordingTitle(song)});
-    if(!title||title!==wantedTitle)return -Infinity;
-    const a=songDuration(item),b=songDuration(song),gap=a&&b?Math.abs(a-b):null;
-    if(gap!==null&&gap>Math.max(10,b*.05))return -Infinity;
-    const album=normalizeSongText(getSongAlbum(item)),sameAlbum=!!album&&album===normalizeSongText(getSongAlbum(song));
-    const sameDuration=gap!==null&&gap<=Math.min(6,Math.max(3,b*.025));
-    const version=lyricVersion(item),wantedVersion=lyricVersion(song);
-    // A provider may omit a requested label. A conflicting or unsolicited version is a different recording.
-    if(version!==wantedVersion&&(version||!sameAlbum&&!sameDuration))return -Infinity;
-    if(wantedArtist&&artistParts(wantedArtist).length){
-      if(!artistParts(artist).length||!artistMatches(artist,wantedArtist)&&!(sameDuration&&artistMatches(artist,wantedArtist,true)))return -Infinity;
-    }else if(!sameAlbum||!sameDuration)return -Infinity;
-    if(/cover|tribute|翻唱|致敬/i.test(artist)&&!artistMatches(artist,wantedArtist))return -Infinity;
-    return 500+(version===wantedVersion?100:0)+(sameAlbum?40:0)+(sameDuration?30-gap:0);
-  }
-  function rankedPlaybackHits(rows,song,scoreHit=scorePlaybackHit){return rows.map(item=>({item,score:scoreHit(item,song)})).filter(hit=>Number.isFinite(hit.score)).sort((a,b)=>b.score-a.score);}
-  // Share upstream cooldown, gateway recovery and request diagnostics across script reloads.
-  const gdRate=ROOT.__SELENE_GD_RATE__||(ROOT.__SELENE_GD_RATE__={times:[],until:0,gatewayDown:0});
-  const gdResponses=new Map(),gdRequests=new Map(),dataRequestControllers=new Set();let dataCacheGeneration=0;
-  function gdDiagnostic(entry){
-    const logs=ROOT.__SELENE_GD_DIAGNOSTICS__||(ROOT.__SELENE_GD_DIAGNOSTICS__=[]);
-    logs.push({time:Date.now(),...entry});if(logs.length>80)logs.splice(0,logs.length-80);
-  }
-  async function gdJson(params,{fresh=false,nonce='',quick=false}={}){
-    const agent=ROOT.navigator?.userAgent||'';
-    const webkit=(/Safari/i.test(agent)||ROOT.navigator?.standalone===true&&/AppleWebKit/i.test(agent))&&
-      !/Chrome|Chromium|Edg|CriOS|FxiOS|OPiOS|Android/i.test(agent);
-    const url=new URL(GD_API);for(const [key,value] of Object.entries(params))url.searchParams.set(key,value);
-    const key=url.href,cached=gdResponses.get(key),generation=dataCacheGeneration,temporary=params.types==='url',artwork=params.types==='pic';
-    if(!temporary&&!fresh&&cached&&cached.until>Date.now())return cached.value;
-    const requestKey=fresh?`${key}#fresh`:key;
-    if(gdRequests.has(requestKey))return gdRequests.get(requestKey);
-    if(artwork&&Date.now()<gdRate.until)return {url:''};
-    if(fresh)url.searchParams.set('_selene',String(nonce||Date.now()));
-    const autoNeteaseUrl=quick&&temporary&&params.source==='netease';
-    const pending=(async()=>{
-      for(let attempt=0;attempt<2;attempt++){
-      let status,body='',timedOut=false,responseType,contentType;
-      const startedAt=Date.now();
-      // Automatic Netease playback gets one normal deadline per quality.
-      const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},quick&&!webkit&&!autoNeteaseUrl?5000:12000);dataRequestControllers.add(controller);
-      try{
-        const response=await gdFetch(url,{signal:controller.signal,cache:'no-store',credentials:'omit'},!artwork);status=response.status;
-        responseType=response.type;contentType=response.headers?.get?.('content-type');
-        if(responseType==='opaque')throw Object.assign(Error('GD 跨域响应不可读'),{kind:'opaque'});
-        // Keep the actual error body, including non-JSON gateway responses.
-        let value;
-        if(typeof response.text==='function'){body=await response.text();if(response.ok)try{value=JSON.parse(body);}catch(cause){throw Object.assign(Error('GD 接口返回非 JSON 响应'),{kind:'invalid-response',cause});}}
-        else if(response.ok)value=await response.json();
-        if(!response.ok){
-          const gateway=status>=500&&status<600;
-          throw Object.assign(Error(`GD 请求失败：HTTP ${status}${gateway?'（上游服务暂时不可用，非本曲问题）':''}`),{kind:gateway?'gateway':'http'});
-        }
-        const message=value?.message||value?.msg||value?.error,code=Number(value?.code??value?.status);
-        if(code===429||typeof message==='string'&&/^(?:限流)|(?:请求|访问|触发|已被)限流|请求过于频繁|too many requests|rate limit(?: exceeded| reached)|rate limited/i.test(message)){
-          gdRate.until=Math.max(gdRate.until,Date.now()+30000);
-          throw Object.assign(Error(`GD 音乐台返回限流：${message||code}`),{kind:'rate-limit',limitSource:'upstream',requestCount:gdRate.times.length,retryAt:gdRate.until});
-        }
-        if((code>=400||value?.error)&&!getResponseUrl(value))throw Object.assign(Error(`GD 接口错误：${message||code}`),{kind:'api',response:value});
-        gdDiagnostic({params:{...params},fresh,status,kind:temporary&&!getResponseUrl(value)?'empty-url':'ok',body:body.slice(0,1600)});
-        // Signed URLs and empty URL responses are never reused after this request settles.
-        if(!temporary&&(!artwork||getResponseUrl(value))&&generation===dataCacheGeneration){
-          gdResponses.set(key,{value,until:Date.now()+(artwork?600000:60000)});
-        }
-        while(gdResponses.size>100)gdResponses.delete(gdResponses.keys().next().value);return value;
-      }catch(error){
-        const kind=error.kind||(error.retryAt?'rate-limit':timedOut?'timeout':controller.signal.aborted||error.name==='AbortError'?'abort':'network');
-        const cause=error.directError||error.cause||error;
-        const diagnostic={phase:'gd-request',elapsedMs:Date.now()-startedAt,responseType,contentType,
-          causeName:cause.name,causeMessage:cause.message,possibleCors:kind==='network'&&status==null&&cause.name==='TypeError'&&url.origin!==ROOT.location?.origin};
-        if(timedOut)error=Object.assign(Error('GD 请求超时，请稍后重试',{cause:error}),{kind,gdTimeoutHandled:true});
-        Object.assign(error,{kind,params:{...params},status:error.status??status,body:error.body||body.slice(0,1600),requestUrl:url.href});
-        gdDiagnostic({...diagnostic,params:{...params},fresh,status:error.status,kind,name:error.name,message:error.message,body:error.body,retryAt:error.retryAt,limitSource:error.limitSource,requestCount:error.requestCount});
-        console.warn('[音乐播放器] GD 请求失败',error);
-        // A deadline needs a new controller; reusing the aborted signal cannot recover.
-        if(timedOut&&!autoNeteaseUrl&&(!quick||webkit)&&attempt===0&&generation===dataCacheGeneration)continue;
-        throw error;
-      }finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);}
-      }
-    })();gdRequests.set(requestKey,pending);
-    try{return await pending;}finally{if(gdRequests.get(requestKey)===pending)gdRequests.delete(requestKey);}
-  }
-  const GD_GATEWAY_RETRY_STATUSES=new Set([502,503,504]),GD_GATEWAY_RETRIES=3,GD_GATEWAY_WINDOW_MS=4000;
-  const gdAbortReason=signal=>signal.reason??new DOMException('GD 请求已取消','AbortError');
-  function waitForGdRetry(delay,signal){
-    return new Promise((resolve,reject)=>{
-      if(signal?.aborted){reject(gdAbortReason(signal));return;}
-      const abort=()=>{ROOT.clearTimeout(timer);reject(gdAbortReason(signal));};
-      const timer=ROOT.setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},delay);
-      signal?.addEventListener('abort',abort,{once:true});
-    });
-  }
-  let musicProxyUnavailable=false;
-  async function musicApiFetch(target,options={}){
-    try{return await fetch(target,options);}
-    catch(error){
-      if(options.signal?.aborted)throw error;
-      const url=new URL(target),host=url.hostname;
-      const trusted=['music-api.gdstudio.xyz','selene-meting-api.onrender.com','api.i-meto.com','tang.api.s01s.cn'].includes(host);
-      const inTavern=typeof ROOT.SillyTavern?.getContext==='function'||typeof ROOT.getContext==='function';
-      if(musicProxyUnavailable||!trusted||!inTavern||!/^https?:$/.test(ROOT.location?.protocol||'')||error.name!=='TypeError'&&error.name!=='AbortError')throw error;
-      // Direct CORS/DNS failures need another route, rather than more identical requests.
-      const headers=typeof playlistSameOriginHeaders==='function'?playlistSameOriginHeaders():{};
-      let response;
-      try{response=await fetch(`/proxy/${url.href}`,{...options,credentials:'same-origin',headers});}
-      catch(cause){if(options.signal?.aborted)throw cause;throw Object.assign(Error('音乐接口直连与酒馆代理均连接失败',{cause}),{kind:'network',directError:error});}
-      if(!response.ok&&[401,403,404].includes(response.status)){
-        musicProxyUnavailable=true;
-        // A missing/disabled proxy must not turn a transient direct failure into a terminal error.
-        throw error;
-      }
-      return response;
-    }
-  }
-  async function gdTransportFetch(url,options,retry){
-    const {signal}=options;
-    for(let attempt=0;;attempt++){
-      if(signal?.aborted)throw gdAbortReason(signal);
-      const now=Date.now();gdRate.times=gdRate.times.filter(time=>now-time<300000);
-      if(now<gdRate.until){
-        throw Object.assign(Error('GD 音乐台限流冷却中，请稍后再试'),{kind:'rate-limit',limitSource:'upstream',requestCount:gdRate.times.length,retryAt:gdRate.until});
-      }
-      gdRate.times.push(now);
-      let response,fault;
-      try{response=await musicApiFetch(url,options);}
-      catch(error){
-        if(signal?.aborted)throw gdAbortReason(signal);
-        if(error.kind||error.retryAt||!(error instanceof TypeError)&&error.name!=='AbortError')throw error;
-        // Some browsers abort fetch without the caller cancelling its signal.
-        fault=error.name==='AbortError'?Error('GD 网络请求被浏览器中止',{cause:error}):error;
-      }
-      if(response&&!GD_GATEWAY_RETRY_STATUSES.has(response.status)){
-        if(response.status<500||response.status>=600)gdRate.gatewayDown=0;
-        return response;
-      }
-      // Other requests get a single recovery probe while this request owns the backoff window.
-      const failedAt=Date.now(),exhausted=attempt===GD_GATEWAY_RETRIES;
-      if(!retry||exhausted||(!attempt&&failedAt<gdRate.gatewayDown)){
-        if(exhausted)gdRate.gatewayDown=failedAt+GD_GATEWAY_WINDOW_MS;
-        if(fault)throw Object.assign(fault,{gdTransportHandled:true});
-        return response;
-      }
-      if(!attempt)gdRate.gatewayDown=failedAt+GD_GATEWAY_WINDOW_MS;
-      void response?.body?.cancel().catch(()=>{});
-      await waitForGdRetry(220*2**attempt+Math.round(Math.random()*140),signal);
-    }
-  }
-  async function gdFetch(url,options={},retry=true){
-    const response=await gdTransportFetch(url,options,retry);
-    if(response.status===429){
-      const retry=response.headers?.get('Retry-After'),seconds=Number(retry),receivedAt=Date.now();
-      const until=retry&&Number.isFinite(seconds)?receivedAt+Math.max(0,seconds)*1000:Date.parse(retry)||receivedAt+300000;
-      gdRate.until=Math.max(gdRate.until,until);
-      const body=await response.text?.().catch(()=>'')||'';
-      throw Object.assign(Error('GD 音乐台返回限流（HTTP 429），请稍后再试'),{kind:'rate-limit',limitSource:'upstream',requestCount:gdRate.times.length,status:429,body:body.slice(0,1600),retryAt:gdRate.until});
-    }
-    return response;
-  }
-  async function lyricJson(params,isActive=()=>true){
-    const url=new URL(GD_API);for(const [key,value] of Object.entries(params))url.searchParams.set(key,value);
-    const key=url.href,cached=lyricCache.get(key),generation=dataCacheGeneration;
-    if(cached&&cached.until>Date.now()){if(cached.error)throw cached.error;return cached.value;}
-    if(lyricRequests.has(key))return lyricRequests.get(key);
-    if(!isActive()||disposed)return null;
-    const pending=(async()=>{
-      const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>controller.abort(),10000);dataRequestControllers.add(controller);
-      try{
-        const response=await gdFetch(url,{signal:controller.signal});if(!response.ok)throw Error(`歌词请求失败：${response.status}`);
-        const value=await response.json(),payload=params.types==='lyric'?extractLyrics(value):null,positive=payload&&(payload.original||payload.translation);
-        if(generation===dataCacheGeneration)lyricCache.set(key,{value,until:Date.now()+(positive?43200000:300000)});return value;
-      }catch(error){if(generation===dataCacheGeneration)lyricCache.set(key,{error,until:Math.max(Date.now()+30000,error.retryAt||0)});throw error;}
-      finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);if(lyricRequests.get(key)===pending)lyricRequests.delete(key);while(lyricCache.size>160)lyricCache.delete(lyricCache.keys().next().value);}
-    })();lyricRequests.set(key,pending);return pending;
-  }
-  async function fetchLyricPayload(source,id,isActive){
-    if(!source||!id||isVideoEntry({source}))return null;
-    const data=await lyricJson({types:'lyric',source,id:String(id)},isActive);return{source,id,...extractLyrics(data)};
-  }
-  async function searchLyricRef(song,source,isActive){
-    if(!song.title||!song.artist||!songDuration(song))return null;
-    const data=await lyricJson({types:'search',source,name:`${song.title} ${song.artist}`,count:'10',pages:'1'},isActive),rows=Array.isArray(data)?data:(data?.data||[]);
-    const hit=rows.map(item=>({item,score:scoreLyricHit(item,song)})).filter(x=>Number.isFinite(x.score)).sort((a,b)=>b.score-a.score)[0]?.item;
-    return hit?{source,id:String(hit.lyric_id||hit.id||'')}:null;
-  }
   function lastLyricTime(text){return parseLrcGroups(text).at(-1)?.time||0;}
   function lyricFitsAudio(text,duration=Number(audio?.duration)){
     const rows=parseLrcGroups(text);return !Number.isFinite(duration)||duration<=0||rows.every(row=>row.time<=duration+2);
@@ -2540,98 +2315,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return matched/Math.max(first.length,second.length)>=.8;
   }
   function isInstrumental(text){return /(?:^|\n)(?:\[[^\]]*\])*\s*(?:纯音乐(?:[，,。·—\- ]*(?:请欣赏|敬请欣赏))?|此歌曲为没有填词的纯音乐|instrumental)\s*[。.!！]?\s*(?:$|\n)/i.test(String(text||''));}
-  async function backupLyricRequest(url,text=false){
-    const key=String(url),cached=lyricCache.get(key),generation=dataCacheGeneration;
-    if(cached&&cached.until>Date.now()){if(cached.error)throw cached.error;return cached.value;}
-    if(lyricRequests.has(key))return lyricRequests.get(key);
-    const lrclib=new URL(key).hostname==='lrclib.net';
-    if(lrclib&&Date.now()<(ROOT.__SELENE_LRCLIB_UNTIL__||0))throw Object.assign(Error('备用歌词服务暂时限流'),{retryAt:ROOT.__SELENE_LRCLIB_UNTIL__});
-    const pending=(async()=>{
-      const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>controller.abort(),8000);dataRequestControllers.add(controller);
-      try{
-        const response=await fetch(key,{credentials:'omit',signal:controller.signal,...(lrclib?{headers:{'Lrclib-Client':'Selene Music (https://github.com/soso454u/-)'}}:{})});
-        if(response.status===429){if(lrclib)ROOT.__SELENE_LRCLIB_UNTIL__=Date.now()+Math.max(1,Number(response.headers?.get('Retry-After'))||60)*1000;throw Error('备用歌词服务暂时限流');}
-        if(!response.ok)throw Error(`备用歌词请求失败：${response.status}`);
-        const value=text?await response.text():await response.json();
-        if(generation===dataCacheGeneration)lyricCache.set(key,{value,until:Date.now()+3600000});return value;
-      }catch(error){if(generation===dataCacheGeneration)lyricCache.set(key,{error,until:Date.now()+60000});throw error;}
-      finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);if(lyricRequests.get(key)===pending)lyricRequests.delete(key);}
-    })();lyricRequests.set(key,pending);return pending;
-  }
-  async function metingLyrics(song,isActive){
-    if(!isActive()||!song.title||!song.artist)return null;
-    const source=song.gdSource||song.source,id=String(song.mediaId||'').replace(/^\w+:/,''),duration=songDuration(song);
-    if(!['netease','tencent','kugou','kuwo'].includes(source)||!id)return null;
-    for(const base of METING_METADATA_APIS){
-      if(!isActive())return null;
-      try{
-        const rows=await coverSearch(metingSearchUrl(base,source,song));if(!isActive())return null;
-        // Meting signs its lyric URLs. Use only a returned URL for this exact track.
-        const endpoint=new URL(base);
-        const url=rows.map(row=>getResponseUrl(row?.lrc)).find(link=>{
-          if(!link)return false;
-          try{
-            const candidate=new URL(link),params=candidate.searchParams;
-            return candidate.origin===endpoint.origin&&candidate.pathname===endpoint.pathname&&params.get('type')==='lrc'&&params.get('server')===source&&params.get('id')===id;
-          }catch{return false;}
-        });
-        if(!url)continue;
-        const raw=await backupLyricRequest(url,true);if(!isActive())return null;
-        let payload={original:raw,translation:''};try{payload=extractLyrics(JSON.parse(raw));}catch{}
-        if(isInstrumental(payload.original))return {source,id,original:'',translation:'',instrumental:true};
-        if(parseLrcGroups(payload.original).length&&lyricFitsAudio(payload.original,duration)){
-          return {source,id,original:payload.original,translation:lyricFitsAudio(payload.translation,duration)?payload.translation:''};
-        }
-      }catch(error){console.info('[音乐播放器] Meting 歌词暂不可用',error.message);}
-    }
-    return null;
-  }
-  async function independentLyrics(song,isActive=()=>true){
-    if(!isActive()||!song.title||!song.artist)return null;
-    const duration=songDuration(song);
-    if(!isActive()||!duration)return null;
-    try{
-      const url=new URL('https://lrclib.net/api/search');url.searchParams.set('track_name',song.title);
-      const data=await backupLyricRequest(url);if(!isActive())return null;
-      const matches=(Array.isArray(data)?data:[]).map(row=>({row,score:scoreLyricHit({title:row.trackName,artist:row.artistName,album:row.albumName,duration:row.duration},song)})).filter(item=>Number.isFinite(item.score)).sort((a,b)=>b.score-a.score);
-      for(const {row} of matches){
-        if(row.instrumental)return {source:'lrclib',id:String(row.id),original:'',translation:'',instrumental:true};
-        if(parseLrcGroups(row.syncedLyrics).length&&lyricFitsAudio(row.syncedLyrics,duration))return {source:'lrclib',id:String(row.id),original:row.syncedLyrics,translation:''};
-      }
-    }catch(error){console.info('[音乐播放器] 独立歌词搜索暂不可用',error.message);}
-    return null;
-  }
   async function resolveLyrics(song,isActive=()=>true){
-    const primarySource=song.gdSource||song.source||'netease',primaryId=song.gdLyricId||song.lyricId||song.mediaId||String(song.id||'').replace(/^\w+:/,''),duration=songDuration(song);
-    const empty={source:primarySource,id:primaryId,original:'',translation:''};if(!isActive())return empty;
-    const preferred=await metingLyrics(song,isActive);
-    if(!isActive())return empty;
-    if(preferred)return preferred;
-    let primary,error;
-    try{primary=await fetchLyricPayload(primarySource,primaryId,isActive);}catch(failure){error=failure;}
-    if(!isActive())return empty;
-    if(isInstrumental(primary?.original))return {...empty,instrumental:true};
-    let original=primary?.original&&lyricFitsAudio(primary.original,duration)?primary.original:'',translation=primary?.translation||'';
-    if(primary?.original&&!original)translation='';
-    if(original||translation){
-      if(!lyricFitsAudio(translation,duration))translation='';
-      if(original&&!translation&&primarySource!=='netease'&&isActive())try{
-        const ref=await searchLyricRef(song,'netease',isActive);
-        if(ref&&isActive()){const extra=await fetchLyricPayload(ref.source,ref.id,isActive);if(extra?.translation&&lyricTimelinesMatch(original,extra.original)&&lyricTimelinesMatch(original,extra.translation)&&lyricFitsAudio(extra.translation,duration))translation=extra.translation;}
-      }catch(failure){console.info('[音乐播放器] 翻译暂不可补全，保留原文',failure.message);}
-      return {...empty,original,translation};
-    }
-    // An error or rate limit must NOT fan out through the same GD quota.
-    if(!error)for(const source of GD_SOURCES){
-      if(!isActive())return empty;if(source===primarySource)continue;
-      try{
-        const ref=await searchLyricRef(song,source,isActive);if(!ref?.id||!isActive())continue;
-        const fallback=await fetchLyricPayload(ref.source,ref.id,isActive);if(!isActive())return empty;
-        if(isInstrumental(fallback?.original))return {...empty,instrumental:true};
-        if(fallback?.original&&lyricFitsAudio(fallback.original,duration))return {source:ref.source,id:ref.id,original:fallback.original,translation:lyricFitsAudio(fallback.translation,duration)?fallback.translation:''};
-      }catch(failure){error=failure;break;}
-    }
-    const backup=await independentLyrics(song,isActive);if(!isActive())return empty;if(backup)return backup;if(error)throw error;return empty;
+    if(!isActive())return {};
+    const data=await gatewayRequest('lyrics',{source:'AUTO',song:managedTrack(song)});
+    if(!isActive())return {};
+    if(isInstrumental(data.original))return {instrumental:true};
+    const duration=songDuration(song);
+    return {original:lyricFitsAudio(data.original,duration)?data.original:'',translation:lyricFitsAudio(data.translation,duration)?data.translation:''};
   }
   function activeLyricIndex(now){let low=0,high=lyricTimeline.length-1,index=-1;while(low<=high){const mid=(low+high)>>1;if(lyricTimeline[mid].time<=now){index=mid;low=mid+1;}else high=mid-1;}return index;}
   function renderImmersiveLyrics(index,force=false){
@@ -2761,43 +2451,23 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   const mediaText = code => ({1:'MEDIA_ERR_ABORTED：音频加载被中止',2:'MEDIA_ERR_NETWORK：加载音频时发生网络错误',3:'MEDIA_ERR_DECODE：浏览器无法解码音频',4:'MEDIA_ERR_SRC_NOT_SUPPORTED：音频地址或格式不受支持'})[code] || '未知音频错误';
   const isNotAllowed = error => error?.name === 'NotAllowedError';
-  function getResponseUrl(data,depth=0){
-    if(depth>4||!data)return '';
-    if(typeof data==='string'){const url=data.trim().replace(/&amp;/g,'&');return url.startsWith('//')?`https:${url}`:/^https?:\/\//i.test(url)?url:'';}
-    if(Array.isArray(data)){for(const value of data){const url=getResponseUrl(value,depth+1);if(url)return url;}return '';}
-    return getResponseUrl(data.url,depth+1)||getResponseUrl(data.data,depth+1)||getResponseUrl(data.pic,depth+1);
-  }
-  function sourceBitrates(source){
-    if(source==='joox')return ['320','192','128','740','999'];
-    return ['320','128'];
-  }
   function playbackSourceChoice(song){
-    const source=playbackSources.get(song)?.source??(song.source==='tencent'&&song.lxSearch&&!settings.xhsQQ?'lx-tencent':'auto');
-    if(source.startsWith('xhs-'))return settings[XHS_SOURCES[source]?.setting]?source:'auto';
-    return source.startsWith('lx-')?(settings.lxMusicEnabled?'lx-tencent':'auto'):source;
+    const source=playbackSources.get(song)?.source;
+    return SOURCE_CODES.includes(source)?source:'auto';
   }
   function playbackQualityChoice(song,source){
     const selection=playbackSources.get(song);
     return selection?.source===source?selection.quality:'';
   }
-  function playbackSourceOrder(selected='auto'){
-    return GD_SOURCES.includes(selected)?[selected]:GD_SOURCES;
-  }
-
-  async function gdCover(s,isActive=()=>true){
+  async function managedCover(s,isActive){
+    if(!connection||!isActive()||s.source==='direct')return '';
     try{
-      if(s.cover&&/^https?:\/\//i.test(s.cover))return s.cover;
-      const source=s.source||'netease',id=String(s.coverId||'').trim();if(!id)return '';
-      // An ongoing song selection gets the GD connection before background artwork.
-      while(!disposed&&isActive()){
-        const startup=pendingPlay;
-        if(!playbackWanted||!pendingPlaybackSelection||startup?.request!==playRequest||!startup.promise){
-          return getResponseUrl(await gdJson({types:'pic',source,id,size:'500'}));
-        }
-        await startup.promise.catch(()=>{});
-      }
-      return '';
-    }catch(error){console.warn('[音乐播放器] GD 封面获取失败',error);return '';}
+      const startup=pendingPlay;
+      if(startup?.promise&&pendingPlaybackSelection)await startup.promise.catch(()=>{});
+      if(!isActive())return '';
+      const data=await gatewayRequest('cover',{source:'AUTO',song:managedTrack(s)});
+      return data?.url||'';
+    }catch{return '';}
   }
   function primeAudioFromGesture(){
     if(!ROOT.navigator?.userActivation?.isActive||disposed)return;
@@ -2835,7 +2505,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!isActive()){reject(Object.assign(Error('播放已取消'),{name:'AbortError'}));return;}
       }
       let settled=false,closed=false,lastTime=resume?Number(player.currentTime)||0:0,lastProgress=Date.now(),evidence=0,progressSamples=0,seeking=false,timer=0;
-      const state=()=>({currentSrc:player.currentSrc,code:player.error?.code,message:player.error?.message,networkState:player.networkState,readyState:player.readyState,currentTime:player.currentTime});
+      const state=()=>({code:player.error?.code,networkState:player.networkState,readyState:player.readyState,currentTime:player.currentTime});
       const close=()=>{if(closed)return;closed=true;ROOT.clearInterval(timer);events.forEach(([name,handler])=>player.removeEventListener(name,handler));DOC.removeEventListener('visibilitychange',visibility);if(!isolated&&cancelPlaybackProbe===cancel)cancelPlaybackProbe=null;};
       const cancel=()=>{close();if(!settled){settled=true;reject(Object.assign(Error('播放已取消'),{name:'AbortError'}));}};
       let failedMedia;
@@ -2843,7 +2513,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(closed)return;
         error.media??=state();
         error.phase=phase;failedMedia=error.media;
-        console.warn?.('[音乐播放器] 音频播放失败',{label,phase,name:error.name,message:error.message,media:error.media});
+        console.warn?.('[音乐播放器] 音频播放失败',{label,phase,name:error.name,media:error.media});
         const started=settled;close();
         if(!isolated){if(!isNotAllowed(error)&&error.name!=='AbortError')failedPlaybackUrls.add(url);playbackPhase='idle';}
         if(!started){settled=true;reject(error);}else if(!isolated)recoverStuckPlayback(error,url);
@@ -2863,7 +2533,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           playPending=false;
           if(closed||settled){
             // WebKit may dispatch error before rejecting play(). The element can already have a new src.
-            if(failedMedia)console.warn?.('[音乐播放器] play() 拒绝',{label,phase:'play',name:error.name,message:error.message,media:failedMedia});
+            if(failedMedia)console.warn?.('[音乐播放器] play() 拒绝',{label,phase:'play',name:error.name,media:failedMedia});
             return;
           }
           if(!isActive()){cancel();return;}
@@ -2992,231 +2662,19 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(objectUrl&&currentCacheObjectUrl===objectUrl)releaseOfflineObjectUrl();
         if(cancelled||!isActive())throw Object.assign(Error('播放已取消'),{name:'AbortError'});
         if(isNotAllowed(fallbackError)||fallbackError.pausedAtStart||objectUrl&&fallbackError.name==='AbortError')throw fallbackError;
-        error.blobFailure={name:fallbackError.name,message:fallbackError.message,media:fallbackError.media};
+        error.blobFailure={name:fallbackError.name,media:fallbackError.media};
         console.warn?.('[音乐播放器] 兼容播放失败',error.blobFailure);
         throw error;
       }
       finally{if(cancelPlaybackProbe===abort)cancelPlaybackProbe=null;}
     });
   }
-  async function resolveGdSourceTracks(s,source,allBitrates=true,{fresh=false,nonce='',bitrate='320',excludeIds=new Set(),isActive=()=>true,transportRetry=null,quick=false}={}){
-    let hit=s.source===source&&s.mediaId&&s.gdSource===source&&!excludeIds.has(String(s.mediaId))?s:null;
-    if(!hit){
-      let best=-Infinity;
-      for(const name of recordingQueries(s)){
-        if(!isActive())return [];
-        let data;try{data=await gdJson({types:'search',source,name,count:'20',pages:'1'},{quick});}catch(error){if(hit&&!error.retryAt)break;throw error;}
-        const rows=Array.isArray(data)?data:(data?.data||[]);
-        if(!Array.isArray(rows))throw Object.assign(Error('GD 搜索返回异常数据'),{kind:'invalid-response',response:data});
-        const candidate=rankedPlaybackHits(rows.filter(row=>{const id=String(row?.mediaId??row?.id??'');return id&&!excludeIds.has(id);}),s)[0];
-        if(candidate?.score>best){hit=candidate.item;best=candidate.score;}
-        if(best>=1000)break;
-      }
-    }
-    if(!hit){const empty=[];empty.reason='no-match';return empty;}
-    const identity=gdSong(source,hit),tracks=[];tracks.reason='empty-url';tracks.identity=identity;
-    for(const br of allBitrates?sourceBitrates(source):[bitrate]){
-      if(!isActive())return [];
-      const params={types:'url',source,id:identity.mediaId,br};
-      let info,refreshed=fresh;
-      try{
-        info=await gdJson(params,{fresh,nonce,quick});
-      }catch(error){
-        const transient=error.kind==='timeout'&&!error.gdTimeoutHandled||error.kind==='network'&&!error.gdTransportHandled;
-        if(!isActive()||!transportRetry?.available||!transient||error.retryAt)throw error;
-        // Keep the exact matched ID and quality for faults outside the transport retry policy.
-        transportRetry.available=false;
-        refreshed=true;
-        info=await gdJson(params,{fresh:true,quick});
-      }
-      const url=getResponseUrl(info);
-      if(!/^https?:\/\//i.test(String(url||''))){const detail=info?.message||info?.msg||info?.error;if(typeof detail==='string')tracks.responseMessage=detail.slice(0,100);continue;}
-      tracks.push({...s,...identity,audio:url,bitrate:String(info?.br||br),requestedBitrate:br,refreshed:!!refreshed});
-      break;
-    }
-    return tracks;
-  }
-  async function resolveGdSourceTrack(s,source){return(await resolveGdSourceTracks(s,source,false))[0]||null;}
-  async function resolveGdTrack(s){for(const source of GD_SOURCES){const resolved=await resolveGdSourceTrack(s,source);if(resolved)return resolved;}return null;}
-  async function gdFallback(s,attempt=0,isActive=()=>true,excluded=new Set(),sources=GD_SOURCES,onSource=()=>{},quick=false,preferredBitrates={}){
-    const tried=new Set(excluded),failures=new Map();
-    const note=(source,reason,priority=0,evidence={})=>{
-      let detail=failures.get(source);if(!detail){detail={source,reason,priority,attempts:[]};failures.set(source,detail);}
-      if(priority>detail.priority)Object.assign(detail,{reason,priority});detail.attempts.push(evidence);
-    };
-    const failure=error=>{
-      const details=[...failures.values()],message=details.map(item=>`${GD_SOURCE_LABELS[item.source]||item.source}：${item.reason}`).join('；');
-      return Object.assign(Error(message||error?.message||'没有找到可播放音源'),{failures:details,...(error?.retryAt?{retryAt:error.retryAt,limitSource:error.limitSource}:{})});
-    };
-    for(const source of sources){
-      if(!isActive())return null;onSource(source);
-      const excludeIds=new Set(),transportRetry=source==='joox'?{available:true}:null;
-      let refreshed=false;
-      // Keep the selected record and up to two strictly matched alternates.
-      for(let candidate=0;candidate<3;candidate++){
-        let identity=null,noMatch=false,target=s,refreshable=false;
-        const bitrates=candidate===0||source==='joox'?sourceBitrates(source):['320'];
-        const preferred=preferredBitrates?.[source]||(candidate===0&&s.source===source?(s.requestedBitrate||s.bitrate):'');
-        const preferredIndex=bitrates.indexOf(preferred);
-        if(preferredIndex>0)bitrates.unshift(...bitrates.splice(preferredIndex,1));
-        const qualities=bitrates.map(bitrate=>({bitrate,fresh:false}));
-        for(let index=0;index<qualities.length;index++){
-          const {bitrate,fresh}=qualities[index];
-          if(!isActive())return null;
-          let tracks;
-          try{tracks=await resolveGdSourceTracks(target,source,false,{bitrate,fresh,excludeIds,isActive,transportRetry,quick});}
-          catch(error){
-            note(source,String(error.message||'请求失败').slice(0,100),error.retryAt?4:2,{kind:error.kind||'request',bitrate,fresh,error});
-            if(error.retryAt)throw failure(error);
-            if(source==='netease'&&error.params?.types==='url'&&error.name!=='AbortError'&&index+1<qualities.length)continue;
-            noMatch=true;break;
-          }
-          if(!isActive())return null;
-          identity=tracks.identity||identity;
-          if(identity)target={...s,...identity};
-          if(!tracks.length){
-            if(tracks.reason==='no-match'){note(source,'未找到同一录音的可用候选',0,{kind:'no-match'});noMatch=true;break;}
-            note(source,tracks.responseMessage?`取播放地址失败：${tracks.responseMessage}`:'接口未返回播放地址',1,{kind:'empty-url',id:identity?.mediaId,bitrate,fresh,message:tracks.responseMessage});refreshable=true;
-          }
-          for(const track of tracks){
-            if(!track.audio||tried.has(track.audio))continue;
-            tried.add(track.audio);
-            try{await playUrl(track.audio,`${GD_SOURCE_LABELS[source]||source}音源`,false,{isActive,streamFallback:true,blobRetry:true,expectedDuration:songDuration(s)||songDuration(track)});return isActive()?{...track,offline:false}:null;}
-            catch(error){
-              if(isNotAllowed(error)||error.pausedAtStart){error.track=track;throw error;}if(error.name==='AbortError')throw error;
-              const evidence={kind:'media',id:track.mediaId,bitrate,fresh,url:track.audio,media:error.media,error};
-              note(source,String(error.message||'音频无法播放').slice(0,100),3,evidence);console.warn('[音乐播放器] 音源候选失败',evidence);
-              // A network/unsupported URL may have expired; the media element cannot prove expiry.
-              if([2,4].includes(error.media?.code)||/无播放进度|network|load failed/i.test(error.message)){
-                refreshable=true;
-              }
-            }
-          }
-          const refreshBitrate=source==='joox'&&refreshable?bitrates[0]:'';
-          if(refreshBitrate&&candidate===0&&index===qualities.length-1&&identity?.mediaId&&!refreshed){refreshed=true;qualities.push({bitrate:refreshBitrate,fresh:true});}
-        }
-        if(noMatch||!identity?.mediaId)break;excludeIds.add(String(identity.mediaId));
-      }
-    }
-    if(failures.size)throw failure();return null;
-  }
-  async function gdMetadata(s){return{...s,gdSource:s.gdSource||s.source,gdLyricId:s.gdLyricId||s.lyricId||s.mediaId};}
-
-  function metingSearchUrl(base,source,song){
-    const url=new URL(base);
-    url.searchParams.set('server',source);
-    url.searchParams.set('type','search');
-    url.searchParams.set('id',`${song.title} ${song.artist||''}`.trim());
-    return url;
-  }
-  function qqSongMid(...values){
-    return values.find(value=>typeof value==='string'&&LX_SOURCES.tencent.id.test(value))||'';
-  }
-  function metingLinkId(value,base,platform,type){
-    try{
-      const url=new URL(value,base);
-      if(url.origin===base.origin&&url.pathname===base.pathname&&url.searchParams.get('server')===platform&&url.searchParams.get('type')===type)return url.searchParams.get('id')||'';
-    }catch{}
-    return '';
-  }
-  function metingPlaybackId(row,search,platform){
-    const id=metingLinkId(row?.url,search,platform,'url');
-    if(platform==='tencent'){
-      const bases=[search,...(typeof METING_METADATA_APIS==='undefined'?[]:METING_METADATA_APIS),...(typeof METING_COVER_APIS==='undefined'?[]:METING_COVER_APIS)].map(base=>new URL(base));
-      const linkedIds=bases.flatMap(base=>[metingLinkId(row?.url,base,platform,'url'),metingLinkId(row?.lrc,base,platform,'lrc')]);
-      return qqSongMid(row?.qqMid,row?.songmid,row?.songMid,row?.song_mid,row?.mid,id,...linkedIds,row?.mediaId,row?.id);
-    }
-    return LX_SOURCES[platform].id.test(id)?id:'';
-  }
-  let qqSuggestionRequest=0;
-  async function searchQqSuggestions(word,{limit=20,isActive=()=>true,timeout=8000,controller=new ROOT.AbortController()}={}){
-    if(!isActive()||typeof DOC.createElement!=='function')return [];
-    const data=await new Promise((resolve,reject)=>{
-      const callback=`__seleneQqSuggest_${Date.now()}_${++qqSuggestionRequest}`,script=DOC.createElement('script');
-      let settled=false,timer;
-      const finish=(value,error)=>{
-        if(settled)return;settled=true;ROOT.clearTimeout(timer);script.remove();delete ROOT[callback];dataRequestControllers.delete(controller);
-        error?reject(error):resolve(value);
-      };
-      controller.signal.addEventListener('abort',()=>finish(null,Object.assign(Error('QQ 搜索已取消'),{name:'AbortError'})),{once:true});
-      ROOT[callback]=value=>finish(value);
-      script.onerror=()=>finish(null,Error('QQ 官方备用搜索连接失败'));
-      const url=new URL('https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg');
-      url.search=new URLSearchParams({key:word,format:'jsonp',jsonpCallback:callback});
-      script.src=url.href;script.async=true;script.referrerPolicy='no-referrer';
-      timer=ROOT.setTimeout(()=>finish(null,Error('QQ 官方备用搜索超时')),timeout);dataRequestControllers.add(controller);
-      (DOC.head||DOC.documentElement).appendChild(script);
-    });
-    if(!isActive())return [];
-    if(Number(data?.code)!==0)throw Error('QQ 官方备用搜索暂不可用');
-    const rows=data?.data?.song?.itemlist;
-    if(!Array.isArray(rows))throw Error('QQ 官方备用搜索响应格式异常');
-    const tracks=new Map();
-    for(const row of rows){
-      const mediaId=qqSongMid(row.mid),title=getSongTitle(row);
-      if(!mediaId||!title||tracks.has(mediaId))continue;
-      tracks.set(mediaId,{id:`tencent:${mediaId}`,mediaId,qqMid:mediaId,title,artist:getSongArtist(row),source:'tencent',album:'',version:'',duration:0,cover:'',lyricId:mediaId,audio:'',lxSearch:true});
-      if(tracks.size>=limit)break;
-    }
-    return [...tracks.values()];
-  }
-  async function searchMetingSource(platform,word,{bases=METING_METADATA_APIS,limit=20,isActive=()=>true,timeout=8000,suggestions=true,controller}={}){
-    let failure,empty=false;
-    for(const base of bases){
-      if(!isActive())return [];
-      const search=metingSearchUrl(base,platform,{title:word});
-      try{
-        const {response,data}=await requestLxJson(search,timeout,controller);
-        if(!response.ok)throw Error(`HTTP ${response.status}`);
-        const rows=Array.isArray(data)?data:data?.data;
-        if(!Array.isArray(rows))throw Error('接口响应格式异常');
-        if(!rows.length){empty=true;continue;}
-        const tracks=new Map();
-        for(const row of rows){
-          const mediaId=metingPlaybackId(row,search,platform),title=getSongTitle(row);
-          if(!mediaId||!title||tracks.has(mediaId))continue;
-          tracks.set(mediaId,{
-            id:`${platform}:${mediaId}`,mediaId,title,artist:getSongArtist(row),source:platform,
-            album:getSongAlbum(row),version:String(row.version||''),duration:songDuration(row),
-            cover:getResponseUrl(row.pic||row.cover),lyricId:mediaId,audio:'',lxSearch:true,
-          });
-          if(tracks.size===limit)break;
-        }
-        if(tracks.size)return [...tracks.values()];
-        throw Error('接口未返回有效的歌曲 ID');
-      }catch(error){failure=error;}
-    }
-    if(!suggestions&&failure?.kind==='timeout')throw failure;
-    if(suggestions&&platform==='tencent')try{const rows=await searchQqSuggestions(word,{limit,isActive,timeout});if(rows.length)return rows;}catch(error){if(error.name==='AbortError')throw error;failure=error;}
-    if(platform==='tencent'&&empty&&failure)throw Error(`QQ 搜索未返回候选，备用搜索失败（${failure.message}）`);
-    if(empty)return [];
-    throw Error(`${GD_SOURCE_LABELS[platform]||platform}音乐搜索暂不可用（${failure?.message||'网络错误'}）`);
-  }
-  async function coverSearch(url){
-    const key=String(url),cached=coverResponses.get(key),generation=dataCacheGeneration;
-    if(cached&&cached.until>Date.now())return cached.rows;if(coverRequests.has(key))return coverRequests.get(key);
-    const pending=(async()=>{
-      const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>controller.abort(),8000);dataRequestControllers.add(controller);
-      try{const response=await fetch(url,{signal:controller.signal,cache:'no-store',credentials:'omit'});if(!response.ok)throw Error(`HTTP ${response.status}`);const data=await response.json(),rows=Array.isArray(data)?data:Array.isArray(data?.data)?data.data:[];if(generation===dataCacheGeneration)coverResponses.set(key,{rows,until:Date.now()+(rows.length?300000:30000)});while(coverResponses.size>80)coverResponses.delete(coverResponses.keys().next().value);return rows;}
-      catch(error){if(generation===dataCacheGeneration&&error.name!=='AbortError')coverResponses.set(key,{rows:[],until:Date.now()+30000});return [];}
-      finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);if(coverRequests.get(key)===pending)coverRequests.delete(key);}
-    })();coverRequests.set(key,pending);return pending;
-  }
-  async function metingCover(s,excluded=[]){
-    const blocked=new Set(excluded.filter(Boolean).map(url=>String(url).replace(/#.*$/,'')));
-    for(const base of METING_METADATA_APIS){
-      const rows=await coverSearch(metingSearchUrl(base,'netease',s)),album=normalizeSongText(getSongAlbum(s));
-      const candidates=rows.filter(row=>!album||!getSongAlbum(row)||normalizeSongText(getSongAlbum(row))===album).map(row=>({row,score:scoreSongHit(row,s)})).filter(hit=>Number.isFinite(hit.score)).sort((a,b)=>b.score-a.score);
-      for(const {row} of candidates.slice(0,2)){const pic=getResponseUrl(row.pic||row.cover||row.picUrl||row.album?.picUrl);if(pic&&!blocked.has(pic.replace(/#.*$/,''))&&await imageLoads(pic))return pic;}
-    }return '';
-  }
   function imageLoads(url,timeout=8000){return new Promise(resolve=>{if(!/^https?:\/\//i.test(String(url||'')))return resolve(false);const image=new ROOT.Image();let done=false;const finish=ok=>{if(done)return;done=true;ROOT.clearTimeout(timer);image.onload=null;image.onerror=null;resolve(ok);};const timer=ROOT.setTimeout(()=>finish(false),timeout);image.onload=()=>finish(true);image.onerror=()=>finish(false);image.src=url;});}
   async function resolveCover(s,excluded=[],isActive=()=>true){
     if(isVideoEntry(s))return '';
     const blocked=new Set(excluded.filter(Boolean).map(value=>String(value).replace(/#.*$/,''))),usable=async url=>url&&!blocked.has(String(url).replace(/#.*$/,''))&&await imageLoads(url);
     if(await usable(s.cover))return s.cover;
-    const preferred=await metingCover(s,[...blocked,s.cover]);if(preferred)return preferred;
-    const cover=await gdCover({...s,cover:''},isActive);
+    const cover=await managedCover(s,isActive);
     return await usable(cover)?cover:'';
   }
   async function applyCurrentCover(s,request){reuseLibraryCovers([s]);const source=s.source,id=s.mediaId,pic=s.cover||await resolveCover({...s});if(request!==playRequest||current!==s||s.source!==source||s.mediaId!==id||!pic)return;shareLibraryCover(s,pic);syncResultCover(s);show(s);}
@@ -3227,355 +2685,49 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     resetLyrics('加载歌词…');paintTime();
     const song={...s,duration:Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:songDuration(s)};
     try{
-      const supplied=playbackLyrics.get(s);
-      let resolved;
-      if(typeof supplied==='string'&&parseLrcGroups(supplied).length&&lyricFitsAudio(supplied,song.duration)){
-        resolved={original:supplied,translation:''};
-      }else{
-        const extra=supplied?.original&&parseLrcGroups(supplied.original).length&&lyricFitsAudio(supplied.original,song.duration)?supplied:null;
-        try{resolved=await resolveLyrics(song,isActive);}catch(error){if(!extra)throw error;resolved={};}
-        if(!isActive())return;
-        if(extra&&!resolved.instrumental){
-          if(!resolved.original)resolved={original:extra.original,translation:''};
-          if(!resolved.translation&&extra.translation&&lyricFitsAudio(extra.translation,song.duration)&&lyricTimelinesMatch(resolved.original,extra.translation))resolved={...resolved,translation:extra.translation};
-        }
-      }
+      const resolved=await resolveLyrics(song,isActive);
+      if(!isActive())return;
       lyricTimeline=mergeLyricTimeline(resolved.original,resolved.translation);
       lyricState=resolved.instrumental?'纯音乐 · 请欣赏':lyricTimeline.length?'':'暂无歌词';
     }catch(error){if(!isActive())return;lyricState=error.retryAt?'歌词请求限流，请稍后再试':'歌词暂时加载失败';console.warn('[音乐播放器] 歌词加载失败',error);}
     emitLyricsState();paintTime();
   }
-  const LX_SOURCES={tencent:{code:'tx',id:/^(?=[a-z0-9]*[a-z])[a-z0-9]{14}$/i},netease:{code:'wy',id:/^\d{1,20}$/},kugou:{code:'kg',id:/^[a-f0-9]{32}$/i}};
-  const S01S_URL_API='https://tang.api.s01s.cn/music_open_api.php';
-  const S01S_QUALITIES={auto:{label:'默认',field:'song_play_url'},standard:{label:'标准',field:'song_play_url_standard'},hq:{label:'高音质',field:'song_play_url_hq'},sq:{label:'SQ 无损',field:'song_play_url_sq'},pq:{label:'PQ',field:'song_play_url_pq'}};
-  const SOURCE_UI_NAMES={auto:'自动',joox:'GD·JOOX',netease:'GD·网易云','xhs-netease':'X·网易云','xhs-qq':'X·QQ','lx-tencent':'S·QQ'};
-  const XHS_SOURCES={
-    'xhs-netease':{label:'巡回寺网易云',platform:'netease',path:'NetEaseMusic',setting:'xhsNetease'},
-    'xhs-qq':{label:'巡回寺 QQ',platform:'tencent',path:'QQMusic',setting:'xhsQQ'},
-  };
-  const playbackLyrics=new WeakMap();
-  const s01sQuality=()=>Object.hasOwn(S01S_QUALITIES,settings.s01sQuality)?settings.s01sQuality:'auto';
   function sourceQualityPreference(source){
-    if(source==='lx-tencent')return s01sQuality();
-    // Existing installations share one X preference until a channel is customized.
-    return settings.sourceQualities?.[source]||(XHS_SOURCES[source]?settings.xhsQuality:'');
+    const value=settings.sourceQualities?.[source];
+    return sourceRates.get(source)?.includes(value)?value:'';
   }
-  const lxSourceLabel=()=> 'S01S · QQ';
-  const playbackLabel=song=>song.offline?'离线缓存':audio.dataset?.seleneXhsSource||audio.dataset?.seleneLxSource||(song.customAudio?'手动音源':GD_SOURCE_LABELS[song.source]||'自动');
-  let lxCooldown=null;
-  function checkLxCooldown(){
-    if(lxCooldown?.retryAt>Date.now()){
-      const {message,...details}=lxCooldown;
-      throw Object.assign(Error(`${message}（冷却中）`),details);
+  const playbackLabel=song=>song.offline?'离线缓存':audio.dataset?.seleneChannel||(song.customAudio||song.source==='direct'?'手动音源':'自动');
+  async function resolveManaged(s,source,exclude,owner=null){
+    const qualities={};
+    for(const code of SOURCE_CODES){
+      const preference=playbackQualityChoice(s,code)||sourceQualityPreference(code);
+      if(preference&&sourceRates.get(code)?.includes(preference))qualities[code]=preference;
     }
+    const result=await gatewayRequest('resolve',{source:source==='auto'?'AUTO':source,song:managedTrack(s),qualities,exclude},connection,owner);
+    if(!channelCode(result?.source)||typeof result.quality!=='string'||!/^[a-zA-Z0-9_-]{1,12}$/.test(result.quality)||exclude.includes(result.source)||source!=='auto'&&source!==result.source||!/^https:\/\//i.test(result.url))throw gatewayError('网关未返回有效地址');
+    return result;
   }
-  function lxRetryDeadline(data,headers,now){
-    const timestamp=Number(data?.retryAt);
-    const deadline=timestamp<1e12?timestamp*1000:timestamp;
-    if(Number.isSafeInteger(deadline)&&deadline>now)return deadline;
-    const header=headers.get('Retry-After')?.trim();
-    if(!header)return 0;
-    if(/^\d+$/.test(header)){
-      const retryAt=now+Number(header)*1000;
-      return Number.isSafeInteger(retryAt)&&retryAt>now?retryAt:0;
-    }
-    const headerDate=/[a-z]/i.test(header)?Date.parse(header):NaN;
-    return headerDate>now?headerDate:0;
-  }
-  async function requestLxJson(url,timeout=12000,controller=new ROOT.AbortController()){
-    let timedOut=false;
-    const timer=ROOT.setTimeout(()=>{timedOut=true;controller.abort();},timeout);
-    dataRequestControllers.add(controller);
-    try{
-      const response=await musicApiFetch(url,{method:'GET',cache:'no-store',credentials:'omit',signal:controller.signal});
-      const data=await response.json().catch(error=>{if(controller.signal.aborted)throw error;return null;});
-      return {response,data};
-    }catch(error){
-      if(timedOut)throw Object.assign(Error('S01S 请求超时'),{kind:'timeout'});
-      if(controller.signal.aborted)throw error;
-      throw Error(`S01S 网络请求失败：${error.message||'无法连接服务'}`,{cause:error});
-    }finally{ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);}
-  }
-  function knownLxSongId(song,platform){
-    if(platform==='tencent'){
-      const verified=qqSongMid(song.qqMid);
-      if(verified||song.source!=='tencent')return verified;
-      const savedIds=METING_METADATA_APIS.map(base=>metingLinkId(song.audio,new URL(base),'tencent','url'));
-      const originalId=String(song.id||'').match(/^tencent:([^:]+)(?::|$)/)?.[1];
-      return qqSongMid(song.songmid,song.songMid,song.mid,...savedIds,song.mediaId,originalId===song.title?'':originalId);
-    }
-    const pattern=LX_SOURCES[platform].id;
-    const key=`${platform}:${song.mediaId}`;
-    return song.source===platform&&pattern.test(song.mediaId)&&(song.gdSource===platform||song.id===key||String(song.id||'').startsWith(`${key}:`))?String(song.mediaId):'';
-  }
-  function scoreQqPlaylistHit(item,song){
-    const artist=getSongArtist(song);
-    if(!artistParts(artist).length||!artistMatches(getSongArtist(item),artist)||lyricVersion(item)!==lyricVersion(song)||
-      recordingText(recordingTitle(item))!==recordingText(recordingTitle(song)))return -Infinity;
-    const version=normalizeSongText(song.version),foundVersion=normalizeSongText(item.version);
-    if(version!==foundVersion&&(version&&!lyricVersion({version:song.version})||foundVersion&&!lyricVersion({version:item.version})))return -Infinity;
-    const coverId=track=>METING_METADATA_APIS.map(base=>metingLinkId(track.cover,new URL(base),'tencent','pic')).find(Boolean);
-    const wantedCover=coverId(song),foundCover=coverId(item);
-    if(wantedCover&&foundCover&&wantedCover!==foundCover)return -Infinity;
-    return scorePlaybackHit(item,song)+(wantedCover&&wantedCover===foundCover?250:0);
-  }
-  function scoreS01sHit(item,song){
-    const strict=scorePlaybackHit(item,song);
-    if(Number.isFinite(strict))return strict;
-    // Bilingual display titles are aliases, while singer and version must still agree.
-    return artistParts(getSongArtist(song)).length&&artistMatches(getSongArtist(item),getSongArtist(song))?scoreRecommendationHit(item,song):-Infinity;
-  }
-  // Only race metadata. The winning recording still goes through a single
-  // S01S URL request and a single main audio element.
-  async function* lookupLxCandidates(platform,query,bases,isActive){
-    const pending=new Map(),owner=pendingPlay;
-    const cancel=()=>{for(const {controller} of pending.values())controller.abort();};
-    if(owner)owner.cancelLookup=cancel;
-    let next=0,timer;
-    const launch=base=>{
-      const controller=new ROOT.AbortController();
-      const options={limit:30,isActive,timeout:3500,controller};
-      const request=base?searchMetingSource(platform,query,{...options,bases:[base],suggestions:false}):searchQqSuggestions(query,options);
-      const result=request.then(rows=>({base,rows}),error=>({base,error}));
-      pending.set(base,{controller,result});
-    };
-    try{
-      while(isActive()&&(pending.size||next<bases.length)){
-        if(!pending.size)launch(bases[next++]);
-        const choices=Array.from(pending.values(),item=>item.result);
-        if(next<bases.length)choices.push(new Promise(resolve=>{timer=ROOT.setTimeout(()=>resolve(null),220);}));
-        const response=await Promise.race(choices);
-        ROOT.clearTimeout(timer);
-        if(!isActive())return;
-        if(!response){launch(bases[next++]);continue;}
-        pending.delete(response.base);
-        yield response;
-        if(isActive()&&next<bases.length)launch(bases[next++]);
-      }
-    }finally{
-      ROOT.clearTimeout(timer);cancel();
-      if(owner?.cancelLookup===cancel)delete owner.cancelLookup;
-    }
-  }
-  async function findLxSongId(song,platform,isActive=()=>true,excludedId=''){
-    const known=knownLxSongId(song,platform);if(known&&known!==excludedId)return known;
-    setStatus('正在匹配歌曲…');
-    if(!getSongTitle(song))throw Error('S01S 匹配需要歌曲名');
-    const qqPlaylist=platform==='tencent'&&song.source==='tencent'&&!song.lxSearch;
-    // Preserve v2.10.146 provider preference; a miss still proceeds to the other services.
-    const bases=platform==='tencent'?[...new Set(qqPlaylist?[...METING_COVER_APIS,...METING_METADATA_APIS]:METING_METADATA_APIS)]:[SELENE_METING_API];
-    const timedOutBases=new Set();
-    let match,ambiguousScore=-Infinity,lastError,receivedRows=false,candidateCount=0;
-    const queries=qqPlaylist?recordingQueries(song):[...new Set([...recommendationQueries(song),...recordingQueries(song)])];
-    for(const query of queries){
-      if(!isActive())return '';
-      const remaining=(platform==='tencent'?[...bases,null]:bases).filter(base=>!timedOutBases.has(base));
-      for await(const {base,rows,error} of lookupLxCandidates(platform,query,remaining,isActive)){
-        if(!isActive())return '';
-        if(error){
-          if(error.name==='AbortError')throw error;
-          if(error.kind==='timeout')timedOutBases.add(base);
-          lastError=error;continue;
-        }
-        if(!base&&!rows.length)continue;
-        receivedRows=true;candidateCount+=rows.length;
-        const ranked=rankedPlaybackHits(rows,song,qqPlaylist?scoreQqPlaylistHit:scoreS01sHit);
-        const [candidate,next]=ranked.filter(hit=>hit.item.mediaId!==excludedId);
-        const excluded=excludedId&&ranked.find(hit=>hit.item.mediaId===excludedId);
-        if(qqPlaylist&&candidate&&(candidate.score===next?.score||excluded&&excluded.score>=candidate.score)){
-          ambiguousScore=Math.max(ambiguousScore,candidate.score);
-          continue;
-        }
-        if(candidate&&(!match||candidate.score>match.score))match=candidate;
-        if(match?.score>=1000&&match.score>ambiguousScore)return match.item.mediaId;
-      }
-    }
-    if(!receivedRows&&lastError)throw lastError;
-    if(!candidateCount)throw Error('QQ 搜索服务未返回歌曲候选，S01S 暂时无法匹配 MID');
-    if(!match||match.score<=ambiguousScore)throw Error('S01S 未找到同一录音的可用平台 ID');
-    return match.item.mediaId;
-  }
-  async function playLxSongId(song,platform,songId,isActive){
-    if(!isActive())return null;
-    if(platform!=='tencent'||!qqSongMid(songId))throw Error('S01S 需要有效的 QQ 歌曲 MID');
-    checkLxCooldown();
-    const quality=playbackQualityChoice(song,'lx-tencent')||s01sQuality(),request=new URL(S01S_URL_API);
-    request.search=new URLSearchParams({mid:songId});
-    setStatus('正在获取播放地址…');
-    const {response,data}=await requestLxJson(request,6500);
-    if(!isActive())return null;
-    if(response.status===429||Number(data?.code)===429){
-      const retryAt=lxRetryDeadline(data,response.headers,Date.now()),message='S01S 请求限流';
-      if(retryAt)lxCooldown={message,retryAt,kind:'lx-rate-limit',status:429};
-      throw Object.assign(Error(message),{retryAt,kind:'lx-rate-limit',status:429});
-    }
-    if(!response.ok)throw Error(`S01S 取址失败（HTTP ${response.status}）`);
-    const payload=data?.data&&typeof data.data==='object'?data.data:data;
-    if(!payload||typeof payload!=='object')throw Error('S01S 返回无效取址响应');
-    if(String(payload.song_mid||'')!==songId)throw Error('S01S 返回的歌曲 MID 不匹配');
-    const fields=new Set([quality,'auto','hq','standard','sq','pq']),seen=new Set(),stalls=new Map();
-    let lastError;
-    for(const candidate of fields){
-      if(!isActive())return null;
-      const raw=payload[S01S_QUALITIES[candidate].field];
-      if(typeof raw!=='string'||!raw.trim())continue;
-      let url;try{url=new URL(raw.trim());}catch{continue;}
-      if(!['http:','https:'].includes(url.protocol)||url.username||url.password)continue;
-      if(url.protocol==='http:')url.protocol='https:';
-      // Two cold stalls on the same server are enough for this selection.
-      // Decode errors still try every distinct format, as do other hosts.
-      if(seen.has(url.href)||failedPlaybackUrls.has(url.href)||stalls.get(url.host)>=2)continue;
-      seen.add(url.href);
-      const label=`${lxSourceLabel()} · ${S01S_QUALITIES[candidate].label}`;
-      try{await playUrl(url.href,label,false,{isActive,streamFallback:true,blobRetry:true,expectedDuration:songDuration(song)||Number(payload.song_play_time)||0});}
-      catch(error){
-        if(isNotAllowed(error)||error.name==='AbortError')throw error;
-        if(error.startupTimeout)stalls.set(url.host,(stalls.get(url.host)||0)+1);
-        lastError=error;continue;
-      }
-      if(!isActive())return null;
-      audio.dataset.seleneLxSource=label;
-      if(typeof payload.song_lyric==='string')playbackLyrics.set(song,payload.song_lyric);
-      return {offline:false};
-    }
-    if(lastError)throw lastError;
-    return false;
-  }
-  async function playLxSource(song,platform,isActive){
-    if(!isActive())return null;
-    checkLxCooldown();
-    const known=knownLxSongId(song,platform);
-    const qqPlaylist=platform==='tencent'&&song.source==='tencent'&&!song.lxSearch;
-    const songId=known||await findLxSongId(song,platform,isActive);
-    const played=await playLxSongId(song,platform,songId,isActive);
-    if(played)return platform==='tencent'?{...played,qqMid:songId}:played;
-    if(played===null||!isActive())return null;
-    const unavailable=Error('S01S 没有返回可用播放地址');
-    if(!known||!qqPlaylist)throw unavailable;
-    let replacement;
-    try{replacement=await findLxSongId(song,platform,isActive,known);}
-    catch(error){throw new AggregateError([unavailable,error],`${unavailable.message}；${error.message}`);}
-    const recovered=await playLxSongId(song,platform,replacement,isActive);
-    if(recovered===false)throw unavailable;
-    return recovered?{...recovered,qqMid:replacement}:null;
-  }
-  const xhsCooldown=new Map();
-  async function requestXhs(source,params,isActive){
-    const {label,path}=XHS_SOURCES[source],retryAt=xhsCooldown.get(source);
-    if(!isActive())return null;
-    if(retryAt>Date.now())throw Object.assign(Error(label+' 请求限流'),{retryAt});
-    const url=new URL('https://api.xunhuisi.store/API/'+path+'/Song.php');
-    url.search=new URLSearchParams({type:'json',...params});
-    const controller=new ROOT.AbortController(),owner=pendingPlay,cancel=()=>controller.abort();
-    if(owner)owner.cancelLookup=cancel;
-    dataRequestControllers.add(controller);
-    let timeout=false;
-    const timer=ROOT.setTimeout(()=>{timeout=true;cancel();},8000);
-    try{
-      const response=await fetch(url,{signal:controller.signal,credentials:'omit',cache:'no-store'});
-      const data=await response.json().catch(error=>{if(controller.signal.aborted)throw error;return null;});
-      if(!isActive())return null;
-      const code=Number(data?.code);
-      if(response.status===429||code===429||/限流|请求过于频繁|too many requests/i.test(data?.msg||'')){
-        const now=Date.now(),until=lxRetryDeadline(data,response.headers,now)||now+30000;
-        xhsCooldown.set(source,until);
-        throw Object.assign(Error(label+' 请求限流'),{retryAt:until});
-      }
-      if(!response.ok)throw Error(label+' 请求失败 HTTP '+response.status);
-      if(!data||!Number.isFinite(code))throw Error(label+' 响应格式异常');
-      if(code!==200)throw Object.assign(Error(label+' 未返回可用资源（'+code+'）'),{qualityMiss:[403,404].includes(code)});
-      return data;
-    }catch(error){
-      if(!isActive())return null;
-      if(timeout)throw Error(label+' 请求超时');
-      if(error.name==='TypeError')throw Error(label+' 网络连接失败');
-      throw error;
-    }finally{
-      ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);
-      if(owner?.cancelLookup===cancel)delete owner.cancelLookup;
-    }
-  }
-  // QQ can credit only the lead in both responses. A partial match may be
-  // looked up, but playback still requires the complete LRC artist credit.
-  function xhsLeadMatch(item,song){
-    const wanted=artistParts(getSongArtist(song)),found=artistParts(getSongArtist(item));
-    return wanted.length>1&&found.length===1&&found[0]===wanted[0]&&
-      Number.isFinite(scoreS01sHit({title:getSongTitle(item),artist:getSongArtist(song)},song));
-  }
-  function xhsRecordingMatches(data,song,platform,byId){
-    const {title,singer}=data;
-    if(typeof title!=='string'||!title.trim()||typeof singer!=='string'||!singer.trim())return false;
-    const item={title,artist:singer};
-    if(byId&&!artistParts(getSongArtist(song)).length)return Number.isFinite(scoreRecommendationHit(item,song));
-    if(Number.isFinite(scoreS01sHit(item,song)))return true;
-    if(platform!=='tencent'||!xhsLeadMatch(item,song)||typeof data.lyric!=='string')return false;
-    const credits=data.lyric.match(/^\s*\[ar:\s*([^\]\r\n]+)\]/im)?.[1];
-    return !!credits&&artistMatches(credits,getSongArtist(song));
-  }
-  async function matchXhs(song,source,isActive){
-    const {platform,label}=XHS_SOURCES[source],known=knownLxSongId(song,platform);
-    if(known)return {id:known};
-    if(!artistParts(getSongArtist(song)).length)throw Error(label+' 缺少匹配歌手');
-    for(const name of recordingQueries(song).slice(0,2)){
-      const result=await requestXhs(source,{name,list:20},isActive);
-      if(!result)return null;
-      if(!Array.isArray(result.data))throw Error(label+' 搜索列表无效');
-      const rows=result.data.filter(row=>row&&typeof row.name==='string'&&typeof row.singer==='string');
-      const hit=rankedPlaybackHits(rows,song,scoreS01sHit)[0]?.item||
-        (platform==='tencent'&&rows.find(row=>xhsLeadMatch(row,song)));
-      if(!hit)continue;
-      const id=platform==='tencent'?qqSongMid(hit.mid):String(hit.id||'');
-      if(LX_SOURCES[platform].id.test(id))return {id};
-      const n=Number(hit.index);
-      if(Number.isInteger(n)&&n>=1&&n<=20)return {name,list:20,n};
-    }
-    throw Error(label+' 未找到匹配的录音');
-  }
-  async function playXhs(song,source,isActive){
-    const {label,platform}=XHS_SOURCES[source];
-    setStatus('正在匹配歌曲…');
-    const selection=await matchXhs(song,source,isActive);
-    if(!selection||!isActive())return null;
-    const preference=playbackQualityChoice(song,source)||sourceQualityPreference(source);
-    const qualities=['standard'];
-    if(preference!=='standard')qualities.unshift('high');
-    if(preference==='lossless')qualities.unshift('lossless');
-    const tried=new Set(failedPlaybackUrls);
-    let refreshed=false,lastError;
-    while(qualities.length&&isActive()){
-      const quality=qualities.shift();
+  async function playManaged(s,source,isActive){
+    const exclude=[];
+    while(isActive()&&exclude.length<Math.max(SOURCE_CODES.length,1)){
       setStatus('正在获取播放地址…');
-      let data;
-      try{data=await requestXhs(source,{...selection,quality},isActive);}
-      catch(error){if(!error.qualityMiss)throw error;lastError=error;continue;}
-      if(!data||!isActive())return null;
-      if(typeof data.music_url!=='string'||!data.music_url.trim())continue;
-      if(!xhsRecordingMatches(data,song,platform,selection.id))throw Error(label+' 歌名、歌手或版本不匹配');
-      let url;
-      try{url=new URL(data.music_url);}catch{continue;}
-      if(url.protocol!=='https:'||url.username||url.password||tried.has(url.href))continue;
-      tried.add(url.href);
-      const actual=typeof data.quality==='string'&&data.quality.trim()?data.quality.trim().slice(0,50):'音质未知';
-      const display=label+' · '+actual;
-      try{
-        await playUrl(url.href,display,false,{isActive,streamFallback:true,expectedDuration:songDuration(song)});
-      }catch(error){
-        if(!isActive())return null;
-        if(isNotAllowed(error)||error.pausedAtStart||error.name==='AbortError')throw error;
-        lastError=Error(label+' 音频加载失败');
-        if(!refreshed&&[2,4].includes(error.media?.code)){refreshed=true;qualities.unshift(quality);}
-        continue;
-      }
+      const data=await resolveManaged(s,source,exclude,pendingPlay);
       if(!isActive())return null;
-      audio.dataset.seleneXhsSource=display;
-      const track={offline:false};
-      if(!song.cover&&typeof data.cover==='string'&&/^https:\/\//i.test(data.cover))track.cover=data.cover;
-      if(platform==='tencent'&&selection.id)track.qqMid=selection.id;
-      if(typeof data.lyric==='string'&&data.lyric)playbackLyrics.set(song,{original:data.lyric,translation:typeof data.trans==='string'?data.trans:''});
-      return track;
+      const label=data.source+' · '+data.quality+(/^\d+$/.test(data.quality)?' kbps':'');
+      try{
+        if(failedPlaybackUrls.has(data.url))throw Error('地址不可用');
+        await playUrl(data.url,label,false,{isActive,streamFallback:true,blobRetry:false,expectedDuration:songDuration(s)});
+        if(!isActive())return null;
+        audio.dataset.seleneChannel=label;
+        return {offline:false,audio:''};
+      }catch(e){
+        if(!isActive())return null;
+        if(isNotAllowed(e)||e.pausedAtStart||e.name==='AbortError')throw e;
+        if(source!=='auto')break;
+        exclude.push(data.source);
+      }
     }
-    if(!isActive())return null;
-    throw lastError||Error(label+' 没有可用播放地址');
+    throw gatewayError('音频加载失败，请重试或切换渠道');
   }
   let pendingPlay=null;
   // One source generation, independent of playRequest (pause increments that too).
@@ -3591,12 +2743,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   function play(s,recovering=false,{companionPick=false,retryOnFailure=false,resumeSaved=false}={}){
     if(isVideoEntry(s))return;
-    if(s.source==='tencent'&&s.lxSearch&&!settings.xhsQQ&&!settings.lxMusicEnabled&&!playbackSources.has(s)){
-      setStatus('播放 QQ 搜索结果需要启用巡回寺 QQ 或 S01S',true);
-      return;
-    }
     bilibiliPlayer.close();
-    const key=JSON.stringify([s.source,s.mediaId||s.id,s.title,s.artist,s.version,s.customAudio,playbackSourceChoice(s),playbackSources.get(s)?.quality,s01sQuality(),settings.sourceQualities,settings.xhsNetease,settings.xhsQQ]);
+    const key=JSON.stringify([s.source,s.mediaId||s.id,s.title,s.artist,s.version,s.customAudio,playbackSourceChoice(s),playbackSources.get(s)?.quality,settings.sourceQualities]);
     if(!recovering&&pendingPlay?.key===key&&pendingPlay.request===playRequest&&playbackWanted)return pendingPlay.promise;
     checkpointPlayback(true);
     invalidateBeatMap();
@@ -3608,87 +2756,27 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function performPlay(s,recovering,companionPick,retryOnFailure,request=++playRequest){
     const selectedSource=playbackSourceChoice(s);
-    const gdQuality=GD_SOURCES.includes(selectedSource)?playbackQualityChoice(s,selectedSource):'';
-    const preferredBitrates=gdQuality?{[selectedSource]:gdQuality}:settings.sourceQualities;
-    const requestedLx=selectedSource.startsWith('lx-')?selectedSource.slice(3):'';
-    const fallbackSource=requestedLx?'auto':selectedSource;
-    let lxRetryAt=0,lxRateLimited=false;
-    if(audio.dataset){delete audio.dataset.seleneLxSource;delete audio.dataset.seleneXhsSource;}
-    playbackLyrics.delete(s);
+    if(audio.dataset)delete audio.dataset.seleneChannel;
     cancelPlaybackProbe?.();if(!recovering){playbackRecoveryCount=0;playbackBlobRetryUsed=false;failedPlaybackUrls.clear();}applyAudioSessionMode();pauseKeepAliveForTrack();primeAudioFromGesture();
     const isActive=()=>!disposed&&playbackWanted&&request===playRequest;pendingPlaybackSelection=true;playbackWanted=true;playbackPhase='loading';if(!audioPriming)audio.pause();applyAudioSessionMode();show(s,s.source==='direct'?'MP3 直链歌曲':'正在准备播放…');updatePlayButton();paintTime();
     if(!isActive())return;let lastError,played=null;
-    const noteFailure=error=>{
-      if(isNotAllowed(error)||error.pausedAtStart||error.name==='AbortError')throw error;
-      const retryAt=Math.max(lastError?.retryAt||0,error.retryAt||0);
-      lastError=lastError?Object.assign(new AggregateError([lastError,error],`${mediaDetail(lastError)}；${mediaDetail(error)}`),{retryAt}):error;
-    };
-    const tryXhs=async source=>{
-      try{return await playXhs(s,source,isActive);}
-      catch(error){noteFailure(error);return null;}
-    };
-    const tryLx=async platform=>{
-      setStatus('正在准备播放…');
-      try{return await playLxSource(s,platform,isActive);}
-      catch(error){
-        if(error.kind==='lx-blocked'||error.kind==='lx-rate-limit')lxRetryAt=error.retryAt;
-        lxRateLimited=error.kind==='lx-rate-limit'||error.status===429;
-        noteFailure(error);return null;
-      }
-    };
     try{
-      const requestedXhs=selectedSource.startsWith('xhs-');
-      if(requestedXhs)played=await tryXhs(selectedSource);
-      else if(requestedLx)played=await tryLx(requestedLx);
-      if(!isActive())return;
-      if(!played&&!requestedXhs){
-        if(!recovering&&!gdQuality){setStatus('正在检查离线缓存…');played=await playOfflineSong(s,isActive);}
+      if(selectedSource==='auto'){
+        if(!recovering){setStatus('正在检查离线缓存…');played=await playOfflineSong(s,isActive);}
         if(!isActive())return;
-        if(!played&&!gdQuality&&s.customAudio&&!failedPlaybackUrls.has(s.customAudio)){
+        const custom=s.customAudio||(s.source==='direct'?s.audio:'');
+        if(!played&&custom&&!failedPlaybackUrls.has(custom)){
           setStatus('正在验证手动音源…');
-          try{await playUrl(s.customAudio,'手动音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true});played={...s,audio:s.customAudio,offline:false};}
-          catch(error){noteFailure(error);}
-        }
-        if(!isActive())return;
-        const autoLx=!requestedLx&&selectedSource==='auto'&&settings.lxMusicEnabled;
-        const useSavedAudio=s.source==='direct'||fallbackSource===s.source||fallbackSource==='auto'&&['tencent','netease','kugou'].includes(s.source);
-        const trySaved=async()=>{
-          if(!played&&!gdQuality&&!preferredBitrates?.[s.source]&&isActive()&&useSavedAudio&&!failedPlaybackUrls.has(s.audio)&&/^https?:\/\//i.test(String(s?.audio||''))&&s.audio!==s.customAudio){
-            setStatus('正在验证已保存音源…');
-            try{await playUrl(s.audio,'已保存音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true,expectedDuration:s.source==='direct'?0:songDuration(s)});played={...s,offline:false};}
-            catch(error){noteFailure(error);console.warn('[音乐播放器] 已保存音源播放失败，切换备用源',error);}
-          }
-        };
-        const deferSaved=selectedSource==='auto'&&['tencent','kugou'].includes(s.source);
-        if(!deferSaved)await trySaved();
-        if(!isActive())return;
-        if(!played&&s.source!=='direct'){
-          let gdRetryAt=0;
-          const tryGd=async sources=>{
-            try{return await gdFallback(s,0,isActive,failedPlaybackUrls,sources,()=>setStatus('正在获取播放地址…'),fallbackSource==='auto',preferredBitrates);}
-            catch(error){gdRetryAt=error.retryAt||0;noteFailure(error);return null;}
-          };
-          const sources=playbackSourceOrder(fallbackSource);
-          const autoXhs=selectedSource==='auto'&&(settings.xhsNetease||settings.xhsQQ);
-          if(autoLx||autoXhs||deferSaved){
-            const [primary,...remaining]=sources;
-            played=await tryGd([primary]);
-            if(!played&&autoXhs&&settings.xhsNetease&&isActive())played=await tryXhs('xhs-netease');
-            if(!played&&autoXhs&&settings.xhsQQ&&isActive())played=await tryXhs('xhs-qq');
-            if(!played&&autoLx&&isActive()&&settings.lxMusicEnabled)played=await tryLx('tencent');
-            if(!played&&deferSaved)await trySaved();
-            if(!played&&isActive()&&Date.now()>=gdRetryAt&&remaining.length)played=await tryGd(remaining);
-          }else played=await tryGd(sources);
+          try{await playUrl(custom,'手动音源',false,{isActive,streamFallback:s.source!=='direct',blobRetry:true});played={...s,audio:custom,offline:false};}
+          catch(e){if(isNotAllowed(e)||e.pausedAtStart||e.name==='AbortError')throw e;lastError=e;}
         }
       }
+      if(!isActive())return;
+      if(!played&&s.source!=='direct')played=await playManaged(s,selectedSource,isActive);
+      if(!isActive())return;
       if(played){
         if(!isActive())return;
         pendingPlaybackSelection=false;Object.assign(s,played);if(Number.isFinite(audio.duration)&&audio.duration>0)s.duration=audio.duration;
-        const savedSong=playlistPlaybackOrigins.get(s)||s;
-        if(settings.favorites?.includes(savedSong)||(settings.playlists||[]).some(playlist=>playlist.songs?.includes(savedSong))){
-          if(played.qqMid)savedSong.qqMid=played.qqMid;
-          if(savedSong===s||played.qqMid)save();
-        }
         // Apply the last seek only to the confirmed candidate, before publishing playing.
         const resumed=recordPlaybackStart(s,pendingPlay?.request===request?pendingPlay.seek:undefined);
         if(!isActive())return;
@@ -3701,19 +2789,18 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         return true;
       }
       lastError=lastError||Error('没有找到可播放音源');
-    }catch(error){if(!isActive())return;if(isNotAllowed(error)||error.pausedAtStart){if(error.track)Object.assign(s,error.track);pendingPlaybackSelection=false;playbackWanted=false;playbackPhase='idle';resetLyrics(error.pausedAtStart?'已暂停':'请再次点击播放');updatePlayButton();paintTime();show(s);notifyPlaybackBlocked(error);return;}lastError=error;console.warn('[音乐播放器] 音源播放失败',error);}
+    }catch(error){if(!isActive())return;if(isNotAllowed(error)||error.pausedAtStart){if(error.track)Object.assign(s,error.track);pendingPlaybackSelection=false;playbackWanted=false;playbackPhase='idle';resetLyrics(error.pausedAtStart?'已暂停':'请再次点击播放');updatePlayButton();paintTime();show(s);notifyPlaybackBlocked(error);return;}lastError=error;}
     if(!isActive())return;
-    if(retryOnFailure&&!lxRateLimited&&!(lastError?.retryAt>Date.now())&&lastError?.name!=='AbortError'){
+    if(retryOnFailure&&!lastError?.gateway&&!(lastError?.retryAt>Date.now())&&lastError?.name!=='AbortError'){
       setStatus('暂未开始播放，正在重试当前歌曲…');
       await new Promise(resolve=>ROOT.setTimeout(resolve,800));
       if(isActive())return performPlay(s,false,companionPick,false,request);
       return;
     }
-    console.warn('[音乐播放器] 本轮播放失败',{request,song:{title:s.title,artist:s.artist,source:s.source,mediaId:s.mediaId},error:lastError});
+    console.warn('[音乐播放器] 本轮播放失败',{request,name:lastError?.name});
     clearFailedPlayback();
-    const detail=lastError?.retryAt>Date.now()?'请求频繁，请稍后重试':
-      /^S01S 未找到同一录音/.test(lastError?.message)?'未找到同一录音，请切换音源':'暂时无法播放，请重试或切换音源';
-    setStatus(detail,true,lxRetryAt);
+    const detail=lastError?.gateway?lastError.message:'暂时无法播放，请重试或切换音源';
+    setStatus(detail,true,lastError?.retryAt||0);
     if(lastError?.retryAt){
       const alreadyWarned=Date.now()<playbackLimitWarningUntil;
       playbackLimitWarningUntil=Math.max(playbackLimitWarningUntil,lastError.retryAt);
@@ -3865,7 +2952,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   function bindWorldRecommendations(el){
     const button=el.querySelector('[data-a="world-rec"]');if(button)button.onclick=event=>{event.preventDefault();event.stopPropagation();readWorldRecommendations();};
   }
-  const PLAYLIST_SOURCE_LABELS={netease:'网易云音乐',tencent:'QQ 音乐',kugou:'酷狗音乐'},PLAYLIST_IMPORT_LIMIT=1000;
+  const PLAYLIST_SOURCE_LABELS={netease:'N',tencent:'Q',kugou:'K'},PLAYLIST_IMPORT_LIMIT=1000;
   function favoritePlaylist(){settings.favorites=settings.favorites||[];return{id:'selene-favorites',name:'收藏歌单',songs:settings.favorites,isFavorites:true};}
   function playlistCatalog(){settings.playlists=settings.playlists||[];return[favoritePlaylist(),...settings.playlists];}
   function createPlaylist(name){
@@ -4050,7 +3137,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     throw Error('没有识别到有效的歌单链接，请粘贴平台分享文案或 https 链接');
   }
   function playlistLinkInfo(link){
-    const u=new URL(playlistInputUrl(link)),host=u.hostname.toLowerCase(),source=/(?:music\.163\.com|163cn\.tv)$/.test(host)?'netease':/(^|\.)qq\.com$/.test(host)?'tencent':/(^|\.)kugou\.com$/.test(host)?'kugou':'';
+    const u=new URL(playlistInputUrl(link)),host=u.hostname.toLowerCase(),source=/(?:^|\.)(?:music\.163\.com|163cn\.tv)$/.test(host)?'netease':/(^|\.)qq\.com$/.test(host)?'tencent':/(^|\.)kugou\.com$/.test(host)?'kugou':'';
     const hashQuery=u.hash.includes('?')?new URLSearchParams(u.hash.slice(u.hash.indexOf('?')+1)):new URLSearchParams(),pathId=`${u.pathname}${u.hash}`.match(/(?:playlist|detail|songlist|plist\/list)\/(?:gcid_)?([\w-]+)/i)?.[1];
     const rawId=u.searchParams.get('id')||u.searchParams.get('disstid')||u.searchParams.get('dissid')||u.searchParams.get('playlist')||u.searchParams.get('global_specialid')||u.searchParams.get('specialid')||u.searchParams.get('global_collection_id')||hashQuery.get('id')||hashQuery.get('disstid')||hashQuery.get('dissid')||hashQuery.get('playlist')||pathId||'';
     const id=String(rawId).replace(/^(?:collection_|gcid_)/i,'');return{u,source,rawId,id,sourceLabel:PLAYLIST_SOURCE_LABELS[source]||''};
@@ -4062,24 +3149,18 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(wantedSource==='kugou'){const raw=source.match(/(?:global_specialid|global_collection_id|specialid)\s*[=:"']+\s*((?:collection_|gcid_)?[\w-]+)/i)?.[1];if(raw&&!/^-?2147483648$/.test(raw))return`https://activity.kugou.com/share/?global_specialid=${encodeURIComponent(raw)}`;}
     return'';
   }
-  function cleanResolvedPlaylistTitle(value){return String(value||'').replace(/\s*[-–—]\s*歌单(?:\s*[-–—].*)?$/i,'').trim();}
-  function playlistSameOriginHeaders(){try{return context()?.getRequestHeaders?.()||ROOT.getRequestHeaders?.()||{};}catch{return{};}}
-  async function fetchPlaylistPage(target,options={},timeout=15000){const local=/^\//.test(String(target)),controller=typeof ROOT.AbortController==='function'?new ROOT.AbortController():null,timer=controller?ROOT.setTimeout(()=>controller.abort(),timeout):0;try{return await fetch(target,{cache:'no-store',credentials:local?'same-origin':'omit',headers:local?playlistSameOriginHeaders():undefined,...options,...(controller?{signal:controller.signal}:{})});}finally{if(timer)ROOT.clearTimeout(timer);}}
   async function resolvePlaylistShareLink(link){
-    const original=playlistLinkInfo(link).u,source=playlistShareSource(original);if(!source)return{url:original.href,title:''};const sourceLabel=PLAYLIST_SOURCE_LABELS[source]||'音乐平台';
-    setStatus(`正在解析${sourceLabel}分享短链…`);const errors=[];
-    const resolver=new URL('https://api.urlresolver.com/resolve');resolver.searchParams.set('url',original.href);
-    for(const target of[resolver.href,`/proxy/${resolver.href}`])try{const response=await fetchPlaylistPage(target),body=await response.text();if(!response.ok)throw Error(`HTTP ${response.status}`);let data={};try{data=JSON.parse(body)||{};}catch{}const resolved=playlistUrlFromText([data.resolved_url,...(Array.isArray(data.intermediate_urls)?data.intermediate_urls:[]),body].join('\n'),source);if(resolved)return{url:resolved,title:cleanResolvedPlaylistTitle(data.title)};throw Error('展开结果没有歌单 ID');}catch(error){errors.push(error);console.warn(`[音乐播放器] ${sourceLabel}短链展开服务失败：${target}`,error);}
-    const candidates=[original.href,`/proxy/${original.href}`];
-    for(const target of candidates)try{
-      const response=await fetchPlaylistPage(target,{method:'GET',redirect:'follow'}),body=await response.text();
-      if(!response.ok)throw Error(`HTTP ${response.status}`);
-      const direct=target===original.href?response.url:'',resolved=playlistUrlFromText(`${direct}\n${body}`,source);
-      if(resolved)return{url:resolved,title:''};
-      if(direct&&direct!==original.href){const info=playlistLinkInfo(direct);if(info.source===source&&info.id)return{url:direct,title:''};}
-      throw Error('跳转页面里没有找到歌单 ID');
-    }catch(error){errors.push(error);console.warn(`[音乐播放器] ${sourceLabel}分享短链解析失败：${target}`,error);}
-    const useful=errors.find(error=>!/HTTP 401|HTTP 404|Failed to fetch/i.test(error?.message||''))||errors[0];throw Error(`${sourceLabel}分享短链解析失败：${useful?.name==='AbortError'?'请求超时':useful?.message||'链接已失效'}。已自动尝试短链服务和 SillyTavern 代理。`);
+    const original=playlistLinkInfo(link).u,source=playlistShareSource(original);
+    if(!source)return {url:original.href,title:''};
+    if(original.protocol==='https:'&&!original.username&&!original.password&&!original.port){
+      const controller=new ROOT.AbortController(),timer=ROOT.setTimeout(()=>controller.abort(),8000);
+      try{
+        const response=await ROOT.fetch(original.href,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+        const url=playlistUrlFromText(response.url,source);
+        if(url)return {url,title:''};
+      }catch{}finally{ROOT.clearTimeout(timer);}
+    }
+    throw Error('短链接无法展开，请在浏览器打开后复制含歌单 ID 的完整链接');
   }
   function playlistMatchesImport(item,source,id){if(!item)return false;if(item.importSource===source&&String(item.importSourceId||'')===String(id))return true;for(const link of[item.importUrl,item.importShareUrl])try{const info=playlistLinkInfo(link||'');if(info.source===source&&String(info.id||'')===String(id))return true;}catch{}return false;}
   function qqPlaylistTitle(value){
@@ -4093,21 +3174,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const labeled=text.match(/(?:^|[\n【])\s*分享(?:了)?\s*歌单\s*[：:]\s*([^\r\n】]+)/);
     return qqPlaylistTitle((quoted?.[1]||labeled?.[1]||'').replace(/\s*(?:[（(]来自\s*QQ\s*音乐[）)]|@\s*QQ\s*音乐)\s*$/i,''));
   }
-  async function fetchQqPlaylistTitle(id){
-    if(!/^\d+$/.test(id))return'';
-    const url=`https://y.qq.com/n/ryqq_v2/playlist/${id}`;
-    try{
-      const response=await fetchPlaylistPage(`/proxy/${url}`,{},4000);
-      if(!response.ok)return'';
-      const page=DOC.createElement('template');
-      page.innerHTML=await response.text();
-      const meta=property=>page.content.querySelector(`meta[property="og:${property}"]`)?.content;
-      return meta('type')==='music.playlist'&&meta('url')===url?qqPlaylistTitle(meta('title')):'';
-    }catch{return'';}
-  }
   function canNameQqPlaylist(playlist,id){
     if(!playlist)return true;
-    return !playlist.importNameEdited&&(playlist.name==='QQ 音乐歌单'||playlist.name===`QQ 音乐歌单 ${id}`);
+    return !playlist.importNameEdited&&(playlist.name==='Q歌单'||playlist.name==='QQ 音乐歌单'||playlist.name===`QQ 音乐歌单 ${id}`);
   }
   function neteasePlaylistTitle(value){
     if(typeof value!=='string')return '';
@@ -4121,28 +3190,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   function canNameNeteasePlaylist(playlist,id){
     if(!playlist)return true;
-    return !playlist.importNameEdited&&(playlist.name==='网易云音乐歌单'||playlist.name===`网易云音乐歌单 ${id}`);
+    return !playlist.importNameEdited&&(playlist.name==='N歌单'||playlist.name==='网易云音乐歌单'||playlist.name===`网易云音乐歌单 ${id}`);
   }
-  async function fetchNeteasePlaylistTitle(id){
-    if(!/^\d+$/.test(id))return '';
-    try{
-      const response=await fetchPlaylistPage(`/proxy/https://music.163.com/api/playlist/detail?id=${id}`,{},4000);
-      if(!response.ok)return '';
-      const data=await response.json(),playlist=data?.playlist||data?.result;
-      return Number(data?.code)===200&&String(playlist?.id)===id?neteasePlaylistTitle(playlist.name):'';
-    }catch{return '';}
-  }
-  function playlistSongsFromRows(rows,source,api){
+  function playlistSongsFromRows(rows,source){
     const songs=[],known=new Set();
     for(const x of(rows||[]).slice(0,PLAYLIST_IMPORT_LIMIT)){
       if(!x||typeof x!=='object')continue;
-      const title=getSongTitle(x),artist=getSongArtist(x),audio=getResponseUrl(x.url);
-      let mediaId=source==='tencent'?metingPlaybackId(x,api,source):String(x.mediaId||'');
-      if(source!=='tencent'&&!mediaId)try{const url=new URL(audio);if(!url.searchParams.has('server')||url.searchParams.get('server')===source)mediaId=url.searchParams.get('id')||'';}catch{}
-      if(source==='tencent'&&!mediaId){
-        const songId=[x.songid,x.mediaId,x.id].find(value=>/^\d+$/.test(String(value??'')));
-        if(songId!=null)mediaId=String(songId);
-      }else if(!mediaId&&x.id!=null)mediaId=String(x.id);
+      const title=getSongTitle(x),artist=getSongArtist(x),audio='';
+      const mediaId=String(x.id||'');
       const song={id:`${source}:${mediaId||title}:${artist}`,mediaId,title,artist,album:getSongAlbum(x),version:String(x.version||''),duration:songDuration(x),cover:x.pic||x.cover||'',audio,source};
       const key=mediaId||`${offlineKey(song)}:${lyricVersion(song)}`;
       if(title&&!known.has(key)){songs.push(strip(song));known.add(key);}
@@ -4150,34 +3205,29 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return songs;
   }
   async function promptPlaylistImport(){
-    const link=await selenePrompt({title:'导入平台歌单',note:'支持网易云、QQ 音乐或酷狗的分享文案与链接。',placeholder:'粘贴歌单链接或分享文案',confirmText:'导入'});
+    const link=await selenePrompt({title:'导入平台歌单',note:'支持 N、Q 或 K 的分享文案与链接。',placeholder:'粘贴歌单链接或分享文案',confirmText:'导入'});
     if(link&&link.trim())void importPlaylist(link.trim());
   }
   async function importPlaylist(link){
     try{
       const sharedUrl=playlistInputUrl(link),resolved=await resolvePlaylistShareLink(link);
       const {u,source,rawId,id,sourceLabel}=playlistLinkInfo(resolved.url);
-      if(!source||!id)throw Error('仅支持网易云、QQ 音乐或酷狗歌单链接');
+      if(!source||!id)throw Error('仅支持 N、Q 或 K 歌单链接');
       setStatus(`正在识别并导入${sourceLabel}歌单…`);
       const ids=source==='kugou'?[...new Set([rawId,id,`gcid_${id}`].filter(Boolean))]:[id];
-      let rows=null,playlistApi,lastError=null;
-      outer:for(const playlistId of ids)for(const base of METING_COVER_APIS)try{
-        const api=new URL(base);api.searchParams.set('server',source);api.searchParams.set('type','playlist');api.searchParams.set('id',playlistId);
-        const r=await fetch(api);if(!r.ok)throw Error(`接口返回 ${r.status}`);
-        const data=await r.json();if(!Array.isArray(data)||!data.length)throw Error('接口没有返回歌曲');
-        rows=data;playlistApi=api;break outer;
-      }catch(error){lastError=error;console.warn(`[音乐播放器] 歌单接口失败，尝试备用接口：${base}`,error);}
-      if(!rows)throw Error(`歌单读取失败：${lastError?.message||'所有接口均不可用'}${source==='netease'?'；如果这是私人歌单，请先在网易云设为公开':''}`);
+      let rows,lastError;
+      for(const playlistId of ids)try{
+        const data=await gatewayRequest('playlist',{platform:sourceLabel,id:playlistId});
+        if(!Array.isArray(data)||!data.length)throw Error('没有返回歌曲');
+        rows=data;break;
+      }catch(error){lastError=error;if(error.retryAt)break;}
+      if(!rows)throw Error('歌单读取失败：'+(lastError?.message||'请检查链接'));
       let title=resolved.title;
       if(source==='tencent'){
         title=qqPlaylistTitleFromShare(link)||qqPlaylistTitle(title);
-        const existing=settings.playlists?.find(item=>playlistMatchesImport(item,source,id));
-        if(!title&&canNameQqPlaylist(existing,id))title=await fetchQqPlaylistTitle(id);
       }
       if(source==='netease'){
         title=neteasePlaylistTitleFromShare(link)||neteasePlaylistTitle(title);
-        const existing=settings.playlists?.find(item=>playlistMatchesImport(item,source,id));
-        if(!title&&canNameNeteasePlaylist(existing,id))title=await fetchNeteasePlaylistTitle(id);
       }
       settings.playlists=settings.playlists||[];const matches=settings.playlists.filter(item=>playlistMatchesImport(item,source,id));
       let playlist=matches[0],created=false,duplicates=Math.max(0,matches.length-1);
@@ -4189,7 +3239,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(playlist)playlist.name=name;
         else{playlist={id:`playlist-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,name,songs:[],createdAt:Date.now()};settings.playlists.unshift(playlist);created=true;}
       }
-      const previous=Array.isArray(playlist.songs)?playlist.songs:[],fresh=playlistSongsFromRows(rows,source,playlistApi);
+      const previous=Array.isArray(playlist.songs)?playlist.songs:[],fresh=playlistSongsFromRows(rows,source);
       const nameKey=song=>`${offlineKey(song)}:${lyricVersion(song)}`,trackKey=song=>song.source===source&&song.mediaId&&song.mediaId!==song.id?`id:${song.mediaId}`:nameKey(song);
       const previousKeys=new Set(previous.map(trackKey)),freshKeys=new Set(fresh.map(trackKey)),added=fresh.filter(song=>!previousKeys.has(trackKey(song))).length,removed=previous.filter(song=>!freshKeys.has(trackKey(song))).length;
       const manualSongs=[...new Set([...matches.flatMap(item=>item.songs||[]),...previous])].filter(song=>song.customAudio),manualSources=new Map(manualSongs.map(song=>[trackKey(song),song.customAudio]));
@@ -4729,20 +3779,14 @@ ${latest.slice(-1500)}
   }
   function rankCompanionResults(rows,choice,before=''){const titleKey=normalizeSongText(choice?.title),artistKey=normalizeSongText(choice?.artist);if(!titleKey)return[];return(rows||[]).map(song=>{const title=normalizeSongText(song.title),artist=normalizeSongText(song.artist),titleScore=title===titleKey?12:title.startsWith(titleKey)||titleKey.startsWith(title)?7:0,artistScore=!artistKey?0:artist===artistKey?8:artist.includes(artistKey)||artistKey.includes(artist)?4:0;return{song,titleScore,artistScore,score:titleScore+artistScore-(before&&offlineKey(song)===before?20:0)};}).filter(item=>item.titleScore>0&&(!artistKey||item.artistScore>0)).sort((a,b)=>b.score-a.score);}
   async function searchCompanionChoice(choice,{isActive=()=>!disposed}={}){
-    const selected=GD_SOURCES.includes(settings.searchSource)?settings.searchSource:'auto',sources=selected==='auto'?GD_SOURCES:[selected];
-    const before=current?offlineKey(current):'';let lastError,received=false;
+    const source=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    const before=current?offlineKey(current):'';
     for(const word of [`${choice.title} ${choice.artist}`,choice.title]){
-      for(const source of sources){
-        if(!isActive())return null;
-        try{
-          const rows=await searchSource(source,word);if(!isActive())return null;
-          received=true;
-          const song=rankCompanionResults(querySongHits(rows,word,choice),choice,before)[0]?.song;
-          if(song)return song;
-        }catch(error){lastError=error;if(error.retryAt)throw error;}
-      }
+      if(!isActive())return null;
+      const rows=await searchSource(source,word);if(!isActive())return null;
+      const song=rankCompanionResults(querySongHits(rows,word,choice),choice,before)[0]?.song;
+      if(song)return song;
     }
-    if(!received&&lastError)throw lastError;
     return null;
   }
   let companionPickToast=null,companionPickToastTimer=0;
@@ -5331,10 +4375,10 @@ ${latest.slice(-1500)}
   function maybeAutoCompanion(song,alreadyReplied=false){if(!song)return;const key=offlineKey(song);if(key!==companionAutoSongKey){companionAutoSongKey=key;companionAutoCount=0;companionMidSongDone=false;}if(alreadyReplied){companionMidSongDone=true;companionAutoCount=Math.max(companionAutoCount,2);return;}if(!settings.companionAutoSong||settings.companionQuiet||companionAutoCount>=Math.max(1,Math.min(2,Number(settings.companionAutoLimit)||1)))return;companionAutoCount++;ROOT.setTimeout(()=>automaticCompanionReaction(`刚刚开始播放《${song.title||'这首歌'}》${song.artist?`，歌手是 ${song.artist}`:''}。请自然地说一句此刻想对用户说的话。`),900);}
   function maybeMidSongCompanion(){if(!settings.companionDuoMode||!settings.companionAutoSong||settings.companionQuiet||companionMidSongDone||companionBusy||companionAutoCount>=Math.max(1,Math.min(2,Number(settings.companionAutoLimit)||1)))return;const duration=Number(audio.duration),now=Number(audio.currentTime);if(!Number.isFinite(duration)||duration<40||now/duration<.52)return;companionMidSongDone=true;companionAutoCount++;automaticCompanionReaction(`歌曲已经听到一半，当前歌词是“${String(currentLyricWords||'').slice(0,260)}”。请简短说一句此刻的反应；可以建议再听一次或换歌，但不要替用户操作。`);}
   async function clearPlayerCaches(){
-    stopPlayback({release:true});++searchRequest;dataCacheGeneration++;
+    stopPlayback({release:true});++searchRequest;
     resultCoverObserver?.disconnect();resultCoverObserver=null;
     for(const controller of dataRequestControllers)controller.abort();dataRequestControllers.clear();
-    gdResponses.clear();gdRequests.clear();lyricCache.clear();lyricRequests.clear();coverResponses.clear();coverRequests.clear();failedPlaybackUrls.clear();playbackBlobRetryUsed=false;
+    failedPlaybackUrls.clear();playbackBlobRetryUsed=false;
     delete settings.bilibiliSearchMetadata;
     if(audioSession)try{audioSession.type='auto';applyAudioSessionMode();}catch{}
     const songs=[current,...queue,...results,...(settings.favorites||[]),...(settings.playlists||[]).flatMap(playlist=>playlist.songs||[])];
@@ -5362,38 +4406,75 @@ ${latest.slice(-1500)}
     updatePlayMode();updateLyricsLock();updateQuickLyricsButton(host);applyPlayerVisibility(true);paintTime();save();
     toast('success','已恢复播放器默认设置，收藏、歌单、离线歌曲与陪听设置已保留');
   }
+  function drawGatewaySettings(f){
+    const address=f.querySelector('[data-gateway-base]'),code=f.querySelector('[data-gateway-code]');
+    const status=f.querySelector('[data-gateway-status]'),button=f.querySelector('[data-gateway-connect]');
+    address.value=connection?.base||'';
+    status.textContent=connection?'已保存授权 · '+(SOURCE_CODES.join(' / ')||'暂无可用渠道'):'未激活 · 请向管理员申请一次性激活码';
+    button.textContent=connection?'连接 / 刷新渠道':'激活网关';
+    f.elements.searchSource.innerHTML='<option value="auto">自动</option>'+SOURCE_CODES.map(id=>'<option>'+id+'</option>').join('');
+    f.elements.searchSource.value=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    const rows=f.querySelector('[data-channel-rows]');
+    rows.replaceChildren();
+    for(const id of SOURCE_CODES){
+      const line=DOC.createElement('div');line.className='source-setting';
+      const label=DOC.createElement('label'),select=DOC.createElement('select');
+      label.textContent=id;label.htmlFor=select.id=ID+'-quality-'+id;
+      select.name='quality-'+id;select.dataset.sourceQuality=id;
+      for(const [value,text] of sourceQualityOptions(id)){
+        const option=DOC.createElement('option');option.value=value;option.textContent=text;select.append(option);
+      }
+      select.value=sourceQualityPreference(id);line.append(label,select);rows.append(line);
+    }
+    button.onclick=async()=>{
+      button.disabled=true;status.textContent='正在验证…';
+      try{
+        const base=gatewayOrigin(address.value.trim()),activation=code.value.trim();
+        if(!activation&&base!==connection?.base)throw gatewayError('更换网关需要新的激活码');
+        const next=activation?{base,...await gatewayRequest('activate',{code:activation},{base})}:{...connection,...await gatewayRequest('catalog',{},connection)};
+        if(disposed)return;
+        if(!/^[A-Za-z0-9_-]{43}$/.test(next.credential))throw gatewayError('授权响应异常');
+        updateCatalog(next.sources);
+        for(const controller of dataRequestControllers)controller.abort();
+        connection={base,credential:next.credential,expires:next.expires,sources:next.sources};code.value='';
+        drawGatewaySettings(f);emitPlaybackOptionsState();
+        try{ROOT.localStorage.setItem(GATEWAY_KEY,JSON.stringify(connection));}catch{status.textContent='本次已激活，但浏览器不允许保存授权';}
+      }catch(error){status.textContent=error.message;}
+      finally{button.disabled=false;}
+    };
+  }
   function settingsDialog(){
     const host=DOC.getElementById(ID);if(!host)return;
     let f=host.querySelector('.settings-panel');
     if(f&&f.style.display!=='none'){f.style.display='none';host.removeAttribute('data-storybook-settings-open');return;}
     closeSkinMenu(host);
     if(!f){
-      const sourceRows=[...GD_SOURCES,...Object.keys(XHS_SOURCES),'lx-tencent'].map(source=>{
-        const label=SOURCE_UI_NAMES[source],toggle=XHS_SOURCES[source]?.setting||(source==='lx-tencent'?'lxMusicEnabled':'');
-        const options=sourceQualityOptions(source).map(([value,text])=>`<option value="${value}">${esc(text)}</option>`).join('');
-        return `<div class="source-setting">
-          <label for="${ID}-quality-${source}">${label}</label>
-          <select id="${ID}-quality-${source}" name="${source==='lx-tencent'?'s01sQuality':source+'Quality'}" data-source-quality="${source}" aria-label="${label} 优先音质">${options}</select>
-          ${toggle?`<input type="checkbox" name="${toggle}" aria-label="启用 ${label}">`:'<small>常开</small>'}
-        </div>`;
-      }).join('');
       const musicboxAsset=(file)=>{const base=new URL(ROOT.__SELENE_MUSICBOX_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/musicbox/');const url=new URL(file+'.gif',base);url.search=base.search;return esc(url.href);};
       const mintAsset=(file)=>{const base=new URL(ROOT.__SELENE_MINT_ASSET_BASE__||'https://cdn.jsdelivr.net/gh/soso454u/-@main/mint-keys/');const url=new URL(file+'.gif',base);url.search=base.search;return esc(url.href);};
       host.insertAdjacentHTML('beforeend',`<form class="settings-panel" style="position:absolute;inset:45px 0 0;overflow:auto">
         <div class="settings-heading"><h3><span class="selene-settings-label">播放器设置</span><span class="selene-winter-settings-label">设置中心</span><small data-player-version>v${VERSION}</small></h3><button type="button" data-x aria-label="关闭设置">×</button></div>
         <div class="set-grid">
           <details class="set-card settings-group" open>
+            <summary>音乐网关</summary>
+            <div class="setting-field">
+              <label class="setting-field"><span>网关地址</span><input type="url" placeholder="https://music.example.com" data-gateway-base autocomplete="off"></label>
+              <label class="setting-field"><span>一次性激活码</span><input type="password" placeholder="已激活时留空" data-gateway-code autocomplete="off"></label>
+              <button type="button" data-gateway-connect>激活网关</button>
+              <small data-gateway-status role="status"></small>
+            </div>
+          </details>
+          <details class="set-card settings-group">
             <summary>播放源与音质</summary>
             <div class="setting-field">
-              <small>选择「自动」时，各渠道优先使用这里的音质。</small>
-              ${sourceRows}
+              <small>自动切源时优先使用各渠道的设置。</small>
+              <div data-channel-rows></div>
             </div>
           </details>
           <details class="set-card settings-group">
             <summary>搜索</summary>
             <div class="setting-field">
               <label class="setting-field"><span>搜索入口</span><select name="searchMode">${Object.entries(SEARCH_MODES).map(([value,{label}])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
-              <label class="setting-field"><span>GD 搜索音源</span><select name="searchSource"><option value="auto">自动 · ${SOURCE_UI_NAMES.netease} → ${SOURCE_UI_NAMES.joox}</option>${GD_SOURCES.map(source=>`<option value="${source}">${SOURCE_UI_NAMES[source]}</option>`).join('')}</select><small>只影响搜索结果。播放时可点双箭头切换本曲音源。</small></label>
+              <label class="setting-field"><span>搜索渠道</span><select name="searchSource"></select></label>
             </div>
           </details>
           <details class="set-card settings-group">
@@ -5461,9 +4542,7 @@ ${latest.slice(-1500)}
     syncStorybookAppearance(host);
     f.elements.winterDancers.checked=settings.winterDancers!==false;
     f.elements.winterMomonga.checked=settings.winterMomonga!==false;
-    f.querySelectorAll('[data-source-quality]').forEach(select=>{
-      select.value=sourceQualityPreference(select.dataset.sourceQuality);
-    });
+    drawGatewaySettings(f);
     if(f.elements.musicboxChime)f.elements.musicboxChime.checked=settings.musicboxChime!==false;
     if(f.elements.musicboxRoofRoll)f.elements.musicboxRoofRoll.checked=!!settings.musicboxRoofRoll;
     if(f.elements.mintKeySound)f.elements.mintKeySound.checked=settings.mintKeySound!==false;
@@ -5490,11 +4569,8 @@ ${latest.slice(-1500)}
     const refreshRecommendPromptStatus=()=>{f.querySelector('[data-recommend-prompt-status]').textContent=!recommendPromptReady?'当前宿主未提供完整的正文生成接口，仍可使用原有读取推荐。':settings.recommendPromptEnabled?'已开启 · 下次正文生成生效':'默认关闭 · 可先编辑规则';};
     refreshRecommendPromptStatus();
     f.querySelector('[data-reset-recommend-prompt]').onclick=()=>{settings.recommendPromptText=DEFAULT_RECOMMEND_PROMPT;f.elements.recommendPromptText.value=DEFAULT_RECOMMEND_PROMPT;save();};
-    f.elements.xhsNetease.checked=!!settings.xhsNetease;
-    f.elements.xhsQQ.checked=!!settings.xhsQQ;
-    f.elements.lxMusicEnabled.checked=!!settings.lxMusicEnabled;
     f.elements.searchMode.value=settings.searchMode;
-    f.elements.audioSessionMode.value=settings.audioSessionMode==='mix'?'mix':'priority';f.elements.searchSource.value=GD_SOURCES.includes(settings.searchSource)?settings.searchSource:'auto';
+    f.elements.audioSessionMode.value=settings.audioSessionMode==='mix'?'mix':'priority';f.elements.searchSource.value=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     f.querySelector('[data-keepalive-toggle]').onclick=async()=>{if(settings.keepAlive)stopKeepAlive({persist:true,notify:true});else await startKeepAlive({persist:true,notify:true});updateKeepAliveUI();};
     f.onchange=event=>{
       const input=event.target;if(!input.name)return;
@@ -5511,16 +4587,13 @@ ${latest.slice(-1500)}
       }
       if(input.name==='musicboxChime'||input.name==='mintKeySound')settings[input.name]=input.checked;
       if(input.name==='musicboxRoofRoll'){settings.musicboxRoofRoll=input.checked;syncStorybookAppearance(host);}
-      if(input.name==='s01sQuality')settings.s01sQuality=input.value;
-      else if(input.dataset.sourceQuality)settings.sourceQualities={...settings.sourceQualities,[input.dataset.sourceQuality]:input.value};
-      if(input.name==='xhsNetease'||input.name==='xhsQQ')settings[input.name]=input.checked;
-      if(input.name==='lxMusicEnabled')settings.lxMusicEnabled=input.checked;
+      if(input.dataset.sourceQuality)settings.sourceQualities={...settings.sourceQualities,[input.dataset.sourceQuality]:input.value};
       if(input.name==='searchMode'){
         settings.searchMode=input.value;
         ++searchRequest;
         syncSearchPlaceholder(host);
       }
-      if(input.name==='searchSource')settings.searchSource=GD_SOURCES.includes(input.value)?input.value:'auto';
+      if(input.name==='searchSource')settings.searchSource=SOURCE_CODES.includes(input.value)?input.value:'auto';
       if(input.name==='playerSize'){settings.playerSize=input.value;settings.windowSize=null;bindUiPresetOnly(host);applyPlayerSize(host);fitPlayerWindow(host);syncStorybookAppearance(host);}
       if(input.name==='audioSessionMode')setPublicAudioSessionMode(input.value);
       save();
@@ -5546,7 +4619,6 @@ ${latest.slice(-1500)}
         bilibili.openSearch(word);
         return;
       }
-      if(settings.searchMode==='other'){void searchOtherMusic(word);return;}
       const bvid=bilibili.inputId(word);
       if(bvid)showBilibiliVideo(bvid);
       else void search(word);
@@ -7253,10 +6325,10 @@ ${latest.slice(-1500)}
       desc=isMint?`已收藏 ${favCount} 首`:`已收藏 ${favCount} 首晚安曲目`;
     }else if(section==='library'){
       title=isMint?'薄荷随身歌单':'睡衣派对歌单册';
-      desc=isMint?`网易云 / QQ / 酷狗链接与本地 MP3 · ${plCount} 个歌单`:`支持网易云 / QQ / 酷狗链接与本地 MP3 · ${plCount} 个歌单`;
+      desc=isMint?`N / Q / K链接与本地 MP3 · ${plCount} 个歌单`:`支持N / Q / K链接与本地 MP3 · ${plCount} 个歌单`;
     }else{
       title=isMint?'薄荷播放队列':`播放队列 (${queue.length})`;
-      desc=isMint?`当前队列 ${queue.length} 首 · 上方可直接搜歌`:'支持实时筛选与搜索网易云 / QQ / 酷狗';
+      desc=isMint?`当前队列 ${queue.length} 首 · 上方可直接搜歌`:'支持实时筛选与搜索N / Q / K';
     }
     const h3=copy.querySelector('h3'),p=copy.querySelector('p');
     if(h3&&h3.textContent!==title)h3.textContent=title;
@@ -9070,7 +8142,7 @@ ${latest.slice(-1500)}
     const row=toggle.closest('[data-type="script"],[data-script-name],.script-item,.TH-script-item');
     if(isOwnScriptRow(row,toggle))cleanupPlayer();
   };
-  function cleanupPlayer(){if(disposed||ROOT.__SAFE_MUSIC_CLEANUP__!==cleanupPlayer)return;closeSeleneModal(null);queueDragCleanup?.();queueDragCleanup=null;DOC.getElementById(`${ID}-ux-upgrade-style`)?.remove();mobileWindowObserver?.disconnect();checkpointPlayback(true);disposed=true;resetLyrics();emitPlaybackState(true);disposeMusicLibrary();playbackPublicReady=false;for(const event of playbackPublicEvents)audio.removeEventListener(event,handlePublicPlaybackEvent);cleanupMoonlight?.();stopFloatingLyricAnimation();DOC.removeEventListener('visibilitychange',flushPlaybackOnHide);watchMiniDock();ROOT.clearInterval(playbackNoticeTimer);ROOT.clearTimeout(miniTapTimer);miniMascotCleanup?.();miniMascotCleanup=null;dismissCompanionPickToast();bilibili.closeSearch();try{scriptRecoveryListener?.stop?.();}catch{}scriptRecoveryListener=null;resultCoverObserver?.disconnect();resultCoverObserver=null;immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=null;skinMenuCleanup?.();skinMenuCleanup=null;lyricMenuCleanup?.();lyricMenuCleanup=null;sourceMenuCleanup?.();sourceMenuCleanup=null;for(const cancel of companionToneLoads.values())cancel();companionToneLoads.clear();companionToneCache.clear();companionColorScheme?.removeEventListener?.('change',syncCompanionAppearance);companionColorScheme?.removeEventListener?.('change',syncFloatingPanelThemes);companionColorScheme?.removeEventListener?.('change',refreshVelvetAppearance);libraryObserver?.disconnect();libraryObserver=null;if(menuAddTimer){ROOT.clearTimeout(menuAddTimer);menuAddTimer=0;}menuObserver?.disconnect();menuObserver=null;cleanupContextEvents();clearInterruptionRetry();audioSession?.removeEventListener?.('statechange',handleAudioSessionState);stopPlayback({release:true});if(audioPrimeUrl){ROOT.URL.revokeObjectURL(audioPrimeUrl);audioPrimeUrl='';}audio.remove();clearMediaSession();cleanupKeepAlive();const menuHandler=ROOT.__SAFE_MUSIC_MENU_HANDLER__;if(menuHandler){menuHandler.btn?.removeEventListener('click',menuHandler.handler);menuHandler.btn?.removeAttribute('data-safe-music');delete ROOT.__SAFE_MUSIC_MENU_HANDLER__;}for(const timer of miniFocusTimers)ROOT.clearTimeout(timer);miniFocusTimers.clear();DOC.removeEventListener('focusin',miniFocusGuard,true);DOC.removeEventListener('pointerdown',scriptToggleCleanup,true);DOC.removeEventListener('click',scriptToggleCleanup,true);ROOT.removeEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.removeEventListener('pagehide',handlePlayerPageHide);ROOT.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);DOC.getElementById(ID)?.remove();DOC.querySelectorAll(`[id^="${ID}-"]`).forEach(x=>x.remove());delete ROOT.__SELENE_MUSIC_PLAYER__;delete ROOT.__SAFE_MUSIC_PAGEHIDE__;delete ROOT.__SAFE_MUSIC_RESIZE_HANDLER__;delete ROOT.__SAFE_MUSIC_CLEANUP__;}
+  function cleanupPlayer(){if(disposed||ROOT.__SAFE_MUSIC_CLEANUP__!==cleanupPlayer)return;closeSeleneModal(null);queueDragCleanup?.();queueDragCleanup=null;DOC.getElementById(`${ID}-ux-upgrade-style`)?.remove();mobileWindowObserver?.disconnect();checkpointPlayback(true);disposed=true;for(const controller of dataRequestControllers)controller.abort();resetLyrics();emitPlaybackState(true);disposeMusicLibrary();playbackPublicReady=false;for(const event of playbackPublicEvents)audio.removeEventListener(event,handlePublicPlaybackEvent);cleanupMoonlight?.();stopFloatingLyricAnimation();DOC.removeEventListener('visibilitychange',flushPlaybackOnHide);watchMiniDock();ROOT.clearInterval(playbackNoticeTimer);ROOT.clearTimeout(miniTapTimer);miniMascotCleanup?.();miniMascotCleanup=null;dismissCompanionPickToast();bilibili.closeSearch();try{scriptRecoveryListener?.stop?.();}catch{}scriptRecoveryListener=null;resultCoverObserver?.disconnect();resultCoverObserver=null;immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=null;skinMenuCleanup?.();skinMenuCleanup=null;lyricMenuCleanup?.();lyricMenuCleanup=null;sourceMenuCleanup?.();sourceMenuCleanup=null;for(const cancel of companionToneLoads.values())cancel();companionToneLoads.clear();companionToneCache.clear();companionColorScheme?.removeEventListener?.('change',syncCompanionAppearance);companionColorScheme?.removeEventListener?.('change',syncFloatingPanelThemes);companionColorScheme?.removeEventListener?.('change',refreshVelvetAppearance);libraryObserver?.disconnect();libraryObserver=null;if(menuAddTimer){ROOT.clearTimeout(menuAddTimer);menuAddTimer=0;}menuObserver?.disconnect();menuObserver=null;cleanupContextEvents();clearInterruptionRetry();audioSession?.removeEventListener?.('statechange',handleAudioSessionState);stopPlayback({release:true});if(audioPrimeUrl){ROOT.URL.revokeObjectURL(audioPrimeUrl);audioPrimeUrl='';}audio.remove();clearMediaSession();cleanupKeepAlive();const menuHandler=ROOT.__SAFE_MUSIC_MENU_HANDLER__;if(menuHandler){menuHandler.btn?.removeEventListener('click',menuHandler.handler);menuHandler.btn?.removeAttribute('data-safe-music');delete ROOT.__SAFE_MUSIC_MENU_HANDLER__;}for(const timer of miniFocusTimers)ROOT.clearTimeout(timer);miniFocusTimers.clear();DOC.removeEventListener('focusin',miniFocusGuard,true);DOC.removeEventListener('pointerdown',scriptToggleCleanup,true);DOC.removeEventListener('click',scriptToggleCleanup,true);ROOT.removeEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.removeEventListener('pagehide',handlePlayerPageHide);ROOT.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);DOC.getElementById(ID)?.remove();DOC.querySelectorAll(`[id^="${ID}-"]`).forEach(x=>x.remove());delete ROOT.__SELENE_MUSIC_PLAYER__;delete ROOT.__SAFE_MUSIC_PAGEHIDE__;delete ROOT.__SAFE_MUSIC_RESIZE_HANDLER__;delete ROOT.__SAFE_MUSIC_CLEANUP__;}
   function handlePlayerPageHide(event){if(event?.persisted)checkpointPlayback(true);else cleanupPlayer();}
   ROOT.__SAFE_MUSIC_CLEANUP__=cleanupPlayer;ROOT.__SAFE_MUSIC_PAGEHIDE__=handlePlayerPageHide; ROOT.__SAFE_MUSIC_RESIZE_HANDLER__=()=>{const el=DOC.getElementById(ID),mobile=isMobile(),keyboard=mobile&&mobileKeyboardOpen();el?.classList.toggle('touch-layout',mobile);el?.classList.toggle('keyboard-open',keyboard);if((!keyboard||ROOT.__TAURITAVERN__)&&!el?.classList.contains('pointer-interacting')){refreshStableMobileViewport(el);if(!preserveMiniGeometry(el)&&mobile){applyPlayerSize(el);applyMobilePosition(el);}applyCompanionPosition();}else if(keyboard)preserveMiniGeometry(el);renderDesktopLyrics(currentLyricWords);}; DOC.addEventListener('focusin',miniFocusGuard,true); DOC.addEventListener('pointerdown',scriptToggleCleanup,true); DOC.addEventListener('click',scriptToggleCleanup,true); ROOT.addEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.addEventListener('pagehide',handlePlayerPageHide); ROOT.addEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); ROOT.visualViewport?.addEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); ROOT.visualViewport?.addEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); loadPlaybackRecord();const playerWindow=mount();applyPlayerVisibility(settings.enabled);events();restorePlaybackSelection();DOC.addEventListener('visibilitychange',flushPlaybackOnHide);audio.addEventListener('play',blockPlaybackWhenDisabled);menu();bindScriptRecoveryButton(playerWindow);
   function bindWindowFeatures(el){const toggleImmersive=value=>{settings.immersive=value??!el.classList.contains('immersive');el.classList.toggle('immersive',settings.immersive);syncStorybookLayout?.(el);updatePlayMode();el.classList.remove('lyrics-focus');renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true);if(settings.immersive&&!settings.windowSize&&!isMobile()){el.style.width='min(900px,calc(100vw - 28px))';el.style.height='min(680px,calc(100vh - 28px))';}save();};el.querySelector('.now .selene-player-artwork').onclick=()=>{if(current)toggleImmersive(true);};el.querySelector('.selene-open-synced-lyrics')?.addEventListener('click',()=>{toggleImmersive(true);el.querySelector('.immersive-close').focus({preventScroll:true});});if(ROOT.ResizeObserver){immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=new ROOT.ResizeObserver(()=>renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true));immersiveLyricsObserver.observe(el.querySelector('.immersive-lyric'));}el.querySelector('.immersive-close').onclick=()=>toggleImmersive(false);const cover=el.querySelector('.immersive-cover');cover.onclick=()=>toggleImmersive(false);cover.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();cover.click();}};el.querySelector('.immersive-lyric').onclick=event=>{const row=event.target.closest('[data-lyric-index]');if(!row)return;const line=lyricTimeline[Number(row.dataset.lyricIndex)],duration=Number(audio.duration);if(line&&Number.isFinite(duration)&&line.time<=duration){audio.currentTime=line.time;paintTime();updateMediaPosition(true);}};el.querySelector('.pin').onclick=()=>{settings.windowPinned=!settings.windowPinned;el.classList.toggle('pinned',settings.windowPinned);el.querySelector('.pin').title=settings.windowPinned?'取消固定窗口':'固定窗口，禁止移动和缩放';save();};const head=el.querySelector('.selene-player-head'),startMove=head.onpointerdown;head.onpointerdown=e=>{if(settings.windowPinned)return;startMove?.call(head,e);};let resize=null;el.querySelectorAll('.resize-handle').forEach(handle=>{handle.onpointerdown=e=>{if(settings.windowPinned||isMobile())return;const rect=el.getBoundingClientRect();resize={dir:handle.dataset.r,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,width:rect.width,height:rect.height};handle.setPointerCapture?.(e.pointerId);e.preventDefault();e.stopPropagation();};handle.onpointermove=e=>{if(!resize)return;const dx=e.clientX-resize.x,dy=e.clientY-resize.y,west=resize.dir.includes('w'),north=resize.dir.includes('n'),east=resize.dir.includes('e'),south=resize.dir.includes('s'),minW=300,minH=220,maxW=(ROOT.innerWidth||1200)-12,maxH=(ROOT.innerHeight||800)-12;let width=resize.width+(east?dx:west?-dx:0),height=resize.height+(south?dy:north?-dy:0),left=resize.left+(west?dx:0),top=resize.top+(north?dy:0);width=Math.max(minW,Math.min(maxW,width));height=Math.max(minH,Math.min(maxH,height));if(west)left=resize.left+resize.width-width;if(north)top=resize.top+resize.height-height;left=Math.max(6,Math.min((ROOT.innerWidth||1200)-width-6,left));top=Math.max(6,Math.min((ROOT.innerHeight||800)-height-6,top));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');el.style.setProperty('width',`${width}px`,'important');el.style.setProperty('height',`${height}px`,'important');e.preventDefault();};const finish=()=>{if(!resize)return;const rect=el.getBoundingClientRect();settings.windowSize={width:Math.round(rect.width),height:Math.round(rect.height)};settings.position={right:Math.max(0,Math.round((ROOT.innerWidth||0)-rect.right)),bottom:Math.max(0,Math.round((ROOT.innerHeight||0)-rect.bottom))};resize=null;save();};handle.onpointerup=finish;handle.onpointercancel=finish;});}
@@ -9159,29 +8231,16 @@ ${latest.slice(-1500)}
     if(!song||song.source==='direct'||isVideoEntry(song))return [];
     return [
       {id:'auto',label:'自动回退',available:true},
-      ...GD_SOURCES.map(id=>({id,label:GD_SOURCE_LABELS[id],available:true})),
-      ...Object.entries(XHS_SOURCES).filter(([,config])=>settings[config.setting]).map(([id,{label}])=>({id,label,available:true})),
-      ...(settings.lxMusicEnabled?[{id:'lx-tencent',label:lxSourceLabel(),available:true}]:[]),
+      ...SOURCE_CODES.map(id=>({id,label:id,available:true})),
     ];
   }
   function selectPlaybackSource(song,source,quality=''){
     playbackSources.set(song,{source,quality});emitPlaybackOptionsState();
-    if(source==='auto'||GD_SOURCES.includes(source)){
-      // Explicit retry discards stale URL responses, preserving searches and the shared quota.
-      for(const key of gdResponses.keys()){const url=new URL(key);if(url.searchParams.get('types')==='url'&&(source==='auto'||url.searchParams.get('source')===source))gdResponses.delete(key);}
-      if(!['direct','tencent','kugou'].includes(song.source))song.audio='';
-    }
     return play(song);
   }
-  function selectS01SQuality(song,quality){
-    settings.s01sQuality=quality;save();
-    return selectPlaybackSource(song,'lx-tencent');
-  }
   function sourceQualityOptions(source){
-    if(source==='lx-tencent')return Object.entries(S01S_QUALITIES).map(([id,info])=>[id,info.label]);
-    if(XHS_SOURCES[source])return [['standard','标准'],['high','高音质'],['lossless','无损']];
-    if(GD_SOURCES.includes(source))return [['','默认'],...sourceBitrates(source).filter(br=>['128','192','320'].includes(br)).map(br=>[br,br+' kbps'])];
-    return [['','跟随各渠道设置']];
+    if(source==='auto')return [['','跟随各渠道设置']];
+    return [['','网关默认'],...(sourceRates.get(source)||[]).map(q=>[q,/^\d+$/.test(q)?q+' kbps':q])];
   }
   function bindPlaybackSources(el){
     const controls=el.querySelector('.controls');
@@ -9211,7 +8270,6 @@ ${latest.slice(-1500)}
         buttons.forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.playbackSource===choice)));
         const rows=sourceQualityOptions(choice);
         const preferred=playbackQualityChoice(song,choice)||sourceQualityPreference(choice);
-        if(GD_SOURCES.includes(choice)&&sourceQualityPreference(choice))rows[0][1]='跟随设置';
         select.innerHTML=rows.map(([value,label])=>`<option value="${value}">${esc(label)}</option>`).join('');
         select.value=rows.some(([value])=>value===preferred)?preferred:rows[0][0];
         select.disabled=choice==='auto';
@@ -10022,7 +9080,7 @@ ${latest.slice(-1500)}
   }
 
   // ===== 一键备份导出与导入恢复（自动剥离 API Key）=====
-  const backupPrefKeys=['skin','velvetAppearance','winterTheme','winterDancers','winterMomonga','musicboxTheme','musicboxChime','musicboxRoofRoll','mintTheme','mintFeel','mintKeySound','playerSize','playMode','searchMode','searchSource','lxMusicEnabled','xhsNetease','xhsQQ','xhsQuality','sourceQualities','s01sQuality','recommendationMode','floatingLyrics','lyricLiveColor','lyricsLocked','desktopLyricFontSize','mobileLyricFontSize','lyricColor','lyricGradientColor','lyricGradient','miniShape','miniSnap','volume','audioSessionMode','characterPlaylistAutoSwitch','recommendPromptEnabled','recommendPromptText','autoLoad'];
+  const backupPrefKeys=['skin','velvetAppearance','winterTheme','winterDancers','winterMomonga','musicboxTheme','musicboxChime','musicboxRoofRoll','mintTheme','mintFeel','mintKeySound','playerSize','playMode','searchMode','searchSource','sourceQualities','recommendationMode','floatingLyrics','lyricLiveColor','lyricsLocked','desktopLyricFontSize','mobileLyricFontSize','lyricColor','lyricGradientColor','lyricGradient','miniShape','miniSnap','volume','audioSessionMode','characterPlaylistAutoSwitch','recommendPromptEnabled','recommendPromptText','autoLoad'];
   function buildSeleneBackupPayload(){
     const preferences={};
     for(const key of backupPrefKeys)if(settings[key]!==undefined)preferences[key]=settings[key];
@@ -10134,7 +9192,7 @@ ${latest.slice(-1500)}
         if(value==null||typeof value!==typeof settings[key])continue;
         if(key==='sourceQualities'){
           if(!Array.isArray(value))settings[key]=Object.fromEntries(Object.entries(value).filter(([id,q])=>
-            ['joox','netease','xhs-netease','xhs-qq'].includes(id)&&sourceQualityOptions(id).some(([option])=>option===q)));
+            SOURCE_CODES.includes(id)&&sourceQualityOptions(id).some(([option])=>option===q)));
           continue;
         }
         if(key==='volume'&&(value<0||value>1))continue;
@@ -10513,7 +9571,7 @@ ${latest.slice(-1500)}
   function getMusicCapabilities(){
     activateMusicLibrary();
     if(!musicLibraryLoaded())return musicLibraryError('UNLOADED','播放器已卸载或尚未就绪');
-    return musicLibraryResult({playbackProtocolVersion:1,capabilities:{getMusicLibrary:true,getQueueState:true,searchMusic:true,cancelMusicSearch:true,playTrack:true,playPlaylist:true,addToQueue:true,toggleFavorite:true,getLyricsState:true,getBeatMap:true,getPlayMode:true,setPlayMode:true,getPlaybackSources:true,setPlaybackSource:true,setS01SQuality:true},searchModes:['gd','other'],maxPageSize:100,searchResultTtlMs:300000,maxSearchSessions:8,maxConcurrentSearches:4});
+    return musicLibraryResult({playbackProtocolVersion:1,capabilities:{getMusicLibrary:true,getQueueState:true,searchMusic:true,cancelMusicSearch:true,playTrack:true,playPlaylist:true,addToQueue:true,toggleFavorite:true,getLyricsState:true,getBeatMap:true,getPlayMode:true,setPlayMode:true,getPlaybackSources:true,setPlaybackSource:true},searchModes:['gateway'],maxPageSize:100,searchResultTtlMs:300000,maxSearchSessions:8,maxConcurrentSearches:4});
   }
   function musicPage(rows,options,toItem){
     const offset=options.offset??0,limit=options.limit??30;
@@ -10523,7 +9581,7 @@ ${latest.slice(-1500)}
   }
   function musicTrackData(song,context){
     const trackId=musicTrackId(song);
-    return {trackId,trackRef:{instanceId:publicMusicLibrary.instanceId,...context,trackId},title:getSongTitle(song),artist:getSongArtist(song),album:getSongAlbum(song),artwork:String(song.cover||''),duration:songDuration(song),source:String(song.source||''),favorite:currentIsFavorite(song),playable:!isVideoEntry(song)};
+    return {trackId,trackRef:{instanceId:publicMusicLibrary.instanceId,...context,trackId},title:getSongTitle(song),artist:getSongArtist(song),album:getSongAlbum(song),artwork:String(song.cover||''),duration:songDuration(song),source:/^(?:[A-Z]{1,4}|direct|bilibili-video)$/.test(song.source)?song.source:'auto',favorite:currentIsFavorite(song),playable:!isVideoEntry(song)};
   }
   function musicPlaylist(id){return id==='selene-favorites'?{id,name:'收藏歌单',isFavorites:true,songs:settings.favorites||[]}:(settings.playlists||[]).find(list=>list.id===id);}
   function getPublicMusicLibrary(options={}){
@@ -10625,19 +9683,9 @@ ${latest.slice(-1500)}
     return musicLibraryResult({trackId:musicTrackId(resolved.song),favorite:currentIsFavorite(resolved.song)});
   }
   async function runPublicMusicSearch(query,mode,source,isActive){
-    if(mode==='other')return searchMetingSource('tencent',query,{isActive});
-    const sources=source==='auto'?GD_SOURCES:[source];let found=[],lastError;
-    for(const provider of sources){
-      if(!isActive())return [];
-      try{
-        const rows=await searchSource(provider,query);if(!isActive())return [];
-        found.push(...rows);
-        const precise=querySongHits(rows,query).some(song=>normalizeSongText(query)!==normalizeSongText(song.title));
-        if(source!=='auto'||precise)break;
-      }catch(error){lastError=error;if(error.retryAt)break;}
-    }
-    if(!found.length&&lastError)throw lastError;
-    return rankSearchResults(found,query);
+    if(!isActive())return [];
+    const rows=await searchSource(source,query);
+    return isActive()?rankSearchResults(rows,query):[];
   }
   function musicSearchError(code){
     return musicLibraryError(code,({CANCELED:'搜索已取消',STALE_SEARCH:'同一 channel 的新搜索已替代此请求',UNLOADED:'播放器已卸载'})[code]||'搜索暂不可用，请稍后重试');
@@ -10664,8 +9712,8 @@ ${latest.slice(-1500)}
       if(query!==session.query)return musicLibraryError('INVALID_QUERY','分页关键词必须与原搜索一致');
       return musicLibraryResult({searchId:session.id,expiresAt:session.expiresAt,query,mode:session.mode,source:session.source,...musicPage(session.rows,options,song=>musicTrackData(song,{kind:'search',searchId:session.id}))});
     }
-    const mode=options.mode??settings.searchMode,source=options.source??(mode==='other'?'tencent':settings.searchSource);
-    if(!['gd','other'].includes(mode)||mode==='gd'&&!['auto',...GD_SOURCES].includes(source)||mode==='other'&&!['auto','tencent'].includes(source))return musicLibraryError('UNSUPPORTED_SEARCH','仅支持现有 GD 音乐与 QQ 音乐搜索源');
+    const mode=options.mode??settings.searchMode,source=options.source??settings.searchSource;
+    if(!['gateway','gd'].includes(mode)||!['auto',...SOURCE_CODES].includes(source))return musicLibraryError('UNSUPPORTED_SEARCH','不支持此渠道');
     const previous=publicMusicLibrary.jobs.get(channel);
     if(!previous&&publicMusicLibrary.jobs.size>=4)return musicLibraryError('BUSY','最多同时进行 4 个音乐搜索');
     previous?.cancel('STALE_SEARCH');
@@ -10697,11 +9745,11 @@ ${latest.slice(-1500)}
     const loaded=playbackOptionsLoaded(),song=loaded?current:null;
     const actual=!!song&&verifiedPlaybackSong===song&&!audioPriming&&!pendingPlaybackSelection&&!!(audio.currentSrc||audio.src);
     const actualSong=song?.customAudio&&song.audio!==song.customAudio?{...song,customAudio:''}:song;
-    return {protocolVersion:1,loaded,trackId:song?String(song.id||song.mediaId||''):'',playMode:publicPlayMode(),selectedSource:song?playbackSourceChoice(song):'auto',actualSource:actual?playbackLabel(actualSong):'',quality:s01sQuality()};
+    return {protocolVersion:1,loaded,trackId:song?String(song.id||song.mediaId||''):'',playMode:publicPlayMode(),selectedSource:song?playbackSourceChoice(song):'auto',actualSource:actual?playbackLabel(actualSong):'',quality:song?playbackSources.get(song)?.quality||sourceQualityPreference(playbackSourceChoice(song))||'auto':'auto'};
   }
   function emitPlaybackOptionsState(force=false){
     if(!playbackPublicReady)return;
-    const detail=playbackOptionsState(),key=JSON.stringify([detail,!!settings.lxMusicEnabled,!!settings.xhsNetease,!!settings.xhsQQ,settings.sourceQualities]);
+    const detail=playbackOptionsState(),key=JSON.stringify([detail,SOURCE_CODES,settings.sourceQualities]);
     if(!force&&key===lastPlaybackOptionsStateKey)return;
     lastPlaybackOptionsStateKey=key;
     try{ROOT.dispatchEvent(new ROOT.CustomEvent('selene-music-playback-options-state',{detail}));}catch{}
@@ -10726,7 +9774,7 @@ ${latest.slice(-1500)}
   }
   function getPublicPlaybackSources(){
     const state=playbackOptionsState(),error=sourceControlError(),options=error?[]:playbackSourceOptions(current);
-    const qualityOptions=options.some(option=>option.id==='lx-tencent')?Object.entries(S01S_QUALITIES).map(([id,info])=>({id,label:info.label})):[];
+    const qualityOptions=error?[]:sourceQualityOptions(state.selectedSource).map(([id,label])=>({id,label}));
     return {ok:!error,trackId:state.trackId,selected:state.selectedSource,actualSource:state.actualSource,options,quality:state.quality,qualityOptions,...(error?{error}:{})};
   }
   function sourceControlResult(error){return {...getPublicPlaybackSources(),ok:false,error};}
@@ -10745,15 +9793,9 @@ ${latest.slice(-1500)}
   }
   async function setPublicPlaybackSource(source){
     const error=sourceControlError();if(error)return sourceControlResult(error);
-    if(typeof source!=='string'||!['auto',...GD_SOURCES,...Object.keys(XHS_SOURCES),'lx-tencent'].includes(source))return sourceControlResult(playbackOptionsError('INVALID_SOURCE','无效的播放源'));
+    if(typeof source!=='string'||!['auto',...SOURCE_CODES].includes(source))return sourceControlResult(playbackOptionsError('INVALID_SOURCE','无效的播放源'));
     if(!playbackSourceOptions(current).some(option=>option.id===source&&option.available))return sourceControlResult(playbackOptionsError('SOURCE_UNAVAILABLE','当前配置未启用此播放源'));
     return runPublicSourceSelection(song=>selectPlaybackSource(song,source));
-  }
-  async function setPublicS01SQuality(quality){
-    const error=sourceControlError();if(error)return sourceControlResult(error);
-    if(!settings.lxMusicEnabled)return sourceControlResult(playbackOptionsError('SOURCE_UNAVAILABLE','请先在播放器设置中启用 S01S'));
-    if(typeof quality!=='string'||!Object.hasOwn(S01S_QUALITIES,quality))return sourceControlResult(playbackOptionsError('INVALID_QUALITY','无效的 S01S 音质'));
-    return runPublicSourceSelection(song=>selectS01SQuality(song,quality));
   }
   // Lyrics protocol v1 reads the existing merged timeline, never the rendered lyric UI.
   function lyricsStateMetadata(){
@@ -11350,7 +10392,6 @@ ${latest.slice(-1500)}
     setPlayMode: setPublicPlayMode,
     getPlaybackSources: getPublicPlaybackSources,
     setPlaybackSource: setPublicPlaybackSource,
-    setS01SQuality: setPublicS01SQuality,
     play:playPublicPlayback,
     pause:pausePublicPlayback,
     togglePlayback:togglePublicPlayback,
@@ -11369,6 +10410,18 @@ ${latest.slice(-1500)}
     resetWindow:resetPublicWindow,
     resetCompanionPosition:resetPublicCompanionPosition,
   };
+  if(connection)void (async()=>{
+    const saved=connection;
+    try{
+      const {sources}=await gatewayRequest('catalog',{});
+      if(disposed||connection!==saved)return;
+      updateCatalog(sources);saved.sources=sources;
+      if(!SOURCE_CODES.includes(settings.searchSource))settings.searchSource='auto';
+      const panel=DOC.querySelector('#'+ID+' .settings-panel');
+      if(panel&&!panel.querySelector('[data-gateway-code]')?.value)drawGatewaySettings(panel);
+      emitPlaybackOptionsState();
+    }catch{}
+  })();
   for(const event of playbackPublicEvents)audio.addEventListener(event,handlePublicPlaybackEvent);
   playbackPublicReady=true;
   emitPublicState();

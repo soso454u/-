@@ -7,9 +7,10 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.10.183';
+const PLAYER_MODULE_VERSION = '2.11.0';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.11.0', '新增独立音乐网关激活、渠道目录和音质偏好。'],
   ['2.10.183', '新增队列排序、角色歌单、分享卡片与备份，优化陪听配色并适配 TauriTavern。'],
   ['2.10.182', '修复刷新后小手机可能失去播放器连接的问题。'],
 ];
@@ -219,11 +220,11 @@ function mountPanel() {
               </section>
               <section>
                 <h4>搜索、播放与音源</h4>
-                <p>在「设置 → 搜索入口」选择 GD 音乐、其他音乐或 B站网页，选择后立即生效。GD 音乐可搜索网易云和 JOOX，其他音乐可搜索 QQ 音乐。想换当前歌曲的音源或选择 QQ 备用音源的音质，可以打开播放键左侧的「播放源」。</p>
+                <p>在播放器设置中填写 HTTPS 网关地址和一次性激活码。自动切源遵循网关优先级，也可按渠道设置音质，或在播放键左侧为本曲切源。</p>
               </section>
               <section>
                 <h4>收藏、导入和批量管理</h4>
-                <p>点歌曲旁的爱心后，在「喜欢」里查看收藏。「歌单」可以新建列表、导入 MP3 音频直链，以及导入网易云、QQ 音乐和酷狗的分享歌单。打开自建歌单后点「批量管理」，勾选歌曲即可播放、入队、移出或加入其他歌单。</p>
+                <p>点歌曲旁的爱心后，在「喜欢」里查看收藏。「歌单」可以新建列表、导入 MP3 音频直链，以及导入N、Q 和 K的分享歌单。打开自建歌单后点「批量管理」，勾选歌曲即可播放、入队、移出或加入其他歌单。</p>
               </section>
               <section>
                 <h4>队列、最近播放和离线缓存</h4>

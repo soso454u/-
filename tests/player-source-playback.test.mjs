@@ -4,8 +4,8 @@ import test from 'node:test';
 
 const source=readFileSync(new URL('../纯音乐播放器.js',import.meta.url),'utf8');
 function section(start,end){const a=source.indexOf(start),b=source.indexOf(end,a);assert.ok(a>=0&&b>a);return source.slice(a,b);}
-const matching=section('function normalizeSongText','// Share upstream cooldown');
-function matcher(){return new Function(`${matching};${section('function querySongHits','async function searchRecommendationCandidates')};return {scoreSongHit,scorePlaybackHit,bestSongHit,querySongHits,rankSearchResults,normalizeSongText,scoreRecommendationHit,recommendationQueries};`)();}
+const matching=section('function normalizeSongText','function lastLyricTime');
+function matcher(){return new Function(`${matching};${section('function querySongHits','async function searchRecommendationCandidates')};return {scoreSongHit,bestSongHit,querySongHits,rankSearchResults,normalizeSongText,scoreRecommendationHit,recommendationQueries};`)();}
 const jay={title:'七里香',artist:'周杰伦',duration:299,album:'七里香'};
 
 test('explicit singers reject covers and substring identities; known Jay aliases match',()=>{
@@ -28,69 +28,25 @@ test('version, album version and available duration evidence constrain candidate
 });
 
 function searchHarness(responses,settings={}){
-  const calls=[],metingCalls=[],statuses=[],api=matcher();let played;
+  const calls=[],statuses=[],api=matcher();let played;
   const searchSource=async(source,word)=>{calls.push(source);return typeof responses[source]==='function'?responses[source](word):responses[source]||[];};
-  const searchRecommendationCandidates=new Function('settings','GD_SOURCES','recommendationQueries','scoreRecommendationHit','searchSource','searchMetingSource',
+  const searchRecommendationCandidates=new Function('settings','SOURCE_CODES','recommendationQueries','scoreRecommendationHit','searchSource',
     `let disposed=false;${section('async function searchRecommendationCandidates','async function search(word')};return searchRecommendationCandidates;`
-  )(settings,['netease','joox'],api.recommendationQueries,api.scoreRecommendationHit,searchSource,async(platform,word)=>{metingCalls.push([platform,word]);return responses.meting?responses.meting(platform,word):[];});
-  const search=new Function('GD_SOURCES','searchSource','querySongHits','play','DOC','ROOT','render','setStatus','toast','hydrateResultCovers','settings','rankSearchResults','normalizeSongText','searchRecommendationCandidates',`
+  )(settings,['A','B'],api.recommendationQueries,api.scoreRecommendationHit,searchSource);
+  const search=new Function('SOURCE_CODES','searchSource','querySongHits','play','DOC','ROOT','render','setStatus','toast','hydrateResultCovers','settings','rankSearchResults','normalizeSongText','searchRecommendationCandidates',`
     let searchRequest=0,disposed=false,results=[];const ID='test',current=null,queue=[],save=()=>{};
-    ${section('async function search(word','async function searchOtherMusic')}
+    ${section('async function search(word','function showBilibiliVideo')}
     return {search,results:()=>results};
-  `)(['netease','joox'],searchSource,api.querySongHits,async song=>{played=song;},{querySelector:()=>null},{setTimeout:()=>{}},()=>{},message=>statuses.push(message),()=>{},()=>{},settings,api.rankSearchResults,api.normalizeSongText,searchRecommendationCandidates);
-  return {...search,calls,metingCalls,statuses,played:()=>played};
+  `)(['A','B'],searchSource,api.querySongHits,async song=>{played=song;},{querySelector:()=>null},{setTimeout:()=>{}},()=>{},message=>statuses.push(message),()=>{},()=>{},settings,api.rankSearchResults,api.normalizeSongText,searchRecommendationCandidates);
+  return {...search,calls,statuses,played:()=>played};
 }
-test('search stops at correct Netease result; wrong singer falls through to JOOX',async()=>{
-  const first=searchHarness({netease:[{...jay,source:'netease'}],joox:[jay]});
-  await first.search('七里香 周杰伦',true);assert.deepEqual(first.calls,['netease']);
-  const fallback=searchHarness({netease:[{...jay,artist:'翻唱者'}],joox:[{...jay,source:'joox'}]});
-  await fallback.search('七里香 周杰伦',true);assert.deepEqual(fallback.calls,['netease','joox']);assert.equal(fallback.played().source,'joox');
-});
-
-test('manual artist-only search displays the provider song list without requiring a title',async()=>{
-  const songs=[{...jay,title:'七里香'},{...jay,title:'晴天'},{...jay,title:'稻香 (Live)'}];
-  const api=searchHarness({netease:songs});
-  await api.search('周杰伦');assert.deepEqual(api.results(),songs);assert.deepEqual(api.calls,['netease','joox']);assert.equal(api.played(),undefined);
-});
-test('manual partial or remembered titles retain relevant provider candidates and alternate versions',async()=>{
-  const songs=[{title:'今天你要嫁给我',artist:'陶喆/蔡依林'},{title:'今天我要嫁给你',artist:'冯小慈'},{title:'今天你要嫁给我 (Live)',artist:'陶喆/蔡依林'}];
-  for(const query of ['今天你就要嫁给我','今天我要','嫁给我']){
-    const api=searchHarness({netease:songs});await api.search(query);assert.deepEqual(api.results(),songs);assert.equal(api.played(),undefined);
+test('search uses a single gateway request for automatic and manual selection',async()=>{
+  for(const channel of ['A','auto']){
+    const api=searchHarness({[channel]:[jay]},{searchSource:channel});
+    await api.search('七里香 周杰伦',true);
+    assert.deepEqual(api.calls,[channel]);assert.equal(api.played(),jay);
   }
 });
-test('empty manual results fall back sequentially; structured automatic picks remain strict',async()=>{
-  const songs=[{...jay,source:'joox'}];
-  const manual=searchHarness({joox:songs});await manual.search('周杰伦');assert.deepEqual(manual.calls,['netease','joox']);assert.deepEqual(manual.results(),songs);
-  const auto=searchHarness({netease:[{...jay,artist:'翻唱者'}],joox:songs});
-  await auto.search('七里香 周杰伦',true,true,'',false,jay);assert.deepEqual(auto.calls,['netease','joox']);assert.equal(auto.played().artist,'周杰伦');
-});
-
-test('playback tolerates provider labels and omitted version tags only with recording evidence',()=>{
-  const {scorePlaybackHit,scoreSongHit}=matcher();
-  const wanted={title:'夜曲（2024 巡演现场）',artist:'翻唱歌手',duration:228,album:'巡演纪念'};
-  const live={title:'夜曲 [Live]',artist:'翻唱歌手',duration:230};
-  const unlabelled={title:'夜曲（官方音频）',author:'翻唱歌手',duration:229};
-  assert.ok(Number.isFinite(scorePlaybackHit(live,wanted)));
-  assert.ok(Number.isFinite(scorePlaybackHit(unlabelled,wanted)));
-  assert.equal(scoreSongHit(live,wanted),-Infinity,'auto search retains its strict rules');
-  for(const item of [{...unlabelled,duration:0},{...unlabelled,duration:31},{...unlabelled,author:'周杰伦'},{...live,title:'夜曲 (Remix)'},{...unlabelled,title:'夜曲伴奏'}])assert.equal(scorePlaybackHit(item,wanted),-Infinity);
-  assert.equal(scorePlaybackHit(live,{...wanted,title:'夜曲'}),-Infinity);
-});
-
-function resolver(){
-  const calls=[];
-  const resolve=new Function('gdJson',`${matching};${section('function gdSong','async function searchSource')};${section('async function resolveGdSourceTracks','async function resolveGdSourceTrack(')};const getResponseUrl=x=>x.url;return resolveGdSourceTracks;`)(async params=>{
-    calls.push(params);
-    return params.types==='search'?[{id:'J-7',name:'七里香',artist:['周杰倫'],album:'七里香',duration:299,pic_id:'cover-J',lyric_id:'lyric-J'}]:{url:'https://cdn.test/J.mp3'};
-  });
-  return {resolve,calls};
-}
-test('source changes replace IDs, cover and lyrics together; one quality requested on demand',async()=>{
-  const api=resolver(),tracks=await api.resolve({...jay,source:'netease',mediaId:'N-1',cover:'https://old.test/N.jpg',lyricId:'lyric-N'},'joox',false);
-  const track=tracks[0];assert.equal(track.id,'joox:J-7');assert.equal(track.mediaId,'J-7');assert.equal(track.gdLyricId,'lyric-J');assert.equal(track.lyricId,'lyric-J');assert.equal(track.coverId,'cover-J');assert.equal(track.cover,'');assert.equal(track.artist,'周杰倫');
-  assert.deepEqual(api.calls.map(x=>x.types),['search','url']);assert.equal(api.calls[1].br,'320');
-});
-
 class FakeAudio extends EventTarget{
   currentTime=0;paused=true;readyState=4;duration=299;src='';currentSrc='';ended=false;seeking=false;error=null;loads=0;
   load(){this.loads++;this.currentTime=0;}
@@ -107,7 +63,7 @@ function playback({userAgent,standalone=false,fetchBlob=async()=>{throw Error('u
     let cancelPlaybackProbe=null,audioPriming=false,playbackPhase='idle',companionListeningAwaitingPlay=true,playbackBlobRetryUsed=false,currentCacheObjectUrl='';
     const failedPlaybackUrls=new Set(),isNotAllowed=e=>e.name==='NotAllowedError',mediaText=()=> '解码错误';
     ${section('function releaseOfflineObjectUrl(', 'async function playOfflineSong')}
-    ${section('function playUrl(','async function resolveGdSourceTracks')}
+    ${section('function playUrl(','function imageLoads')}
     return {playUrl,cancel:()=>cancelPlaybackProbe?.(),phase:()=>playbackPhase,failed:()=>failedPlaybackUrls};
   `)(ROOT,doc,player,{now:()=>now},x=>statuses.push(x),(error,url)=>recoveries.push({error,url}),()=>{},{info(){},warn:(_,data)=>warnings.push(data)},fetchBlob);
   return {...api,player,doc,statuses,recoveries,warnings,revoked,tick(ms=250,time=player.currentTime){now+=ms;player.currentTime=time;for(const cb of [...callbacks.values()])cb();},timers:callbacks};
@@ -149,13 +105,6 @@ test('an already ended audio element cannot leave startup waiting forever',async
   api.player.ended=true;api.tick();await assert.rejects(pending,/未开始播放即结束/);assert.equal(api.timers.size,0);
 });
 
-test('GD identical search requests share in-flight work and reuse the bounded cache',async()=>{
-  let calls=0;
-  const api=new Function('ROOT','gdFetch',`const GD_API='https://music-api.gdstudio.xyz/api.php';${section('const gdResponses=','async function gdFetch')}return gdJson;`)({AbortController,setTimeout,clearTimeout},async()=>{calls++;await Promise.resolve();return {ok:true,json:async()=>[{id:1}]};});
-  await Promise.all([api({types:'search',source:'netease',name:'七里香'}),api({types:'search',source:'netease',name:'七里香'})]);
-  await api({types:'search',source:'netease',name:'七里香'});assert.equal(calls,1);
-});
-
 test('explicit versions match version metadata and equivalent Live notation without filtering them out',()=>{
   const api=matcher(),requested={title:'七里香 (Live)',artist:'周杰伦'};
   const found={title:'七里香',artist:'周杰伦',version:'Live'};
@@ -181,7 +130,7 @@ test('post-start recovery is bounded to one source-resolution pass per user sele
 });
 
 test('visible result artwork loads one row at a time and ignores a track that switched source',async()=>{
-  const rows=Array.from({length:6},(_,i)=>({...jay,source:'netease',mediaId:`N-${i}`,cover:''}));
+  const rows=Array.from({length:6},(_,i)=>({...jay,source:'A',mediaId:`N-${i}`,cover:''}));
   const images=rows.map((_,i)=>({isConnected:true,parentElement:{dataset:{i}},hasAttribute(){return !!this.src;},getAttribute(){return this.src||null;}}));
   const observed=[],pending=[];
   let notify;
@@ -201,7 +150,7 @@ test('visible result artwork loads one row at a time and ignores a track that sw
   pending[0].resolve('https://art.test/4.jpg');
   await flush();
   assert.deepEqual(pending.map(x=>x.song.mediaId),['N-4','N-5']);
-  Object.assign(rows[5],{source:'joox',mediaId:'J-7'});
+  Object.assign(rows[5],{source:'B',mediaId:'J-7'});
   pending[1].resolve('https://art.test/old.jpg');
   await flush();
   assert.equal(images[4].src,'https://art.test/4.jpg');
@@ -213,46 +162,10 @@ test('visible result artwork loads one row at a time and ignores a track that sw
   assert.equal(images[1].src,'https://art.test/playing.jpg');
   assert.equal(images[2].src,undefined);
 });
-test('GD artwork waits for foreground playback and skips obsolete result rows',async()=>{
-  let finish,active=true;
-  const startup=new Promise(resolve=>{finish=resolve;});
-  const calls=[];
-  const gdCover=new Function('startup','gdJson',`
-    const pendingPlay={request:1,promise:startup},playRequest=1,playbackWanted=true;
-    let disposed=false,pendingPlaybackSelection=true;
-    startup.then(()=>{pendingPlaybackSelection=false;});
-    ${section('function getResponseUrl','function primeAudioFromGesture')};
-    return gdCover;
-  `)(startup,async params=>{calls.push(params.id);return {url:'https://art.test/cover.jpg'};});
-  const current=gdCover({source:'joox',coverId:'current'});
-  const old=gdCover({source:'joox',coverId:'old'},()=>active);
-  await flush();
-  assert.deepEqual(calls,[]);
-  active=false;
-  finish();
-  assert.equal(await current,'https://art.test/cover.jpg');
-  assert.equal(await old,'');
-  assert.deepEqual(calls,['current']);
-});
 test('resuming a cancelled selection resolves that selection instead of playing an older source',async()=>{
   const calls=[];
   const resume=new Function('play',`let current={title:'new selection'},playbackWanted=false,pendingPlaybackSelection=true,audioPriming=false,resumePoint=null;const bilibiliPlayer={close(){}},audio={error:null,currentSrc:'https://old.test/track.mp3',src:'https://old.test/track.mp3'},syncKeepAliveWithPlayback=()=>{},applyAudioSessionMode=()=>{},pauseKeepAliveForTrack=()=>{},updateMediaMetadata=()=>{};${section('async function resumeMainAudioFromMediaSession','function setupMediaSession')};return resumeMainAudioFromMediaSession;`)(async song=>calls.push(song.title));
   await resume();assert.deepEqual(calls,['new selection']);
-});
-
-test('manual source selection queries only the chosen provider',async()=>{
-  const joox={...jay,id:'joox:J7',source:'joox'},api=searchHarness({netease:[jay],joox:[joox]},{searchSource:'joox'});
-  await api.search('周杰伦夜曲');assert.deepEqual(api.calls,['joox']);assert.deepEqual(api.results(),[joox]);
-});
-test('Netease covers do not hide a requested singer on JOOX; fuzzy candidates remain visible',async()=>{
-  const cover={title:'夜曲',artist:'翻唱歌手',id:'netease:N1',source:'netease'},original={title:'夜曲',artist:'周杰倫',id:'joox:J1',source:'joox'};
-  const api=searchHarness({netease:[cover],joox:[original]});await api.search('周杰伦夜曲');
-  assert.deepEqual(api.calls,['netease','joox']);assert.deepEqual(api.results(),[original,cover]);assert.equal(api.played(),undefined);
-});
-test('title-only discovery includes later sources without guessing who the original singer is',async()=>{
-  const cover={title:'夜曲',artist:'翻唱歌手',id:'N1',source:'netease'},other={title:'夜曲',artist:'周杰伦',id:'J1',source:'joox'};
-  const api=searchHarness({netease:[cover],joox:[other]});await api.search('夜曲');
-  assert.deepEqual(api.calls,['netease','joox']);assert.deepEqual(api.results(),[cover,other]);
 });
 
 test('Safari direct audio gets one CORS-permitted Blob retry per selection',async()=>{
@@ -265,9 +178,9 @@ test('Safari direct audio gets one CORS-permitted Blob retry per selection',asyn
 
 test('playlist queues keep every entry and shuffle excludes the same recording in a different object',()=>{
   const tracks=[
-    {id:'n1',source:'netease',mediaId:'123',title:'第一首',version:'Live',cover:'cover.jpg'},
+    {id:'n1',source:'A',mediaId:'123',title:'第一首',version:'Live',cover:'cover.jpg'},
     {id:'v1',source:'bilibili-video',bvid:'BV1Q54y1U7LH'},
-    {id:'j2',source:'joox',mediaId:'second',title:'第二首'},
+    {id:'j2',source:'B',mediaId:'second',title:'第二首'},
   ];
   const player=new Function('tracks',`
     let queue=[],queueIndex=-1,current=null;
@@ -310,30 +223,24 @@ test('recommendations accept bilingual titles and lead-artist feature credits',(
 });
 
 test('structured floor search retries the Korean title without changing the requested artist',async()=>{
-  const correct={title:'악몽',artist:'G-DRAGON',source:'netease'};
-  const api=searchHarness({netease:word=>word==='악몽 G-Dragon'?[correct]:[]},{searchSource:'netease'});
+  const correct={title:'악몽',artist:'G-DRAGON',source:'A'};
+  const api=searchHarness({A:word=>word==='악몽 G-Dragon'?[correct]:[]},{searchSource:'A'});
   await api.search('Obsession (악몽) G-Dragon',true,true,'',false,{title:'Obsession (악몽)',artist:'G-Dragon'});
   assert.equal(api.played(),correct);
 });
 
-test('a recommendation can use existing metadata fallback after GD rejects requests',async()=>{
-  const correct={title:'Butterfly',artist:'G-DRAGON / JIN JUNG',source:'netease',mediaId:'22833494'};
-  const blocked=()=>{throw Object.assign(Error('HTTP 403'),{status:403});};
-  const api=searchHarness({netease:blocked,joox:blocked,meting:async()=>[correct]});
-  await api.search('Butterfly G-Dragon',true,true,'',false,{title:'Butterfly',artist:'G-Dragon'});
-  assert.equal(api.played(),correct);
-  assert.deepEqual(api.calls,['netease','joox'],'failed GD sources are not repeated for each query');
-  assert.deepEqual(api.metingCalls,[['netease','Butterfly G-Dragon']]);
+test('an unavailable gateway does not start another direct request',async()=>{
+  const api=searchHarness({auto:()=>{throw Error('offline');}});
+  await api.search('x',true,true,'',false,jay);
+  assert.deepEqual(api.calls,['auto']);assert.equal(api.played(),undefined);
 });
-
 test('an obsolete recommendation search does not use fallback or play its result',async()=>{
   let resolveFirst;
-  const api=searchHarness({netease:word=>word==='Butterfly G-Dragon'?new Promise(resolve=>{resolveFirst=resolve;}):[]},{searchSource:'netease'});
+  const api=searchHarness({A:word=>word==='Butterfly G-Dragon'?new Promise(resolve=>{resolveFirst=resolve;}):[]},{searchSource:'A'});
   const old=api.search('Butterfly G-Dragon',true,true,'',false,{title:'Butterfly',artist:'G-Dragon'});
   await api.search('another query');
   resolveFirst([{title:'Butterfly',artist:'G-DRAGON'}]);await old;
   assert.equal(api.played(),undefined);
-  assert.deepEqual(api.metingCalls,[]);
 });
 
 test('slow play promises stay in flight despite paused ticks and a queued pause event',async()=>{
@@ -409,7 +316,7 @@ test('a brief source-switch pause or interrupted play promise does not manufactu
 test('Safari streams advance without full-file retry on network errors or cold stalls',async()=>{
   for(const ready of [0,3,4]){
     const api=playback({userAgent:'Version/26.0 Safari/605.1.15'});
-    const task=api.playUrl('https://cdn.test/a.m4a','S01S',false,{streamFallback:true});
+    const task=api.playUrl('https://cdn.test/a.m4a','B',false,{streamFallback:true});
     api.player.readyState=ready;
     if(ready===4){api.player.error={code:2};api.player.emit('error');}
     else {
@@ -426,7 +333,7 @@ test('Safari streams advance without full-file retry on network errors or cold s
 });
 
 test('online startup deadline never replaces normal playback buffering protection',async()=>{
-  const api=playback(),task=api.playUrl('https://cdn.test/a.m4a','GD',false,{streamFallback:true});
+  const api=playback(),task=api.playUrl('https://cdn.test/a.m4a','A',false,{streamFallback:true});
   api.tick(100,.10);api.tick(100,.21);await task;
   api.player.emit('waiting');api.tick(9000,.21);
   assert.equal(api.recoveries.length,0);assert.equal(api.timers.size,1);
@@ -434,10 +341,10 @@ test('online startup deadline never replaces normal playback buffering protectio
 });
 
 test('unpaired seeking events do not trap cold streams at zero or certify a seek as playback',async()=>{
-  const stale=playback(),first=stale.playUrl('https://cdn.test/new','GD',false,{streamFallback:true});
+  const stale=playback(),first=stale.playUrl('https://cdn.test/new','A',false,{streamFallback:true});
   stale.player.emit('seeking');stale.tick(100,.1);stale.tick(100,.22);
   await first;stale.cancel();
-  const stuck=playback(),second=stuck.playUrl('https://cdn.test/stuck','GD',false,{streamFallback:true});
+  const stuck=playback(),second=stuck.playUrl('https://cdn.test/stuck','A',false,{streamFallback:true});
   stuck.player.seeking=true;stuck.player.emit('seeking');
   stuck.tick(1000,.4);stuck.tick(1000,.8);
   assert.equal(stuck.phase(),'loading');assert.match(stuck.statuses.at(-1),/定位/);
@@ -450,7 +357,7 @@ test('online streams keep the original play request through delayed first progre
       const api=playback({userAgent}),url='https://cdn.test/ready.m4a';
       let accept,calls=0;
       api.player.play=()=>{calls++;api.player.paused=paused;return new Promise(resolve=>{accept=resolve;});};
-      const pending=api.playUrl(url,'S01S',false,{streamFallback:true});
+      const pending=api.playUrl(url,'B',false,{streamFallback:true});
       api.player.emit('canplay');api.tick(100);api.tick(600);
       assert.equal(calls,1);
       api.tick(8300);assert.equal(api.phase(),'loading');
@@ -463,7 +370,7 @@ test('online streams keep the original play request through delayed first progre
   }
 });
 
-test('iPhone standalone: a paused first GD URL times out without cancelling the next quality',async()=>{
+test('iPhone standalone: a paused first CDN URL times out without cancelling the next quality',async()=>{
   const api=playback({userAgent:'iPhone AppleWebKit/605.1.15 Mobile',standalone:true});
   const attempts=[];
   let finishFirst;
@@ -472,21 +379,20 @@ test('iPhone standalone: a paused first GD URL times out without cancelling the 
     if(attempts.length===1)return new Promise(resolve=>{finishFirst=resolve;});
     this.paused=false;return Promise.resolve();
   };
-  const fallback=new Function('playUrl','console',`
-    const GD_SOURCE_LABELS={joox:'JOOX'},isNotAllowed=e=>e.name==='NotAllowedError';
-    const sourceBitrates=()=>['320','192'],songDuration=()=>0;
-    const resolveGdSourceTracks=async(s,source,all,{bitrate})=>[{audio:'https://cdn.test/'+bitrate}];
-    ${section('async function gdFallback','async function gdMetadata')}
-    return gdFallback;
-  `)(api.playUrl,{warn(){}});
-  const task=fallback({source:'joox'},0,()=>true,api.failed(),['joox']);
+  const fallback=new Function('playUrl','failedPlaybackUrls',`
+    const SOURCE_CODES=['A','B'],audio={dataset:{}},setStatus=()=>{},pendingPlay=null,isNotAllowed=e=>e.name==='NotAllowedError',songDuration=()=>0,gatewayError=Error;
+    const resolveManaged=async(s,source,exclude)=>({source:exclude.length?'B':'A',url:'https://cdn.test/'+(exclude.length?'192':'320')});
+    ${section('async function playManaged','let pendingPlay=null')}
+    return playManaged;
+  `)(api.playUrl,api.failed());
+  const task=fallback({},'auto',()=>true);
   await flush();api.player.emit('canplay');api.tick(19999);
   assert.deepEqual(attempts,['https://cdn.test/320']);
   api.tick(1);await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(attempts,['https://cdn.test/320','https://cdn.test/192']);
   finishFirst();await flush();
   api.tick(250,.25);api.tick(250,.5);
-  assert.equal((await task).audio,'https://cdn.test/192');
+  assert.equal((await task).offline,false);
   assert.equal(api.phase(),'playing');api.cancel();assert.equal(api.timers.size,0);
 });
 
@@ -495,7 +401,7 @@ test('online interruptions fail one candidate while actual permission denial sto
     const api=playback({userAgent:'iPhone AppleWebKit/605.1.15 Mobile',standalone:true});
     let calls=0;
     api.player.play=async()=>{calls++;throw new DOMException('blocked',denial?'NotAllowedError':'AbortError');};
-    const task=api.playUrl('https://cdn.test/track','S01S',false,{streamFallback:true,blobRetry:true});
+    const task=api.playUrl('https://cdn.test/track','B',false,{streamFallback:true,blobRetry:true});
     await flush();api.tick();await flush();api.tick();
     await assert.rejects(task,{name:denial?'NotAllowedError':'Error'});
     assert.equal(calls,denial?1:2);assert.equal(api.failed().size,denial?0:1);
@@ -506,7 +412,7 @@ test('online interruptions fail one candidate while actual permission denial sto
 test('pending streams never restart on foregrounding or cancellation',async()=>{
   const api=playback();let calls=0;
   api.player.play=()=>{calls++;return new Promise(()=>{});};
-  const pending=api.playUrl('https://cdn.test/ready.m4a','S01S',false,{streamFallback:true});
+  const pending=api.playUrl('https://cdn.test/ready.m4a','B',false,{streamFallback:true});
   api.doc.visibilityState='hidden';api.tick(100);api.tick(1000);
   assert.equal(calls,1);
   api.doc.visibilityState='visible';api.tick(100);api.tick(600);api.tick(1000);
@@ -525,7 +431,7 @@ test('Safari and iOS standalone preserve play rejection before one bounded onlin
     }});
     api.player.readyState=0;api.player.networkState=3;
     api.player.denial=new DOMException('The operation is not supported','NotSupportedError');
-    const task=api.playUrl('https://cdn.test/signed','GD',false,{streamFallback:true,blobRetry:true});
+    const task=api.playUrl('https://cdn.test/signed','A',false,{streamFallback:true,blobRetry:true});
     assert.equal(api.player.src,'https://cdn.test/signed');
     await flush();await flush();
     const log=api.warnings[0];
@@ -542,7 +448,7 @@ test('only Safari unsupported media triggers the online retry and a failed Blob 
   for(const [agent,code,expected] of [['Chrome/132 Safari/537',4,0],['Safari',2,0],['Safari',3,0],['Safari',4,1]]){
     let calls=0;
     const api=playback({userAgent:agent,fetchBlob:async()=>{calls++;return new Blob(['audio']);}});
-    const task=api.playUrl('https://cdn.test/song','S01S',false,{streamFallback:true,blobRetry:true});
+    const task=api.playUrl('https://cdn.test/song','B',false,{streamFallback:true,blobRetry:true});
     api.player.error={code};api.player.emit('error');await flush();await flush();
     assert.equal(calls,expected);
     if(expected){api.player.error={code:3};api.player.emit('error');}
@@ -580,7 +486,7 @@ test('switching songs aborts a Safari download even if its response resolves lat
   const api=playback({userAgent:'Safari',fetchBlob:(_,ms,controller)=>{
     signal=controller.signal;return new Promise(resolve=>{finish=resolve;});
   }});
-  const old=api.playUrl('https://cdn.test/song','GD',false,{streamFallback:true,blobRetry:true});
+  const old=api.playUrl('https://cdn.test/song','A',false,{streamFallback:true,blobRetry:true});
   api.player.error={code:4};api.player.emit('error');await flush();api.player.error=null;
   const next=api.playUrl('https://cdn.test/next');
   assert.ok(signal.aborted);finish(new Blob(['audio']));await assert.rejects(old,{name:'AbortError'});
@@ -592,7 +498,7 @@ test('Safari can finish two sequential range requests while the original play is
     const api=playback({userAgent:standalone?'iPhone AppleWebKit/605.1.15 Mobile':'Version/18 Safari/605.1.15',standalone});
     let accept,calls=0;
     api.player.play=()=>{calls++;api.player.paused=false;return new Promise(resolve=>{accept=resolve;});};
-    const task=api.playUrl('https://cdn.test/slow','GD',false,{streamFallback:true,blobRetry:true});
+    const task=api.playUrl('https://cdn.test/slow','A',false,{streamFallback:true,blobRetry:true});
     api.player.networkState=2;api.player.readyState=0;
     api.tick(5100);assert.equal(api.player.paused,false);
     api.tick(6100);api.player.readyState=4;api.player.networkState=1;accept();await flush();
@@ -607,7 +513,7 @@ test('Safari does not restart or interrupt a ready stream while its original pla
     let accept,calls=0;
     api.player.play=()=>{calls++;return new Promise(resolve=>{accept=resolve;});};
     api.player.readyState=4;api.player.networkState=1;
-    const task=api.playUrl('https://cdn.test/ready','GD',false,{streamFallback:true,blobRetry:true});
+    const task=api.playUrl('https://cdn.test/ready','A',false,{streamFallback:true,blobRetry:true});
     api.tick(600);api.tick(19300);
     assert.equal(calls,1);assert.equal(api.phase(),'loading');assert.equal(api.failed().size,0);
     api.player.paused=false;accept();await flush();
@@ -621,7 +527,7 @@ test('pending online loads get the baseline deadline and switching still cancels
     const api=playback({userAgent:agent});
     let reject;
     api.player.play=()=>{api.player.paused=false;return new Promise((_,fail)=>{reject=fail;});};
-    const task=api.playUrl('https://cdn.test/slow','S01S',false,{streamFallback:true,blobRetry:true});
+    const task=api.playUrl('https://cdn.test/slow','B',false,{streamFallback:true,blobRetry:true});
     api.player.networkState=2;api.player.readyState=0;
     if(limit){
       api.tick(limit-1);assert.equal(api.player.paused,false);api.tick(1);
@@ -635,12 +541,12 @@ test('pending online loads get the baseline deadline and switching still cancels
   }
 });
 
-test('Xunhuisi stream settings use the main element on simulated iPhone Safari and Chrome',async()=>{
+test('Gateway stream settings use the main element on simulated iPhone Safari and Chrome',async()=>{
   for(const browser of ['Version/18.0','CriOS/132.0']){
     const api=playback({userAgent:'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 '+browser+' Mobile/15E148 Safari/604.1'});
     for(const ext of ['m4a','mp3']){
       const url='https://cdn.test/stream.'+ext;
-      const task=api.playUrl(url,'巡回寺',false,{streamFallback:true,expectedDuration:0});
+      const task=api.playUrl(url,'A',false,{streamFallback:true,expectedDuration:0});
       await flush();api.tick(150,.15);api.tick(150,.30);await task;
       assert.equal(api.player.src,url);assert.equal(api.phase(),'playing');api.cancel();
     }

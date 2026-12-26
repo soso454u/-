@@ -72,7 +72,7 @@ const favorites = player()?.getMusicLibrary({ kind: 'favorites', offset: 0, limi
   album: '专辑',
   artwork: '歌曲已有封面地址', // 未设置时为空字符串，不额外找封面
   duration: 180,             // 秒；未知为 0
-  source: 'netease',         // 原播放器的来源标记，如 joox/tencent/direct
+  source: 'A',               // 渠道代号或 direct 等本地来源
   favorite: false,
   playable: true            // 视频条目为 false，音乐控制接口会拒绝播放
 }
@@ -110,10 +110,10 @@ const favorites = player()?.getMusicLibrary({ kind: 'favorites', offset: 0, limi
     addToQueue: true, toggleFavorite: true,
     getLyricsState: true, // 以下可选能力自播放器 2.10.110 起提供
     getPlayMode: true, setPlayMode: true,
-    getPlaybackSources: true, setPlaybackSource: true, setS01SQuality: true,
+    getPlaybackSources: true, setPlaybackSource: true,
     getBeatMap: true // 自 2.10.152 起提供，具体音源能否分析取决于调用结果
   },
-  searchModes: ['gd', 'other'],
+  searchModes: ['gateway'],
   maxPageSize: 100,
   searchResultTtlMs: 300000,
   maxSearchSessions: 8,
@@ -156,8 +156,8 @@ query：去除首尾空白后为 1–200 字符的字符串。
 
 | options 字段 | 语义 |
 | --- | --- |
-| `mode` | `gd` 或 `other`；默认使用播放器当前搜索入口。B站入口返回 `UNSUPPORTED_SEARCH` |
-| `source` | `gd` 下为 `auto/netease/joox`，默认使用原搜索源偏好；`other` 下为 `tencent/auto`，默认 tencent |
+| `mode` | `gateway`，默认使用播放器当前搜索入口。B站入口返回 `UNSUPPORTED_SEARCH` |
+| `source` | `auto` 或网关分配的大写代号，默认使用播放器当前偏好 |
 | `channel` | 长度 1–64 的字符串，默认 `default`。同 channel 的新网络搜索立即替代旧请求，不影响其他 channel |
 | `signal` | 可选 AbortSignal，包括同源 iframe 创建的信号 |
 | `offset/limit` | 同上述分页 |
@@ -166,19 +166,19 @@ query：去除首尾空白后为 1–200 字符的字符串。
 成功返回通用及分页字段，加：
 
 ```js
-{ searchId: 'search-1', expiresAt: 1790000000000, query: '关键词', mode: 'gd', source: 'auto', items: [/* Track，kind=search */] }
+{ searchId: 'search-1', expiresAt: 1790000000000, query: '关键词', mode: 'gateway', source: 'auto', items: [/* Track，kind=search */] }
 ```
 
 `expiresAt` 为过期时刻的 Unix 毫秒值。结果保存 5 分钟，最多保留 8 组，超过后先移除最旧结果。分页不会续期，过期项在访问或新搜索时清理，不增加清理定时器；引用过期后返回 `EXPIRED_SEARCH`。最多同时 4 个请求，超过返回 `BUSY`。
 
-搜索只调用原 `searchSource/searchMetingSource/querySongHits/rankSearchResults` 等底层函数，沿用原来源、匹配、排序、缓存、限流与超时。手动搜索沿用原来的宽泛候选行为，不承诺自动选中精确录音。不会调用操作界面的 `search()`，不会覆盖播放器的 `results`、列表、搜索请求序号，不会自动播放、加载搜索封面或改变收藏/队列。
+搜索只调用原 `searchSource/querySongHits/rankSearchResults` 等底层函数，沿用原来源、匹配、排序、缓存、限流与超时。手动搜索沿用原来的宽泛候选行为，不承诺自动选中精确录音。不会调用操作界面的 `search()`，不会覆盖播放器的 `results`、列表、搜索请求序号，不会自动播放、加载搜索封面或改变收藏/队列。
 
 取消采用逻辑取消：立即返回 `CANCELED` 或 `STALE_SEARCH`，过期响应不能写入搜索会话，也不继续后续搜索源。已发出的底层请求可能按原超时结束并进入原共享缓存；不强行中断可能被正常播放器共用的请求。搜索失败返回经过整理的 `SEARCH_FAILED`；限流时可能附带顶层 `retryAt`（Unix 毫秒），不传出底层请求详情。
 
 ```js
 const controller = new AbortController();
 const request = player().searchMusic('歌曲 歌手', {
-  mode: 'gd', channel: 'phone-music', signal: controller.signal, limit: 20
+  mode: 'gateway', channel: 'phone-music', signal: controller.signal, limit: 20
 });
 // 离开页面或用户取消时：controller.abort();
 const found = await request;
@@ -256,7 +256,7 @@ playlistId 是真实用户歌单 ID 或 `selene-favorites`。options 可指定 `
 ```js
 {
   protocolVersion: 1, loaded: true,
-  trackId: 'netease:123', revision: 3,
+  trackId: 'A:123', revision: 3,
   status: 'ready', message: '',
   lines: [{
     time: 12.5,
@@ -307,49 +307,49 @@ readLyrics();
 
 ### getPlaybackSources()
 
-同步返回当前歌曲可选音源、当前偏好、已确认播放的实际来源，以及可选 S01S 音质的独立副本：
+同步返回当前歌曲可选渠道、偏好和音质副本。
 
 ```js
 {
-  ok: true, trackId: 'netease:123',
-  selected: 'auto', actualSource: 'JOOX',
+  ok: true, trackId: 'A:123',
+  selected: 'auto', actualSource: 'B',
   options: [
     {id:'auto', label:'自动回退', available:true},
-    {id:'netease', label:'网易云', available:true},
-    {id:'joox', label:'JOOX', available:true},
-    {id:'xhs-netease', label:'巡回寺网易云', available:true},
-    {id:'xhs-qq', label:'巡回寺 QQ', available:true},
-    {id:'lx-tencent', label:'S01S · QQ', available:true}
+    {id:'A', label:'A', available:true},
+    {id:'B', label:'B', available:true}
+
+
+
   ],
   quality: 'auto',
   qualityOptions: [
-    {id:'auto', label:'默认'}, {id:'standard', label:'标准'},
-    {id:'hq', label:'高音质'}, {id:'sq', label:'SQ 无损'}, {id:'pq', label:'PQ'}
+    {id:'', label:'跟随各渠道设置'}
+
   ]
 }
 ```
 
-`options` 来自当前配置和原播放源面板共享的选项生成函数；GD 项读取 `GD_SOURCES`。巡回寺的两个选项随各自的设置开关显示。单曲指定巡回寺时直接向所选接口取址，实际音质显示在 `actualSource` 中。设置页控制默认音质。切源面板可为当前歌曲单独指定渠道和优先音质，点击「应用」后生效，不修改全局默认值。禁用 S01S 后不提供 `lx-tencent`，`qualityOptions=[]`。音质项读取实际 `S01S_QUALITIES`，客户端使用返回的 id，不硬编码。
+`options` 根据当前网关授权的渠道目录动态生成。
 
-`selected` 是本曲音源偏好，来自 `playbackSourceChoice()`；`actualSource` 是原 `playbackLabel()` 对应的显示名称，例如 `JOOX`、`网易云`、`离线缓存`、`手动音源`、`S01S · QQ · SQ 无损`。它不是可传入 setter 的 id。尚未验证播放、切歌解析中或卸载时为空字符串，暂停保留已确认的来源。离线缓存、手动音源和自动回退仍按原规则优先，实际来源可能不同于所选偏好。
+`selected` 为本曲偏好，`actualSource` 为实际播放的渠道、离线缓存或手动音源。
 
 无歌曲、停用或不支持切源时返回同结构及 `ok:false,error:{code,message}`，`options=[]、qualityOptions=[]`。
 
-### setPlaybackSource(source) / setS01SQuality(quality)
+### setPlaybackSource(source)
 
-均返回 Promise，完成后返回与 `getPlaybackSources()` 相同的结构；失败有 `ok:false,error:{code,message}`。
+返回 Promise，完成后返回与 `getPlaybackSources()` 相同的结构；失败有 `ok:false,error:{code,message}`。
 
-- `setPlaybackSource(source)` 接受当前 `options` 中 `available:true` 的 id。与面板使用同一个切源函数，更新本曲 `playbackSources`；GD 选择清理对应旧 URL 响应缓存，并按原规则移除过期歌曲音频地址，再调用原 `play(song)` 重新解析和播放。保留搜索缓存、共享额度、离线/手动音源优先级、备用源及错误处理。
-- `setS01SQuality(quality)` 接受当前 `qualityOptions` 的 id。此接口保存 `settings.s01sQuality`，然后选中本曲 `lx-tencent` 并立即重播。指定音质缺失或播放失败时，先尝试同一 MID 返回的其他音质，再按原顺序切换音源。自动回退保留音质偏好，实际播放来源以 actualSource 为准。
+接受当前 `options` 中可用渠道的 id。选择 `auto` 时由网关自动切源，单曲手动选择只尝试指定渠道。
 
-设置方法操作调用时的当前歌曲；解析期间被切歌、暂停或新请求替代，返回 `CANCELED`。卸载返回 `UNLOADED`。可能的其他错误码：`NO_TRACK`、`PLAYER_DISABLED`、`UNSUPPORTED_TRACK`（直链或视频）、`INVALID_SOURCE`、`SOURCE_UNAVAILABLE`（如 S01S 未启用）、`INVALID_QUALITY`、`PLAYBACK_NOT_STARTED`（包括浏览器拒绝授权）、`PLAYBACK_FAILED`。原播放器保留具体失败提示，接口不透传内部异常。
+
+设置方法操作调用时的当前歌曲；解析期间被切歌、暂停或新请求替代，返回 `CANCELED`。卸载返回 `UNLOADED`。可能的其他错误码：`NO_TRACK`、`PLAYER_DISABLED`、`UNSUPPORTED_TRACK`（直链或视频）、`INVALID_SOURCE`、`SOURCE_UNAVAILABLE`（渠道未启用）、`INVALID_QUALITY`、`PLAYBACK_NOT_STARTED`（包括浏览器拒绝授权）、`PLAYBACK_FAILED`。原播放器保留具体失败提示，接口不透传内部异常。
 
 ```js
 const p = ROOT.__SELENE_MUSIC_PLAYER__;
 p?.setPlayMode?.('shuffle');
 const sources = p?.getPlaybackSources?.();
-if (sources?.options.some(x => x.id === 'joox' && x.available)) {
-  const result = await p.setPlaybackSource('joox');
+if (sources?.options.some(x => x.id === 'B' && x.available)) {
+  const result = await p.setPlaybackSource('B');
   // 检查 result.ok；重播可能需要用户手势。
 }
 ```
@@ -360,12 +360,12 @@ ROOT 事件 **`selene-music-playback-options-state`**：
 
 ```js
 {
-  protocolVersion:1, loaded:true, trackId:'netease:123',
-  playMode:'loop', selectedSource:'auto', actualSource:'JOOX', quality:'auto'
+  protocolVersion:1, loaded:true, trackId:'A:123',
+  playMode:'loop', selectedSource:'auto', actualSource:'B', quality:'auto'
 }
 ```
 
-初始化、播放模式变化、切歌、音源/音质选择、实际来源确认或重置、S01S 配置变化及卸载时通知。原播放器按钮/设置与公开方法都能触发；相同状态去重，不随 `timeupdate` 或歌词高亮广播，也不携带音乐库。客户端收到事件后按需重新读取模式和选项。卸载时 `loaded:false、trackId:''、actualSource:''`；应清理歌曲选项并等待新实例。原播放、音乐库、歌词事件继续独立工作。
+初始化、播放模式变化、切歌、音源/音质选择、实际来源确认或重置、渠道目录变化及卸载时通知。原播放器按钮/设置与公开方法都能触发；相同状态去重，不随 `timeupdate` 或歌词高亮广播，也不携带音乐库。客户端收到事件后按需重新读取模式和选项。卸载时 `loaded:false、trackId:''、actualSource:''`；应清理歌曲选项并等待新实例。原播放、音乐库、歌词事件继续独立工作。
 
 
 ## 月光琴阶 · 可选节拍协议 v1（2.10.152+）
