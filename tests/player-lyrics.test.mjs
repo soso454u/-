@@ -124,21 +124,26 @@ test('floating lyric ticks reuse layout but a resize or a new line measures agai
   render('same',1,6,true);assert.equal(reads,3);
 });
 
-test('prefer A over inline LRC and reject empty or mismatched timelines without losing a valid fallback',async()=>{
-  const calls=[],inline={original:'[00:01]Inline'};
+test('one automatic lyric lookup keeps GD identities separate from playback and rejects incorrect timelines',async()=>{
+  const calls=[];
   let text='[00:02]Preferred';
   const resolve=new Function('gatewayRequest',`
-    const managedTrack=s=>s,connection={sources:[{code:'A'}]};
+    const managedTrack=s=>({...s});
     ${section('function normalizeSongText','function activeLyricIndex')}
     return resolveLyrics;
-  `)(async(op,b)=>{calls.push([op,b.source]);if(!text)throw Error('offline');return {original:text};});
-  assert.equal((await resolve(song,undefined,inline)).original,text);
+  `)(async(op,b)=>{calls.push([op,b.source,b.song]);if(!text)throw Error('offline');return {original:text};});
+  const original=Object.freeze({...song,source:'XQ',songmid:'old',id:'old',lyricId:'old'});
+  const gd={source:'B',id:'new',lyricId:'lyric'};
+  assert.equal((await resolve(original,undefined,gd)).original,text);
+  assert.deepEqual(calls[0],['lyrics','AUTO',{title:song.title,artist:song.artist,duration:song.duration,...gd}]);
+  assert.equal(original.lyricId,'old');
+  const track={...song,source:'A',id:'original',lyricId:'exact'};
+  await resolve(track,undefined,gd);
+  assert.deepEqual(calls[1],['lyrics','AUTO',track]);
   text='[05:00]Wrong';
-  assert.equal((await resolve(song,undefined,inline)).original,inline.original);
+  assert.deepEqual(await resolve(song),{});
   text='';
-  assert.equal((await resolve(song,undefined,inline)).original,inline.original);
-  text='[00:02]Recovered';
-  assert.equal((await resolve(song,undefined,{original:'plain text'})).original,text);
-  assert.deepEqual(calls.map(c=>c[1]),['A','A','A','AUTO']);
-  assert.deepEqual(await resolve(song,()=>false,inline),{});
+  await assert.rejects(resolve(song),/offline/);
+  assert.deepEqual(await resolve(song,()=>false),{});
+  assert.equal(calls.length,4);
 });

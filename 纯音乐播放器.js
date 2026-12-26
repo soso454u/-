@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.9';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.10';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -1647,6 +1647,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         const seconds=Number(response.headers?.get('Retry-After'));
         const error=gatewayError(action==='activate'?'激活请求频繁，请稍后再试':'音源限制了请求，请稍后重试');
         if(Number.isFinite(seconds)&&seconds>0)error.retryAt=Date.now()+seconds*1000;
+        if(action==='lyrics')error.limited=true;
         if(action==='resolve'&&!error.retryAt){
           try{error.channelFailure=['COOLDOWN','PROVIDER_LIMIT'].includes((await response.json()).error);}catch{}
         }
@@ -1656,9 +1657,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         let reason;
         try{reason=(await response.json()).error;}catch{}
         const messages={
-          NO_MATCH:body.source&&body.source!=='AUTO'?body.source+' 未匹配到同一版本，请用自动回退或从该渠道搜索':'没找到匹配的版本，请从搜索结果选择歌曲',
+          NO_MATCH:body.source&&body.source!=='AUTO'?body.source+' 未找到同一版本，已锁定当前渠道':'暂未找到这首歌的可播放版本',
           VERSION_MISMATCH:'详情与原曲版本或时长不符，请用自动回退或重新搜索',
-          DURATION_UNKNOWN:'缺少时长，无法确认版本，请选自动或从该渠道搜索',
+          DURATION_UNKNOWN:'缺少时长，无法确认是否为同一版本',
           CDN_HOST_BLOCKED:'该渠道的媒体域名未获网关允许，请切换音源',
           MEDIA_URL_INVALID:'该渠道未提供安全的直连地址，请切换音源',
           KEY_MISSING:'渠道尚未配置',KEY_INVALID:'渠道授权已失效',QUOTA_EXHAUSTED:'渠道额度不足，请切换音源',
@@ -1683,6 +1684,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           'CDN_HOST_BLOCKED','MEDIA_URL_INVALID','BLOCKED','BAD_RESPONSE','UPSTREAM_ERROR','UPSTREAM_BUSY',
           'UPSTREAM_REJECTED','UPSTREAM_DENIED','TIMEOUT','COOLING','KEY_MISSING','KEY_INVALID','QUOTA_EXHAUSTED',
         ].includes(reason);
+        if(action==='lyrics'&&['NO_MATCH','NO_RESULTS'].includes(reason))return {};
         if(reason==='DISABLED')error.exhausted=true;
         throw error;
       }
@@ -2394,19 +2396,19 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const original=valid(data?.original),translation=valid(data?.translation);
     return original||translation?{original,translation}:null;
   }
-  async function resolveLyrics(song,isActive=()=>true,inline){
+  async function resolveLyrics(song,isActive=()=>true,gdTrack){
     if(!isActive())return {};
-    const duration=songDuration(song),backup=syncedLyrics(inline,duration);
-    // With a usable embedded timeline, only ask A. Otherwise the gateway tries A and its fallbacks.
-    if(backup&&(song.offline||connection?.sources?.length&&!connection.sources.some(p=>p.code==='A')))return backup;
-    try{
-      const data=await gatewayRequest('lyrics',{source:backup?'A':'AUTO',song:managedTrack(song)});
-      if(!isActive())return {};
-      return syncedLyrics(data,duration)||backup||{};
-    }catch(error){
-      if(backup)return backup;
-      throw error;
+    const track=managedTrack(song);
+    // Pass the confirmed GD identity only to the lyric lookup. Keep saved song IDs intact.
+    if(gdTrack?.id&&['A','B'].includes(gdTrack.source)&&track.source!=='A'&&track.source!=='B'){
+      for(const key of ['id','songmid','songid','urlId','mediaId','coverId','lyricId'])delete track[key];
+      track.source=gdTrack.source;
+      track.id=gdTrack.id;
+      if(gdTrack.lyricId)track.lyricId=gdTrack.lyricId;
     }
+    const data=await gatewayRequest('lyrics',{source:'AUTO',song:track});
+    if(!isActive())return {};
+    return syncedLyrics(data,songDuration(song))||{};
   }
   function activeLyricIndex(now){let low=0,high=lyricTimeline.length-1,index=-1;while(low<=high){const mid=(low+high)>>1;if(lyricTimeline[mid].time<=now){index=mid;low=mid+1;}else high=mid-1;}return index;}
   function renderImmersiveLyrics(index,force=false){
@@ -2771,24 +2773,17 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     shareLibraryCover(s,cover);syncResultCover(s);show(s);
   }
   async function hydrateSavedCovers(rows,heading='',kind='fav'){if(!Array.isArray(rows)||rows._coverHydrating)return;reuseLibraryCovers(rows);rows._coverHydrating=true;try{for(const song of rows.slice(0,12)){if(song.source==='direct'||isVideoEntry(song)||song.cover)continue;const source=song.source,id=song.mediaId,cover=await resolveCover({...song});if(song.source===source&&song.mediaId===id&&!song.cover)shareLibraryCover(song,cover);}if(kind==='fav')save();}finally{rows._coverHydrating=false;}if(kind==='fav')render(rows,heading,kind,false);}
-  async function loadLyrics(s,request,inline){
+  async function loadLyrics(s,request,gdTrack){
     const source=s.source,id=s.mediaId;
     const isActive=()=>!disposed&&request===playRequest&&current===s&&s.source===source&&s.mediaId===id;if(!isActive())return;
     resetLyrics('加载歌词…');paintTime();
     const song={...s,duration:Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:songDuration(s)};
     try{
-      if(inline){
-        const backup=syncedLyrics(inline,songDuration(song));
-        if(backup?.original||backup?.translation){
-          lyricTimeline=mergeLyricTimeline(backup.original,backup.translation);
-          lyricState='';emitLyricsState();paintTime();
-        }
-      }
-      const resolved=await resolveLyrics(song,isActive,inline);
+      const resolved=await resolveLyrics(song,isActive,gdTrack);
       if(!isActive())return;
       lyricTimeline=mergeLyricTimeline(resolved.original,resolved.translation);
       lyricState=resolved.instrumental?'纯音乐 · 请欣赏':lyricTimeline.length?'':'暂无歌词';
-    }catch(error){if(!isActive())return;lyricState=error.retryAt?'歌词请求限流，请稍后再试':'歌词暂时加载失败';console.warn('[音乐播放器] 歌词加载失败',error);}
+    }catch(error){if(!isActive())return;lyricState=error.retryAt||error.limited?'歌词请求限流，请稍后再试':'歌词暂时加载失败';console.warn('[音乐播放器] 歌词加载失败',error);}
     emitLyricsState();paintTime();
   }
   function sourceQualityPreference(source){
@@ -2836,7 +2831,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         audio.dataset.seleneFallback=source==='auto'&&exclude.length?'yes':'';
         const result={offline:false,audio:''};
         if(!s.cover&&/^https:\/\//i.test(data.cover||''))result.fallbackCover=data.cover;
-        if(typeof data.original==='string'&&data.original)result.inlineLyrics={original:data.original,translation:data.translation||''};
+        if(['A','B'].includes(data.source)&&data.id)result.gdTrack={source:data.source,id:data.id,lyricId:data.lyricId};
         return result;
       }catch(e){
         if(!isActive())return null;
@@ -2897,14 +2892,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(!isActive())return;
       if(played){
         if(!isActive())return;
-        const {inlineLyrics,fallbackCover,...track}=played;pendingPlaybackSelection=false;Object.assign(s,track);if(Number.isFinite(audio.duration)&&audio.duration>0)s.duration=audio.duration;
+        const {gdTrack,fallbackCover,...track}=played;pendingPlaybackSelection=false;Object.assign(s,track);if(Number.isFinite(audio.duration)&&audio.duration>0)s.duration=audio.duration;
         // Apply the last seek only to the confirmed candidate, before publishing playing.
         const resumed=recordPlaybackStart(s,pendingPlay?.request===request?pendingPlay.seek:undefined);
         if(!isActive())return;
         show(s);if(!isActive())return;
         setStatus('正在播放');
         if(s.source==='direct'){const lyrics=DOC.querySelector(`#${ID} .lyrics`);if(lyrics)lyrics.textContent='MP3 直链歌曲';}
-        else{applyCurrentCover(s,request,fallbackCover);loadLyrics(s,request,inlineLyrics);}
+        else{applyCurrentCover(s,request,fallbackCover);loadLyrics(s,request,gdTrack);}
         emitPlaybackOptionsState();
         if(!resumed){recordCompanionPlay(s);maybeAutoCompanion(s,companionPick);}
         return true;
