@@ -123,3 +123,22 @@ test('floating lyric ticks reuse layout but a resize or a new line measures agai
   render('same',0,5);assert.equal(reads,2);
   render('same',1,6,true);assert.equal(reads,3);
 });
+
+test('prefer A over inline LRC and reject empty or mismatched timelines without losing a valid fallback',async()=>{
+  const calls=[],inline={original:'[00:01]Inline'};
+  let text='[00:02]Preferred';
+  const resolve=new Function('gatewayRequest',`
+    const managedTrack=s=>s,connection={sources:[{code:'A'}]};
+    ${section('function normalizeSongText','function activeLyricIndex')}
+    return resolveLyrics;
+  `)(async(op,b)=>{calls.push([op,b.source]);if(!text)throw Error('offline');return {original:text};});
+  assert.equal((await resolve(song,undefined,inline)).original,text);
+  text='[05:00]Wrong';
+  assert.equal((await resolve(song,undefined,inline)).original,inline.original);
+  text='';
+  assert.equal((await resolve(song,undefined,inline)).original,inline.original);
+  text='[00:02]Recovered';
+  assert.equal((await resolve(song,undefined,{original:'plain text'})).original,text);
+  assert.deepEqual(calls.map(c=>c[1]),['A','A','A','AUTO']);
+  assert.deepEqual(await resolve(song,()=>false,inline),{});
+});

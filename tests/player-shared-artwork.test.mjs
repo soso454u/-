@@ -18,7 +18,7 @@ function harness(songs,resolve=async()=> 'https://cover.test/resolved.jpg'){
     ${section('  // Cover metadata can be shared;', '  function render(')}
     ${section('async function applyCurrentCover', 'async function loadLyrics')}
     return {play:()=>{playPlaylistAt(playlistRows);displayedSongRows=queue;images.splice(0,images.length,...queue.map((song,i)=>({parentElement:{dataset:{i:String(i)}},src:song.cover,getAttribute(){return this.src||null;}})));},
-      reuseLibraryCovers,shareLibraryCover,apply:()=>applyCurrentCover(current,playRequest),hydrate:rows=>hydrateSavedCovers(rows,'','queue'),
+      reuseLibraryCovers,shareLibraryCover,apply:cover=>applyCurrentCover(current,playRequest,cover),hydrate:rows=>hydrateSavedCovers(rows,'','queue'),
       queue:()=>queue,current:()=>current,stale:()=>{playRequest++;},dispose:()=>{disposed=true;playRequest++;},
     };
   `)(settings,resolve,requests,images,writes,notifications);
@@ -68,4 +68,14 @@ test('obsolete and unloaded main-track resolutions cannot replace the new artwor
     const pending=api.apply();api[stop]();finish('https://cover.test/obsolete.jpg');await pending;
     assert.equal(original.cover,'');assert.equal(api.queue()[0].cover,'');assert.equal(api.writes.length,0);
   }
+});
+
+test('audio fallback never overwrites original artwork and album ID takes priority',async()=>{
+  const original=track('one','https://cover.test/known.jpg'),api=harness([original]);
+  api.play();await api.apply('https://cover.test/other.jpg');
+  assert.equal(original.cover,'https://cover.test/known.jpg');
+  assert.equal(api.requests.length,0);
+  const blank={...track('two'),coverId:'22'},next=harness([blank]);
+  next.play();await next.apply('https://cover.test/other.jpg');
+  assert.equal(blank.cover,'https://cover.test/resolved.jpg');
 });

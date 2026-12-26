@@ -104,6 +104,7 @@ test('first play can fall back before the public catalog arrives',async()=>{
   await play(song,'auto',()=>true);
   assert.deepEqual(attempts,[[],['MC']]);
   assert.equal(audio.dataset.seleneChannel,'SY · 自动');
+  assert.equal(audio.dataset.seleneFallback,'yes');
 });
 
 test('old preview duration never rejects the replacement track, no invented cooldown',async()=>{

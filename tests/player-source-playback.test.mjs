@@ -553,3 +553,10 @@ test('Gateway stream settings use the main element on simulated iPhone Safari an
     }
   }
 });
+
+test('mixed catalogs retain the original artist near the top and match simplified and traditional names',()=>{
+  const api=matcher();
+  const rows=[{source:'A',id:'1',title:'夜曲',artist:'Other'},{source:'B',id:'2',title:'夜曲',artist:'周杰倫'}];
+  assert.equal(api.querySongHits(rows,'夜曲 周杰伦')[0].source,'B');
+  assert.equal(api.querySongHits([{title:'偏愛',artist:'張芸京'}],'偏爱 张芸京').length,1);
+});
