@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.5';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.6';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -26,7 +26,7 @@
   let connection=null;
   try{connection=JSON.parse(ROOT.localStorage.getItem(GATEWAY_KEY)||'null');}catch{}
   function updateCatalog(sources){
-    if(!Array.isArray(sources)||sources.length>32||!sources.every(p=>channelCode(p.code)&&Array.isArray(p.qualities)&&p.qualities.every(q=>typeof q==='string'&&/^[a-zA-Z0-9_-]{1,12}$/.test(q))))throw Error('网关渠道配置无效');
+    if(!Array.isArray(sources)||sources.length>48||!sources.every(p=>channelCode(p.code)&&Array.isArray(p.qualities)&&p.qualities.every(q=>typeof q==='string'&&/^[a-zA-Z0-9_-]{1,12}$/.test(q))))throw Error('网关渠道配置无效');
     SOURCE_CODES.length=0;sourceRates.clear();
     for(const key of Object.keys(SOURCE_UI_NAMES))if(key!=='auto')delete SOURCE_UI_NAMES[key];
     for(const p of sources){SOURCE_CODES.push(p.code);sourceRates.set(p.code,p.qualities);SOURCE_UI_NAMES[p.code]=p.code;}
@@ -1609,6 +1609,18 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!u||u.protocol!=='https:'||u.username||u.password||u.search||u.hash||u.pathname!=='/')throw gatewayError('请填写 HTTPS 网关域名');
     return u.origin;
   }
+  function gatewayTimeout(action,body,session){
+    if(!['search','resolve','match'].includes(action)||!Array.isArray(session?.sources))return 27000;
+    const field=action==='resolve'?'resolve':'search';
+    let ms=24000;
+    for(const p of session.sources){
+      const value=p.budget?.[field];
+      if(!Number.isSafeInteger(value)||value<1||value>(field==='search'?60000:120000))continue;
+      if(body.source===p.code)ms=value;
+      if(body.source==='AUTO'&&p.budget.slow===true&&!body.exclude?.includes(p.code))ms=Math.max(ms,24000+value);
+    }
+    return Math.min(149000,ms+3000);
+  }
   async function gatewayRequest(action,body,session=connection,owner=null){
     if(!session)throw gatewayError('请先在设置中激活音乐网关');
     const base=gatewayOrigin(session.base);
@@ -1618,7 +1630,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const controller=new ROOT.AbortController(),cancel=()=>controller.abort();
     if(owner)owner.cancelLookup=cancel;
     dataRequestControllers.add(controller);
-    const timer=ROOT.setTimeout(cancel,27000);
+    const timer=ROOT.setTimeout(cancel,gatewayTimeout(action,body,session));
+    const slow=owner&&action==='resolve'?ROOT.setTimeout(()=>{
+      if(owner.cancelLookup===cancel&&!controller.signal.aborted)setStatus('该渠道响应较慢，正在解析…');
+    },5000):0;
     try{
       const response=await ROOT.fetch(base+(session.public?'/public/v1/':'/v1/')+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
       if(response.status===429){
@@ -1632,6 +1647,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         try{reason=(await response.json()).error;}catch{}
         const messages={
           NO_MATCH:'没找到匹配的版本，请从搜索结果选择歌曲',
+          KEY_MISSING:'渠道尚未配置',KEY_INVALID:'渠道授权已失效',QUOTA_EXHAUSTED:'渠道额度不足，请切换音源',
+          NO_RESULTS:'没有搜索结果',UPSTREAM_REJECTED:'渠道暂时无法提供这首歌',CANCELED:'请求已取消',
           PREVIEW:'当前渠道只返回试听片段，请切换音源',
           UPSTREAM_DENIED:'该渠道没有此曲目的播放授权',
           UPSTREAM_ERROR:'音源服务异常，请稍后再试',
@@ -1655,7 +1672,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(e.gateway)throw e;
       throw gatewayError(controller.signal.aborted?'网关请求已超时或取消':'网关连接失败，请检查地址和授权网站');
     }finally{
-      ROOT.clearTimeout(timer);dataRequestControllers.delete(controller);
+      ROOT.clearTimeout(timer);ROOT.clearTimeout(slow);dataRequestControllers.delete(controller);
       if(owner?.cancelLookup===cancel)delete owner.cancelLookup;
     }
   }
@@ -1679,9 +1696,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     return data;
   }
-  async function searchSource(source,word,{isActive=()=>true}={}){
+  async function searchSource(source,word,{isActive=()=>true,owner=null}={}){
     if(!isActive())return [];
-    const rows=await gatewayRequest('search',{source:source==='auto'?'AUTO':source,query:word.trim().slice(0,140)});
+    const rows=await gatewayRequest('search',{source:source==='auto'?'AUTO':source,query:word.trim().slice(0,140)},connection,owner);
     if(!Array.isArray(rows))throw gatewayError('网关搜索响应异常');
     return rows.filter(x=>channelCode(x.source)&&x.title&&x.id).map(x=>({...x,id:x.source+':'+x.id,mediaId:String(x.id),upstreamMediaId:x.mediaId}));
   }
@@ -1712,6 +1729,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function search(word,autoPlayFirst=false,showList=true,heading='',quiet=false,preferredSong=null){
     word=String(word||'').trim();if(!word)return;
+    search.cancelLookup?.();
     const request=++searchRequest,strict=autoPlayFirst||!!preferredSong;
     const selected=SOURCE_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     setStatus('正在搜索…',showList&&!strict);let found=[],lastError;
@@ -1719,7 +1737,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     try{
       if(preferredSong)found=await searchRecommendationCandidates(preferredSong,{isActive});
       else{
-        const rows=await searchSource(selected,word,{isActive});
+        const rows=await searchSource(selected,word,{isActive,owner:search});
         found=strict?querySongHits(rows,word):rows;
       }
     }catch(error){lastError=error;}
@@ -2709,13 +2727,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function applyCurrentCover(s,request){reuseLibraryCovers([s]);const source=s.source,id=s.mediaId,pic=s.cover||await resolveCover({...s});if(request!==playRequest||current!==s||s.source!==source||s.mediaId!==id||!pic)return;shareLibraryCover(s,pic);syncResultCover(s);show(s);}
   async function hydrateSavedCovers(rows,heading='',kind='fav'){if(!Array.isArray(rows)||rows._coverHydrating)return;reuseLibraryCovers(rows);rows._coverHydrating=true;try{for(const song of rows.slice(0,12)){if(song.source==='direct'||isVideoEntry(song)||song.cover)continue;const source=song.source,id=song.mediaId,cover=await resolveCover({...song});if(song.source===source&&song.mediaId===id&&!song.cover)shareLibraryCover(song,cover);}if(kind==='fav')save();}finally{rows._coverHydrating=false;}if(kind==='fav')render(rows,heading,kind,false);}
-  async function loadLyrics(s,request){
+  async function loadLyrics(s,request,inline){
     const source=s.source,id=s.mediaId;
     const isActive=()=>!disposed&&request===playRequest&&current===s&&s.source===source&&s.mediaId===id;if(!isActive())return;
     resetLyrics('加载歌词…');paintTime();
     const song={...s,duration:Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:songDuration(s)};
     try{
-      const resolved=await resolveLyrics(song,isActive);
+      const resolved=inline&&lyricFitsAudio(inline.original,song.duration)?inline:await resolveLyrics(song,isActive);
       if(!isActive())return;
       lyricTimeline=mergeLyricTimeline(resolved.original,resolved.translation);
       lyricState=resolved.instrumental?'纯音乐 · 请欣赏':lyricTimeline.length?'':'暂无歌词';
@@ -2740,9 +2758,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   async function playManaged(s,source,isActive){
     const exclude=[];
     let failure='音频加载失败';
-    // Catalog loading can lag behind the first play. The gateway caps sources at 32.
-    while(isActive()&&exclude.length<32){
-      setStatus('正在获取播放地址…');
+    // Catalog loading can lag behind the first play. The gateway caps sources at 48.
+    while(isActive()&&exclude.length<48){
+      setStatus(exclude.length?'正在自动切换音源…':'正在获取播放地址…');
       let data;
       try{data=await resolveManaged(s,source,exclude,pendingPlay);}
       catch(e){
@@ -2756,7 +2774,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         await playUrl(data.url,label,false,{isActive,streamFallback:true,blobRetry:false,expectedDuration:songDuration(s)});
         if(!isActive())return null;
         audio.dataset.seleneChannel=label;
-        return {offline:false,audio:''};
+        const result={offline:false,audio:''};
+        if(/^https:\/\//i.test(data.cover||''))result.cover=data.cover;
+        if(typeof data.original==='string'&&data.original)result.inlineLyrics={original:data.original,translation:data.translation||''};
+        return result;
       }catch(e){
         if(!isActive())return null;
         if(isNotAllowed(e)||e.pausedAtStart||e.name==='AbortError')throw e;
@@ -2815,14 +2836,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(!isActive())return;
       if(played){
         if(!isActive())return;
-        pendingPlaybackSelection=false;Object.assign(s,played);if(Number.isFinite(audio.duration)&&audio.duration>0)s.duration=audio.duration;
+        const {inlineLyrics,...track}=played;pendingPlaybackSelection=false;Object.assign(s,track);if(Number.isFinite(audio.duration)&&audio.duration>0)s.duration=audio.duration;
         // Apply the last seek only to the confirmed candidate, before publishing playing.
         const resumed=recordPlaybackStart(s,pendingPlay?.request===request?pendingPlay.seek:undefined);
         if(!isActive())return;
         show(s);if(!isActive())return;
         setStatus('正在播放');
         if(s.source==='direct'){const lyrics=DOC.querySelector(`#${ID} .lyrics`);if(lyrics)lyrics.textContent='MP3 直链歌曲';}
-        else{applyCurrentCover(s,request);loadLyrics(s,request);}
+        else{applyCurrentCover(s,request);loadLyrics(s,request,inlineLyrics);}
         emitPlaybackOptionsState();
         if(!resumed){recordCompanionPlay(s);maybeAutoCompanion(s,companionPick);}
         return true;
@@ -9742,9 +9763,9 @@ ${latest.slice(-1500)}
     favorite(resolved.song);flushMusicLibraryState();
     return musicLibraryResult({trackId:musicTrackId(resolved.song),favorite:currentIsFavorite(resolved.song)});
   }
-  async function runPublicMusicSearch(query,mode,source,isActive){
+  async function runPublicMusicSearch(query,mode,source,isActive,owner){
     if(!isActive())return [];
-    const rows=await searchSource(source,query);
+    const rows=await searchSource(source,query,{isActive,owner});
     return isActive()?rankSearchResults(rows,query):[];
   }
   function musicSearchError(code){
@@ -9778,13 +9799,13 @@ ${latest.slice(-1500)}
     if(!previous&&publicMusicLibrary.jobs.size>=4)return musicLibraryError('BUSY','最多同时进行 4 个音乐搜索');
     previous?.cancel('STALE_SEARCH');
     const job={id:`search-${++publicMusicLibrary.searchSequence}`,canceled:'',cancel:null};
-    const canceled=new Promise(resolve=>{job.cancel=code=>{if(!job.canceled){job.canceled=code;resolve(musicSearchError(code));}};});
+    const canceled=new Promise(resolve=>{job.cancel=code=>{if(!job.canceled){job.canceled=code;job.cancelLookup?.();resolve(musicSearchError(code));}};});
     publicMusicLibrary.jobs.set(channel,job);
     const isActive=()=>musicLibraryLoaded()&&!job.canceled&&publicMusicLibrary.jobs.get(channel)===job;
     const abort=()=>job.cancel('CANCELED');signal?.addEventListener('abort',abort,{once:true});
     const run=async()=>{
       try{
-        const rows=await runPublicMusicSearch(query,mode,source,isActive);
+        const rows=await runPublicMusicSearch(query,mode,source,isActive,job);
         if(!isActive())return musicSearchError(job.canceled||'UNLOADED');
         const session={id:job.id,query,mode,source,rows,expiresAt:Date.now()+300000};
         publicMusicLibrary.searches.set(session.id,session);

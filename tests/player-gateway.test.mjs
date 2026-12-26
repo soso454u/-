@@ -137,3 +137,16 @@ test('cancelling a superseded lookup aborts transport and releases ownership',as
   await assert.rejects(task,/取消/);
   assert.equal(owner.cancelLookup,undefined);
 });
+
+test('channel budgets only extend opted-in requests and are bounded',()=>{
+  const timeout=new Function(section('function gatewayTimeout','async function gatewayRequest')+'return gatewayTimeout;')();
+  const session={sources:[{code:'C',budget:{search:35000,resolve:80000,slow:true}}]};
+  assert.equal(timeout('search',{source:'C'},session),38000);
+  assert.equal(timeout('resolve',{source:'C'},session),83000);
+  assert.equal(timeout('resolve',{source:'AUTO'},session),107000);
+  assert.equal(timeout('resolve',{source:'AUTO',exclude:['C']},session),27000);
+  assert.equal(timeout('resolve',{source:'B'},session),27000);
+  assert.equal(timeout('lyrics',{source:'C'},session),27000);
+  session.sources[0].budget.resolve=Infinity;
+  assert.equal(timeout('resolve',{source:'C'},session),27000);
+});
