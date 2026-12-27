@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.12';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.13';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -1632,8 +1632,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(installation?.base===base)return installation;
     try{
       const saved=JSON.parse(ROOT.localStorage.getItem('selene-install-v1:'+base));
-      if(/^[A-F0-9]{16}$/.test(saved?.id)&&/^[a-zA-Z0-9_-]{43}$/.test(saved?.credential)){
-        installation={base,id:saved.id,credential:saved.credential};
+      if(/^[a-zA-Z0-9_-]{43}$/.test(saved?.credential)){
+        installation={base,credential:saved.credential};
         return installation;
       }
     }catch{}
@@ -1643,8 +1643,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(saved)return saved.credential;
     if(!installing){
       installing=gatewayRequest('install',{},session).then(data=>{
-        if(!/^[A-F0-9]{16}$/.test(data?.id)||!/^[a-zA-Z0-9_-]{43}$/.test(data?.credential))throw gatewayError('播放识别码领取失败');
-        installation={base,id:data.id,credential:data.credential};
+        if(!/^[a-zA-Z0-9_-]{43}$/.test(data?.credential))throw gatewayError('播放服务暂时不可用，请稍后重试');
+        installation={base,credential:data.credential};
         try{ROOT.localStorage.setItem('selene-install-v1:'+base,JSON.stringify(installation));}catch{}
         return installation;
       }).finally(()=>{installing=null;});
@@ -1708,9 +1708,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         }
         const messages={
           INSTALL_REQUIRED:'请更新 Selene 播放器后重试',
-          INSTALL_INVALID:'播放凭证无效，请联系管理员',
-          INSTALL_PENDING:'播放识别码 '+(installation?.id||'')+' 等待管理员批准',
-          INSTALL_DISABLED:'播放识别码 '+(installation?.id||'')+' 已停用，请联系管理员',
+          INSTALL_INVALID:'播放服务暂时不可用，请联系管理员',
+          INSTALL_PENDING:'播放服务暂未开放',
+          INSTALL_DISABLED:'播放服务已停用，请联系管理员',
           NO_MATCH:body.source&&body.source!=='AUTO'?body.source+' 未找到同一版本，已锁定当前渠道':'暂未找到这首歌的可播放版本',
           VERSION_MISMATCH:'详情与原曲版本或时长不符，请用自动回退或重新搜索',
           DURATION_UNKNOWN:'缺少时长，无法确认是否为同一版本',
@@ -4603,10 +4603,6 @@ ${latest.slice(-1500)}
       drawGatewaySettings(f);emitPlaybackOptionsState();void refreshCatalog();
     };
     status.textContent=(connection.public?'当前使用公共音源':'当前使用个人音源')+' · '+(SOURCE_CODES.join(' / ')||'暂无可用渠道');
-    const installInfo=f.querySelector('[data-install-id]');
-    const id=connection.public&&installationFor(connection.base)?.id;
-    installInfo.hidden=!id;
-    installInfo.textContent=id?'播放识别码 '+id:'';
     button.textContent=connection.public?'连接个人音源':'刷新个人音源';
     const gd=['A','B'].filter(id=>SEARCH_CODES.includes(id));
     f.elements.searchSource.disabled=settings.searchMode!=='gateway';
@@ -4673,7 +4669,6 @@ ${latest.slice(-1500)}
               <button type="button" data-reset-qualities>全部改为自动</button>
               <div data-channel-rows></div>
               <small data-gateway-status role="status"></small>
-              <small data-install-id hidden></small>
               <button type="button" data-refresh-catalog>刷新音源</button>
               <small>A、B 渠道由 GD音乐台（music.gdstudio.xyz）提供，仅供个人学习，请勿下载、传播或商用。</small>
             </div>
