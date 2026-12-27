@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.14';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.15';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -25,6 +25,7 @@
   const publicConnection=()=>({base:'https://music.seleneverse.cn',public:true,sources:[]});
   let connection=null;
   try{connection=JSON.parse(ROOT.localStorage.getItem(GATEWAY_KEY)||'null');}catch{}
+  const platformNames=new Map([['tx','QQ'],['wy','网易'],['kg','酷狗'],['kw','酷我'],['mg','咪咕'],['joox','JOOX'],['qs','汽水']]);
   function updateCatalog(sources){
     if(!Array.isArray(sources)||sources.length>48||!sources.every(p=>channelCode(p.code)&&Array.isArray(p.qualities)&&p.qualities.every(q=>typeof q==='string'&&/^[a-zA-Z0-9_-]{1,12}$/.test(q))))throw Error('网关渠道配置无效');
     SOURCE_CODES.length=0;SEARCH_CODES.length=0;sourceRates.clear();
@@ -33,14 +34,16 @@
       const supports=op=>!Array.isArray(p.capabilities)||p.capabilities.includes(op);
       if(supports('search'))SEARCH_CODES.push(p.code);
       if(supports('resolve'))SOURCE_CODES.push(p.code);
-      sourceRates.set(p.code,p.qualities);SOURCE_UI_NAMES[p.code]=p.code;
+      sourceRates.set(p.code,p.qualities);const platform=platformNames.get(p.platform);
+      SOURCE_UI_NAMES[p.code]=platform?platform+' · '+p.code:p.code;
     }
   }
   if(!connection?.credential||connection.expires<=Date.now())connection=publicConnection();
   try{updateCatalog(connection.sources||[]);}catch{connection=publicConnection();updateCatalog([]);}
   const SEARCH_MODES = {
     gateway:{label:'在线音乐',placeholder:'歌曲名、歌手'},
-    other:{label:'QQ 音乐 · XQ',placeholder:'QQ 音乐歌名、歌手'},
+    other:{label:'QQ · XQ',placeholder:'QQ 音乐歌名、歌手'},
+    'bilibili-search':{label:'B站视频',placeholder:'视频或 UP 主关键词'},
     'bilibili-web':{label:'B站网页',placeholder:'视频或 UP 主关键词'},
   };
   const LEGACY_COMPANION_PRESET_V2 = `[CHARACTER]
@@ -998,7 +1001,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     DOC.getElementById(`${ID}-companion`)?.remove(); DOC.getElementById(`${ID}-companion-style`)?.remove();
     DOC.getElementById(ID)?.remove(); DOC.getElementById(`${ID}-style`)?.remove(); DOC.getElementById(`${ID}-theme-style`)?.remove(); DOC.getElementById(`${ID}-polish-style`)?.remove(); DOC.getElementById(`${ID}-skin-style`)?.remove(); DOC.getElementById(`${ID}-mobile-style`)?.remove(); DOC.getElementById(`${ID}-mobile-ux-style`)?.remove(); DOC.getElementById(`${ID}-current-favorite-style`)?.remove(); DOC.getElementById(`${ID}-desktop-lyrics`)?.remove(); DOC.getElementById(`${ID}-desktop-style`)?.remove(); DOC.getElementById(`${ID}-feature-style`)?.remove(); DOC.getElementById(`${ID}-immersive-style`)?.remove(); DOC.getElementById(`${ID}-adaptive-style`)?.remove(); DOC.getElementById(`${ID}-album-glass-style`)?.remove(); DOC.getElementById(`${ID}-album-glass-fix`)?.remove(); DOC.getElementById(`${ID}-responsive-content-style`)?.remove(); DOC.getElementById(`${ID}-skin-restore-style`)?.remove(); DOC.getElementById(`${ID}-compact-controls-style`)?.remove(); DOC.getElementById(`${ID}-size-preset-style`)?.remove(); DOC.getElementById(`${ID}-custom-scale-style`)?.remove(); DOC.getElementById(`${ID}-custom-scale-priority`)?.remove(); DOC.getElementById(`${ID}-small-priority-style`)?.remove(); DOC.getElementById(`${ID}-mini-style`)?.remove(); DOC.getElementById(`${ID}-mini-selene-style`)?.remove(); DOC.getElementById(`${ID}-storybook-style`)?.remove(); DOC.getElementById(`${ID}-skin-float`)?.remove(); DOC.getElementById(`${ID}-lyrics-float`)?.remove(); DOC.getElementById(`${ID}-source-float`)?.remove(); DOC.getElementById(`${ID}-gesture-batch-style`)?.remove(); DOC.getElementById(`${ID}-heading-actions-style`)?.remove(); DOC.getElementById(`${ID}-interaction-polish-style`)?.remove();
     if(!audio.isConnected)DOC.body.appendChild(audio);
-    DOC.body.insertAdjacentHTML('beforeend', `<section id="${ID}" class="${settings.enabled ? '' : 'hidden'}"><div class="selene-player-head" role="toolbar" aria-label="播放器操作" title="拖动移动"><button type="button" class="selene-player-close">×</button><b>♫ 「Selene」播放器</b><button type="button" class="skin" title="选择外观">✦</button><button type="button" class="gear">⚙</button></div><div class="skin-picker hidden"><button data-skin="albumglass">专辑玻璃</button><button data-skin="film">胶片</button><button data-skin="red">中国红</button><button data-skin="white">简约白</button><button data-skin="black">简约黑</button><button data-skin="blue">深海蓝</button><button data-skin="cream">INS 奶油</button><button data-skin="green">森系绿</button></div><div class="body"><div class="now"><img class="selene-player-artwork"><div class="selene-now-meta"><b class="title">尚未选择歌曲</b><span class="artist">搜索歌曲，或读取本层推荐</span><small class="reason"></small><small class="status"></small></div><button type="button" class="current-favorite" aria-label="收藏当前歌曲" aria-pressed="false" title="收藏当前歌曲" disabled>♡</button></div><form class="selene-search-form"><input class="search-query" aria-label="搜索关键词" enterkeyhint="search"><button type="button">搜索</button></form><div class="actions"><button data-a="rec">本层推荐</button><button data-a="world-rec">读取推荐</button><button data-a="offline">离线歌曲</button><button data-a="history">最近播放</button></div><div class="list" hidden></div><div class="selene-video-inline" role="group" aria-label="B 站视频" hidden><span>B 站 · 仅听声音</span><button type="button" data-video-stop title="停止播放" aria-label="停止 B 站播放">×</button></div><div class="lyrics" aria-live="polite">暂无歌词</div><div class="controls"><button data-c="prev" title="上一首" aria-label="上一首">‹‹</button><button data-c="play" title="播放或暂停" aria-label="播放或暂停">▶</button><button data-c="mode" class="play-mode-icon" data-mode="loop" title="播放模式 · 顺序循环" aria-label="播放模式 · 顺序循环"></button><button data-c="next" title="下一首" aria-label="下一首">››</button><input class="progress" type="range" min="0" max="1000" value="0" aria-label="播放进度"><span class="selene-moonlight-progress" aria-hidden="true"></span></div><div class="time">00:00 / 00:00</div><div class="volume">音量 <input type="range" min="0" max="100" value="${settings.volume * 100}"></div></div></section>`);
+    DOC.body.insertAdjacentHTML('beforeend', `<section id="${ID}" class="${settings.enabled ? '' : 'hidden'}"><div class="selene-player-head" role="toolbar" aria-label="播放器操作" title="拖动移动"><button type="button" class="selene-player-close">×</button><b>♫ 「Selene」播放器</b><button type="button" class="skin" title="选择外观">✦</button><button type="button" class="gear">⚙</button></div><div class="skin-picker hidden"><button data-skin="albumglass">专辑玻璃</button><button data-skin="film">胶片</button><button data-skin="red">中国红</button><button data-skin="white">简约白</button><button data-skin="black">简约黑</button><button data-skin="blue">深海蓝</button><button data-skin="cream">INS 奶油</button><button data-skin="green">森系绿</button></div><div class="body"><div class="now"><img class="selene-player-artwork"><div class="selene-now-meta"><b class="title">尚未选择歌曲</b><span class="artist">搜索歌曲，或读取本层推荐</span><small class="reason"></small><small class="status"></small></div><button type="button" class="current-favorite" aria-label="收藏当前歌曲" aria-pressed="false" title="收藏当前歌曲" disabled>♡</button></div><form class="selene-search-form"><input class="search-query" aria-label="搜索关键词" enterkeyhint="search"><button type="button">搜索</button></form><div class="actions"><button data-a="rec">本层推荐</button><button data-a="world-rec">读取推荐</button><button data-a="offline">离线歌曲</button><button data-a="charts">QQ 热榜</button><button data-a="history">最近播放</button></div><div class="list" hidden></div><div class="selene-video-inline" role="group" aria-label="B 站视频" hidden><span>B 站 · 仅听声音</span><button type="button" data-video-stop title="停止播放" aria-label="停止 B 站播放">×</button></div><div class="lyrics" aria-live="polite">暂无歌词</div><div class="controls"><button data-c="prev" title="上一首" aria-label="上一首">‹‹</button><button data-c="play" title="播放或暂停" aria-label="播放或暂停">▶</button><button data-c="mode" class="play-mode-icon" data-mode="loop" title="播放模式 · 顺序循环" aria-label="播放模式 · 顺序循环"></button><button data-c="next" title="下一首" aria-label="下一首">››</button><input class="progress" type="range" min="0" max="1000" value="0" aria-label="播放进度"><span class="selene-moonlight-progress" aria-hidden="true"></span></div><div class="time">00:00 / 00:00</div><div class="volume">音量 <input type="range" min="0" max="100" value="${settings.volume * 100}"></div></div></section>`);
     DOC.head.insertAdjacentHTML('beforeend', `<style id="${ID}-style">#${ID}{position:fixed;z-index:10000;width:min(365px,calc(100vw - 24px));right:18px;bottom:90px;background:#20232bf0;color:#eee;border:1px solid #ffffff28;border-radius:14px;box-shadow:0 8px 25px #0008;font:14px system-ui;overflow:hidden}#${ID}.hidden,#${ID}[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}#${ID} *{box-sizing:border-box}#${ID} button{color:inherit;background:#ffffff14;border:1px solid #ffffff24;border-radius:7px;padding:5px 8px;cursor:pointer}.selene-player-head{height:39px;display:flex;align-items:center;gap:8px;padding:0 9px;background:#ffffff0b;cursor:move}.selene-player-head .selene-player-close{border:0;background:transparent;font-size:18px}.selene-player-head .gear{margin-left:auto;border:0;background:transparent}.body{padding:10px}.now{display:flex;gap:9px;min-height:58px}.now img{width:58px;height:58px;border-radius:8px;object-fit:cover;background:#ffffff12}.now div{min-width:0;display:flex;flex:1;flex-direction:column;gap:3px;justify-content:center}.title,.artist,.reason,.status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.artist{color:#c4c4ce}.reason{color:#d8bc78}.status{color:#9eb8ff;font-size:11px;min-height:14px}form{display:flex;gap:6px;margin:9px 0}form input{min-width:0;flex:1;color:inherit;background:#0003;border:1px solid #ffffff30;border-radius:7px;padding:7px}.actions{display:flex;gap:5px}.list{max-height:210px;overflow:auto;margin-top:8px;border-top:1px solid #ffffff18}.row{display:flex;gap:7px;align-items:center;padding:7px 1px;border-bottom:1px solid #ffffff12;cursor:pointer}.row img{width:32px;height:32px;border-radius:5px;object-fit:cover}.row div{min-width:0;flex:1}.row b,.row span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row span{font-size:12px;color:#bfc0c9}.lyrics{height:38px;margin-top:8px;padding:9px 6px;text-align:center;color:#d8d9e5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#0002;border-radius:7px}.controls{display:flex;gap:5px;align-items:center;margin-top:9px}.controls input,.volume input{min-width:0;flex:1;accent-color:#9db4f7}.time{text-align:center;font-variant-numeric:tabular-nums;color:#bfc0c9;font-size:12px;margin-top:4px}.volume{display:flex;gap:7px;align-items:center;margin-top:6px;color:#ccc}@media(prefers-color-scheme:light){#${ID}{background:#f6f7fbf2;color:#20232b;border-color:#0000001c;box-shadow:0 8px 25px #0003}.selene-player-head{background:#00000008}.artist,.volume,.time{color:#555866}.lyrics{background:#00000008;color:#343746}}@media(max-width:480px){#${ID}{right:12px!important;bottom:12px!important;width:calc(100vw - 24px)}}</style>`);
     DOC.head.insertAdjacentHTML('beforeend', `<style id="${ID}-theme-style">#${ID}.theme-light{background:#f6f7fbf2;color:#20232b;border-color:#0000001c;box-shadow:0 8px 25px #0003}#${ID}.theme-light .selene-player-head,#${ID}.theme-light .lyrics{background:#00000008}#${ID}.theme-light .artist,#${ID}.theme-light .volume,#${ID}.theme-light .time{color:#555866}#${ID}.theme-dark{background:#20232bf0;color:#eee;border-color:#ffffff28;box-shadow:0 8px 25px #0008}#${ID}.theme-dark .selene-player-head{background:#ffffff0b}#${ID}.theme-dark .lyrics{background:#0002}#${ID}.theme-dark .artist,#${ID}.theme-dark .volume,#${ID}.theme-dark .time{color:#c4c4ce}</style>`);
     DOC.head.insertAdjacentHTML('beforeend', `<style id="${ID}-polish-style">#${ID}{border-radius:18px;border-color:#d7bc6f55;box-shadow:0 18px 48px #0009}#${ID}::before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.16;background:repeating-linear-gradient(0deg,#fff1 0 1px,transparent 1px 4px);z-index:1}#${ID} .selene-player-head,#${ID} .body{position:relative;z-index:2}#${ID} .selene-player-head{height:45px;background:linear-gradient(100deg,#3f2b26,#181a24 55%,#342d22);letter-spacing:.4px;border-bottom:1px solid #d7bc6f44}#${ID} .selene-player-head b{font-family:Georgia,serif;font-size:16px;letter-spacing:1px}#${ID} button{transition:transform .15s,background .15s,border-color .15s}#${ID} button:hover{transform:translateY(-1px);background:#d7bc6f24;border-color:#e8cd7c99}#${ID} .now img{border:1px solid #d7bc6f77;box-shadow:inset 0 0 0 3px #0004,0 4px 12px #0008}#${ID} .lyrics{border:1px solid #d7bc6f33;font-family:Georgia,serif;font-style:italic;white-space:pre-line;height:auto;min-height:38px;line-height:1.45}#${ID} .settings-panel{background:linear-gradient(145deg,#29202a,#161923)!important;border-top:1px solid #d7bc6f55}#${ID} .settings-panel h3{font-family:Georgia,serif;letter-spacing:1px;color:#f0d98c}#${ID} .settings-panel select,#${ID} .settings-panel input[type=range]{accent-color:#d7bc6f}#${ID} .settings-panel .set-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0}#${ID} .settings-panel .set-card{padding:9px;border:1px solid #ffffff18;border-radius:10px;background:#0003}</style>`);
@@ -1837,6 +1840,50 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
 
 
+  async function showQQCharts(){
+    search.cancelLookup?.();
+    const request=++searchRequest,active=()=>request===searchRequest&&!disposed;
+    setStatus('正在读取 QQ 热榜…');
+    try{
+      const charts=await gatewayRequest('charts',{},connection,search);
+      if(!active())return;
+      if(!Array.isArray(charts)||!charts.length)throw Error();
+      setStatus('');
+      const chart=await openSeleneModal({
+        title:'QQ 热榜',hideConfirm:true,cancelText:'返回',
+        bodyHtml:`<div class="selene-picker-list">${charts.map((item,i)=>`<button type="button" class="selene-picker-row" data-chart="${i}"><b>${esc(item.name)}</b><small>查看 ›</small></button>`).join('')}</div>`,
+        onMount:(box,finish)=>box.querySelector('.selene-picker-list').onclick=event=>{
+          const button=event.target.closest('[data-chart]');
+          if(button)finish(charts[Number(button.dataset.chart)]);
+        },
+      });
+      if(!chart||!active())return;
+      setStatus('正在读取榜单…');
+      const rows=await gatewayRequest('charts',{id:chart.id},connection,search);
+      if(!active())return;
+      const songs=playlistSongsFromRows(rows,'tencent');
+      if(!songs.length){setStatus('这张榜单暂无歌曲',true);return;}
+      results=songs;
+      render(songs,chart.name,'results',true,'暂无歌曲',true);
+      setStatus('QQ 热榜 · '+songs.length+' 首');
+    }catch{if(active())setStatus('QQ 热榜暂时不可用，请稍后再试',true);}
+  }
+  async function searchVideos(word){
+    search.cancelLookup?.();
+    const request=++searchRequest;
+    setStatus('正在搜索 B 站视频…',true);
+    try{
+      const rows=await gatewayRequest('videos',{keyword:word.slice(0,140),page:1},connection,search);
+      if(request!==searchRequest||disposed)return;
+      results=rows.map(row=>bilibili.video({bvid:row.bvid,title:row.title,author:row.author,mid:row.mid,play:row.play,duration:row.duration})).filter(Boolean);
+      render(results,'B 站视频','results',false,'没有找到相关视频');
+      setStatus(results.length?results.length+' 个视频':'没有找到相关视频');
+    }catch{
+      if(request!==searchRequest||disposed)return;
+      setStatus('视频列表暂不可用，已打开 B 站网页');
+      bilibili.openSearch(word);
+    }
+  }
   function showBilibiliVideo(bvid){
     ++searchRequest;
     const saved=[...(settings.favorites||[]),...(settings.playlists||[]).flatMap(list=>list.songs||[]),
@@ -1984,18 +2031,18 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     return `<div class="row">${esc(emptyMessage)}</div>`;
   }
-  function render(rows, heading='', kind='results', hydrateCovers=true, emptyMessage='没有歌曲') {
+  function render(rows, heading='', kind='results', hydrateCovers=true, emptyMessage='没有歌曲', chart=false) {
     resultCoverObserver?.disconnect();
     syncLibraryNavigation(kind==='fav'?'favorites':kind==='queue'?'queue':'');
     const box=DOC.querySelector(`#${ID} .list`),saved=kind==='fav'||kind==='queue';
     reuseLibraryCovers(rows);displayedSongRows=rows;
     const storybookView=['mint','musicbox'].includes(settings.skin);
-    const headingActions=saved?`${kind==='fav'?'<button data-heading-action="clear">清空收藏</button><button data-heading-action="queue">收藏入队</button>':'<button data-heading-action="clear">清空队列</button>'}<button data-heading-action="play">一键播放</button>`:'';
+    const headingActions=chart?'<button data-heading-action="charts">换榜</button><button data-heading-action="chart-play">播放全部</button>':saved?`${kind==='fav'?'<button data-heading-action="clear">清空收藏</button><button data-heading-action="queue">收藏入队</button>':'<button data-heading-action="clear">清空队列</button>'}<button data-heading-action="play">一键播放</button>`:'';
     const winterFavorites=kind==='fav'&&settings.skin==='winter';
     const searchBack=storybookView&&kind==='results'&&heading?'<button type="button" data-heading-action="back-queue">‹ 返回队列</button>':'';
     const headingMarkup=winterFavorites
       ? `<div class="row batch-heading selene-winter-favorite-heading"><b>我的喜欢 <small>（${rows.length} 首）</small></b><button type="button" data-heading-action="play">▶ 一键播放</button><button type="button" data-heading-action="queue">收藏入队</button></div>`
-      : heading?`<div class="row${saved||searchBack?' batch-heading':''}">${searchBack}<b>${esc(heading)}</b>${headingActions}</div>`:'';
+      : heading?`<div class="row${saved||searchBack||chart?' batch-heading':''}">${searchBack}<b>${esc(heading)}</b>${headingActions}</div>`:'';
     box.hidden=false;
     box.innerHTML=`${headingMarkup}${rows.map((s,i)=>{
       if(winterFavorites){
@@ -2029,6 +2076,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     box.onclick=async e=>{
       const headingAction=e.target.closest('[data-heading-action]')?.dataset.headingAction;
       if(headingAction){
+        if(headingAction==='chart-play'){playPlaylistAt(rows);return;}
+        if(headingAction==='charts'){void showQQCharts();return;}
         if(headingAction==='back-queue'){render(queue,'播放队列','queue');return;}
         if(headingAction==='clear'){
           if(kind==='queue'){
@@ -2827,13 +2876,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!active()||!cover||s.cover&&s.cover!==cover)return;
     shareLibraryCover(s,cover);syncResultCover(s);show(s);
   }
-  async function loadLyrics(s,request,gdTrack){
+  async function loadLyrics(s,request,gdTrack,inlineLyrics){
     const source=s.source,id=s.mediaId;
     const isActive=()=>!disposed&&request===playRequest&&current===s&&s.source===source&&s.mediaId===id;if(!isActive())return;
     resetLyrics('加载歌词…');paintTime();
     const song={...s,duration:Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:songDuration(s)};
     try{
-      const resolved=await resolveLyrics(song,isActive,gdTrack);
+      const resolved=(inlineLyrics&&syncedLyrics(inlineLyrics,song.duration))||await resolveLyrics(song,isActive,gdTrack);
       if(!isActive())return;
       lyricTimeline=mergeLyricTimeline(resolved.original,resolved.translation);
       lyricState=resolved.instrumental?'纯音乐 · 请欣赏':lyricTimeline.length?'':'暂无歌词';
@@ -2851,7 +2900,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const rates=sourceRates.get(code)||[];
       if(rates.length<2)continue;
       const preference=(code===source&&retryQuality)||playbackQualityChoice(s,code)||sourceQualityPreference(code);
-      const best=['hi_res','hires','999','flac24bit','740','lossless','flac','SQ','highest','high','320','320k','HQ','higher','192','standard','medium','128','128k','PQ','low'].find(q=>rates.includes(q));
+      const best=['jymaster','zpqj','zpyz','hi_res','hires','999','flac24bit','740','lossless','flac','SQ','highest','exhigh','high','320','320k','HQ','higher','192','standard','medium','128','128k','PQ','low'].find(q=>rates.includes(q));
       const requested=rates.includes(preference)?preference:best;
       if(requested)qualities[code]=requested;
     }
@@ -2890,6 +2939,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         audio.dataset.seleneFallback=exclude.length?'yes':'';
         const result={offline:false,audio:''};
         if(!s.cover&&/^https:\/\//i.test(data.cover||''))result.fallbackCover=data.cover;
+        if(['RQ','CYN','CYQ','CYK'].includes(data.source)&&data.original)result.inlineLyrics={original:data.original,translation:data.translation};
         if(['A','B'].includes(data.source)&&data.id)result.gdTrack={source:data.source,id:data.id,lyricId:data.lyricId};
         return result;
       }catch(e){
@@ -2900,7 +2950,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(!retryQuality&&(code===3||code===4||e.name==='NotSupportedError')&&
             ['hi_res','lossless','999','740','flac','flac24bit','SQ'].includes(data.quality)){
           const rates=sourceRates.get(data.source)||[];
-          retryQuality=['highest','high','320','320k','HQ','higher','192','standard','medium','128','128k','PQ','low'].find(q=>rates.includes(q));
+          retryQuality=['highest','exhigh','high','320','320k','HQ','higher','192','standard','medium','128','128k','PQ','low'].find(q=>rates.includes(q));
           if(retryQuality){source=data.source;continue;}
         }
         retryQuality='';
@@ -2958,14 +3008,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(!isActive())return;
       if(played){
         if(!isActive())return;
-        const {gdTrack,fallbackCover,...track}=played;pendingPlaybackSelection=false;Object.assign(s,track);if(Number.isFinite(audio.duration)&&audio.duration>0)s.duration=audio.duration;
+        const {gdTrack,inlineLyrics,fallbackCover,...track}=played;pendingPlaybackSelection=false;Object.assign(s,track);if(Number.isFinite(audio.duration)&&audio.duration>0)s.duration=audio.duration;
         // Apply the last seek only to the confirmed candidate, before publishing playing.
         const resumed=recordPlaybackStart(s,pendingPlay?.request===request?pendingPlay.seek:undefined);
         if(!isActive())return;
         show(s);if(!isActive())return;
         setStatus('正在播放');
         if(s.source==='direct'){const lyrics=DOC.querySelector(`#${ID} .lyrics`);if(lyrics)lyrics.textContent='MP3 直链歌曲';}
-        else{applyCurrentCover(s,request,fallbackCover);loadLyrics(s,request,gdTrack);}
+        else{applyCurrentCover(s,request,fallbackCover);loadLyrics(s,request,gdTrack,inlineLyrics);}
         emitPlaybackOptionsState();
         if(!resumed){recordCompanionPlay(s);maybeAutoCompanion(s,companionPick);}
         return true;
@@ -4609,7 +4659,7 @@ ${latest.slice(-1500)}
     button.textContent=connection.public?'连接个人音源':'刷新个人音源';
     const gd=['A','B'].filter(id=>SEARCH_CODES.includes(id));
     f.elements.searchSource.disabled=settings.searchMode!=='gateway';
-    f.elements.searchSource.innerHTML='<option value="auto">自动'+(gd.length?' · '+gd.join(' + ')+' 优先':'')+'</option>'+SEARCH_CODES.map(id=>'<option>'+id+'</option>').join('');
+    f.elements.searchSource.innerHTML='<option value="auto">自动'+(gd.length?' · '+gd.join(' + ')+' 优先':'')+'</option>'+SEARCH_CODES.map(id=>'<option value="'+id+'">'+esc(SOURCE_UI_NAMES[id])+'</option>').join('');
     f.elements.searchSource.value=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     f.querySelector('[data-reset-qualities]').onclick=()=>{
       settings.sourceQualities={};save();drawGatewaySettings(f);
@@ -4622,7 +4672,7 @@ ${latest.slice(-1500)}
       const line=DOC.createElement('div');line.className='source-setting';
       const fixed=fixedQualityLabel(id);
       const label=DOC.createElement(fixed?'span':'label');
-      label.textContent=id;line.append(label);rows.append(line);
+      label.textContent=SOURCE_UI_NAMES[id];line.append(label);rows.append(line);
       if(fixed){
         const text=DOC.createElement('span');text.className='source-fixed';text.textContent=fixed;
         line.append(text);continue;
@@ -4838,6 +4888,7 @@ ${latest.slice(-1500)}
       }
       const bvid=bilibili.inputId(word);
       if(bvid)showBilibiliVideo(bvid);
+      else if(settings.searchMode==='bilibili-search')void searchVideos(word);
       else void search(word);
     };
     bindReliableTap(form.querySelector('button'),runSearch);
@@ -4852,7 +4903,7 @@ ${latest.slice(-1500)}
       runSearch();
     };
   }
-  function bind(el){bindReliableTap(el.querySelector('.selene-player-close'),()=>{setPublicVisible(false);menu();});el.querySelector('.gear').onclick=settingsDialog;syncSearchPlaceholder(el);bindSearchForm(el.querySelector('.selene-search-form'));el.querySelector('[data-video-stop]').onclick=bilibiliPlayer.close;el.querySelector('.actions').onclick=e=>{const a=e.target.dataset.a;if(a==='rec')recommendation(true);if(a==='fav-queue'){const favorites=settings.favorites||[],known=new Set(queue.map(x=>x.id));let added=0;for(const song of favorites)if(!known.has(song.id)){queue.push(strip(song));known.add(song.id);added++;}count();setStatus(added?`已将 ${added} 首收藏加入播放队列`:'收藏歌曲已在播放队列中');}if(a==='playlist')void promptPlaylistImport();if(a==='offline')showOfflineSongs();if(a==='history')showPlaybackHistory();};el.querySelector('.controls').onclick=e=>{const c=e.target.dataset.c;if(c==='play'){if(!playbackWanted||audio.paused&&playbackPhase!=='loading'){void resumeMainAudioFromMediaSession();}else{playbackWanted=false;++playRequest;pendingPlay?.cancelLookup?.();cancelPlaybackProbe?.();playbackPhase='idle';audio.pause();updatePlayButton();}}if(c==='mode'){settings.playMode={loop:'one',one:'shuffle',shuffle:'loop'}[settings.playMode]||'loop';updatePlayMode(true);save();}if(c==='prev'||c==='next')void switchMediaTrack(c==='next'?1:-1);if(c==='back'||c==='forward'){seekMediaTo(audio.currentTime+(c==='forward'?10:-10));paintTime();}};const progress=el.querySelector('.progress'),beginProgress=()=>{progress.classList.add('is-seeking');progressSeeking=true;pendingProgressValue=Number(progress.value)||0;},previewProgress=e=>{progressSeeking=true;pendingProgressValue=Math.max(0,Math.min(1000,Number(e.target.value)||0));progress.parentElement.style.setProperty('--range-fill',`${pendingProgressValue/10}%`);const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)el.querySelector('.time').textContent=`${clock(duration*pendingProgressValue/1000)} / ${clock(duration)}`;},commitProgress=()=>{progress.classList.remove('is-seeking');const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)audio.currentTime=duration*pendingProgressValue/1000;progressSeeking=false;updateMediaPosition(true);paintTime();},cancelProgress=()=>{progress.classList.remove('is-seeking');progressSeeking=false;paintTime();};progress.onpointerdown=beginProgress;progress.ontouchstart=beginProgress;progress.oninput=previewProgress;progress.onchange=commitProgress;progress.onpointerup=commitProgress;progress.ontouchend=commitProgress;progress.onpointercancel=cancelProgress;progress.ontouchcancel=cancelProgress;el.querySelector('.volume input').style.setProperty('--range-fill',`${settings.volume*100}%`);el.querySelector('.volume input').oninput=e=>{e.target.style.setProperty('--range-fill',`${e.target.value}%`);audio.volume=e.target.value/100;settings.volume=audio.volume;save();};let p;const head=el.querySelector('.selene-player-head');head.style.touchAction='none';head.onpointerdown=e=>{if(e.target.closest('button,.lyrics-tools')||(e.pointerType==='mouse'&&(e.button!==0||!e.isPrimary)))return;const rect=el.getBoundingClientRect();p={id:e.pointerId,x:e.clientX,y:e.clientY,l:rect.left,t:rect.top,mobile:isMobile()};head.setPointerCapture?.(e.pointerId);e.preventDefault();};head.onpointermove=e=>{if(!p||e.pointerId!==p.id||(e.pointerType==='mouse'&&(e.buttons&1)!==1))return;if(p.mobile){const width=ROOT.visualViewport?.width||ROOT.innerWidth,height=ROOT.visualViewport?.height||ROOT.innerHeight,left=Math.max(6,Math.min(width-el.offsetWidth-6,p.l+e.clientX-p.x)),top=Math.max(6,Math.min(height-el.offsetHeight-6,p.t+e.clientY-p.y));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');}else{el.style.right=`${Math.max(0,parseFloat(el.style.right)-e.clientX+p.x)}px`;el.style.bottom=`${Math.max(0,parseFloat(el.style.bottom)-e.clientY+p.y)}px`;p.x=e.clientX;p.y=e.clientY;}};const finish=()=>{if(!p)return;if(p.mobile){const rect=el.getBoundingClientRect();settings.mobilePosition={left:Math.round(rect.left),top:Math.round(rect.top/(ROOT.visualViewport?.height||ROOT.innerHeight)*100)};}else settings.position={right:parseFloat(el.style.right),bottom:parseFloat(el.style.bottom)};save();p=null;};head.onpointerup=finish;head.onpointercancel=finish;head.onlostpointercapture=finish;}
+  function bind(el){bindReliableTap(el.querySelector('.selene-player-close'),()=>{setPublicVisible(false);menu();});el.querySelector('.gear').onclick=settingsDialog;syncSearchPlaceholder(el);bindSearchForm(el.querySelector('.selene-search-form'));el.querySelector('[data-video-stop]').onclick=bilibiliPlayer.close;el.querySelector('.actions').onclick=e=>{const a=e.target.dataset.a;if(a==='rec')recommendation(true);if(a==='fav-queue'){const favorites=settings.favorites||[],known=new Set(queue.map(x=>x.id));let added=0;for(const song of favorites)if(!known.has(song.id)){queue.push(strip(song));known.add(song.id);added++;}count();setStatus(added?`已将 ${added} 首收藏加入播放队列`:'收藏歌曲已在播放队列中');}if(a==='playlist')void promptPlaylistImport();if(a==='offline')showOfflineSongs();if(a==='charts')void showQQCharts();if(a==='history')showPlaybackHistory();};el.querySelector('.controls').onclick=e=>{const c=e.target.dataset.c;if(c==='play'){if(!playbackWanted||audio.paused&&playbackPhase!=='loading'){void resumeMainAudioFromMediaSession();}else{playbackWanted=false;++playRequest;pendingPlay?.cancelLookup?.();cancelPlaybackProbe?.();playbackPhase='idle';audio.pause();updatePlayButton();}}if(c==='mode'){settings.playMode={loop:'one',one:'shuffle',shuffle:'loop'}[settings.playMode]||'loop';updatePlayMode(true);save();}if(c==='prev'||c==='next')void switchMediaTrack(c==='next'?1:-1);if(c==='back'||c==='forward'){seekMediaTo(audio.currentTime+(c==='forward'?10:-10));paintTime();}};const progress=el.querySelector('.progress'),beginProgress=()=>{progress.classList.add('is-seeking');progressSeeking=true;pendingProgressValue=Number(progress.value)||0;},previewProgress=e=>{progressSeeking=true;pendingProgressValue=Math.max(0,Math.min(1000,Number(e.target.value)||0));progress.parentElement.style.setProperty('--range-fill',`${pendingProgressValue/10}%`);const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)el.querySelector('.time').textContent=`${clock(duration*pendingProgressValue/1000)} / ${clock(duration)}`;},commitProgress=()=>{progress.classList.remove('is-seeking');const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)audio.currentTime=duration*pendingProgressValue/1000;progressSeeking=false;updateMediaPosition(true);paintTime();},cancelProgress=()=>{progress.classList.remove('is-seeking');progressSeeking=false;paintTime();};progress.onpointerdown=beginProgress;progress.ontouchstart=beginProgress;progress.oninput=previewProgress;progress.onchange=commitProgress;progress.onpointerup=commitProgress;progress.ontouchend=commitProgress;progress.onpointercancel=cancelProgress;progress.ontouchcancel=cancelProgress;el.querySelector('.volume input').style.setProperty('--range-fill',`${settings.volume*100}%`);el.querySelector('.volume input').oninput=e=>{e.target.style.setProperty('--range-fill',`${e.target.value}%`);audio.volume=e.target.value/100;settings.volume=audio.volume;save();};let p;const head=el.querySelector('.selene-player-head');head.style.touchAction='none';head.onpointerdown=e=>{if(e.target.closest('button,.lyrics-tools')||(e.pointerType==='mouse'&&(e.button!==0||!e.isPrimary)))return;const rect=el.getBoundingClientRect();p={id:e.pointerId,x:e.clientX,y:e.clientY,l:rect.left,t:rect.top,mobile:isMobile()};head.setPointerCapture?.(e.pointerId);e.preventDefault();};head.onpointermove=e=>{if(!p||e.pointerId!==p.id||(e.pointerType==='mouse'&&(e.buttons&1)!==1))return;if(p.mobile){const width=ROOT.visualViewport?.width||ROOT.innerWidth,height=ROOT.visualViewport?.height||ROOT.innerHeight,left=Math.max(6,Math.min(width-el.offsetWidth-6,p.l+e.clientX-p.x)),top=Math.max(6,Math.min(height-el.offsetHeight-6,p.t+e.clientY-p.y));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');}else{el.style.right=`${Math.max(0,parseFloat(el.style.right)-e.clientX+p.x)}px`;el.style.bottom=`${Math.max(0,parseFloat(el.style.bottom)-e.clientY+p.y)}px`;p.x=e.clientX;p.y=e.clientY;}};const finish=()=>{if(!p)return;if(p.mobile){const rect=el.getBoundingClientRect();settings.mobilePosition={left:Math.round(rect.left),top:Math.round(rect.top/(ROOT.visualViewport?.height||ROOT.innerHeight)*100)};}else settings.position={right:parseFloat(el.style.right),bottom:parseFloat(el.style.bottom)};save();p=null;};head.onpointerup=finish;head.onpointercancel=finish;head.onlostpointercapture=finish;}
   function ensureMenuStyle(){if(DOC.getElementById(`${ID}-menu-style`))return;DOC.head?.insertAdjacentHTML('beforeend',`<style id="${ID}-menu-style">#${ID}-menu{display:block!important;width:100%!important;min-width:0!important;padding:0!important;margin:0!important;color:inherit!important}#${ID}-menu>.selene-menu-item{box-sizing:border-box!important;display:flex!important;flex-flow:row nowrap!important;align-items:center!important;column-gap:10px!important;width:100%!important;min-width:0!important;padding:5px!important;color:inherit!important;cursor:pointer!important;white-space:nowrap!important;writing-mode:horizontal-tb!important}#${ID}-menu>.selene-menu-item>.extensionsMenuExtensionButton{display:flex!important;flex:0 0 20px!important;align-items:center!important;justify-content:center!important;width:20px!important;height:20px!important;padding:0!important;pointer-events:none!important}#${ID}-menu>.selene-menu-item>.selene-menu-label{display:block!important;min-width:0!important;padding:0!important;white-space:nowrap!important;writing-mode:horizontal-tb!important}#${ID}-menu>.selene-menu-item:hover{opacity:1!important}</style>`);}
   function styleMenuEntry(wrapper){
     const row=wrapper.firstElementChild,icon=row?.querySelector('.extensionsMenuExtensionButton'),label=row?.querySelector('.selene-menu-label');
@@ -8461,7 +8512,7 @@ ${latest.slice(-1500)}
     return play(song);
   }
   function qualityLabel(q){
-    const labels={standard:'标准音质',high:'高音质',lossless:'无损',hi_res:'录音室',hires:'Hi-Res',highest:'极高',higher:'较高',medium:'标准',low:'低音质',auto:'自动',
+    const labels={jymaster:'臻品母带',zpqj:'臻品全景声',zpyz:'臻品音质',dolby:'杜比全景声',dts:'DTS',exhigh:'超高音质',standard:'标准音质',high:'高音质',lossless:'无损',hi_res:'录音室',hires:'Hi-Res',highest:'极高',higher:'较高',medium:'标准',low:'低音质',auto:'自动',
       '999':'24 位无损','740':'16 位无损',flac:'无损',flac24bit:'24 位无损'};
     return Object.hasOwn(labels,q)?labels[q]:/^\d+k?$/.test(q)?q.replace(/k$/,'')+' kbps':q;
   }

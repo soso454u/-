@@ -309,3 +309,23 @@ test('public playback shares enrollment, keeps the credential out of import and 
   await assert.rejects(api.gatewayRequest('resolve',{}),/已停用/);
   assert.equal(calls,1);
 });
+
+test('B station results use video metadata only and ignore stale errors',async()=>{
+  let finish;
+  const stale=new Promise((_,reject)=>{finish=reject;});
+  const ui=new Function('stale',`
+    let results=[],searchRequest=0,disposed=false,connection={},search={},opened=[];
+    const setStatus=()=>{},render=()=>{},bilibili={video:x=>x,openSearch:q=>opened.push(q)};
+    const gatewayRequest=(op,{keyword})=>keyword==='old'?stale:keyword==='failed'?Promise.reject(Error()):Promise.resolve([{title:keyword,bvid:'BV1g1C6Y2Ef3',pic:'https://invalid.example'}]);
+    ${section('async function searchVideos','function showBilibiliVideo')}
+    return {searchVideos,opened,read:()=>results};
+  `)(stale);
+  const old=ui.searchVideos('old');
+  await ui.searchVideos('new');
+  finish(Error());await old;
+  assert.deepEqual(ui.opened,[]);
+  assert.equal(ui.read()[0].title,'new');
+  assert.equal(ui.read()[0].pic,undefined);
+  await ui.searchVideos('failed');
+  assert.deepEqual(ui.opened,['failed']);
+});
