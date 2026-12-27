@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.16';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.17';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -31,6 +31,7 @@
     SOURCE_CODES.length=0;SEARCH_CODES.length=0;sourceRates.clear();
     for(const key of Object.keys(SOURCE_UI_NAMES))if(key!=='auto')delete SOURCE_UI_NAMES[key];
     for(const p of sources){
+      if(p.code==='SY')continue; // Ignore retired entries from a cached catalog.
       const supports=op=>!Array.isArray(p.capabilities)||p.capabilities.includes(op);
       if(supports('search'))SEARCH_CODES.push(p.code);
       if(supports('resolve'))SOURCE_CODES.push(p.code);
@@ -1656,7 +1657,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(result.base!==base)throw gatewayError('网关已切换，请重试');
     return result.credential;
   }
-  async function gatewayRequest(action,body,session=connection,owner=null){
+  async function gatewayRequest(action,body,session=connection,owner=null,limit=Infinity){
     if(!session)throw gatewayError('请先在设置中激活音乐网关');
     const base=gatewayOrigin(session.base);
     const headers={'Content-Type':'application/json'};
@@ -1665,9 +1666,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(owner)owner.cancelLookup=cancel;
     dataRequestControllers.add(controller);
     let timedOut=false;
-    const timer=ROOT.setTimeout(()=>{timedOut=true;cancel();},gatewayTimeout(action,body,session));
+    const timeout=gatewayTimeout(action,body,session);
+    const timer=ROOT.setTimeout(()=>{timedOut=true;cancel();},Math.min(timeout,limit));
     const slow=owner&&action==='resolve'?ROOT.setTimeout(()=>{
-      if(owner.cancelLookup===cancel&&!controller.signal.aborted)setStatus(body.exclude?.length?'正在从其他音源寻找同一版本…':'该渠道响应较慢，正在解析…',true);
+      if(owner.cancelLookup===cancel&&!controller.signal.aborted)setStatus(body.source==='AUTO'?'正在匹配同曲的可用音源…':'正在等待 '+body.source+' 返回播放地址…');
     },5000):0;
     try{
       const identify=session.public&&action==='resolve';
@@ -1726,9 +1728,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           UPSTREAM_ERROR:'音源服务异常，请稍后再试',
           CHANNELS_CHANGED:'渠道已更新，请重试',
           NO_URL:'当前歌曲没有可用播放地址，请切换音源',
-          BLOCKED:'播放地址未通过安全检查，请切换音源',
+          BLOCKED:body.source==='AUTO'?'暂未找到通过安全检查的播放地址':'该渠道的地址未通过安全检查，可切回自动',
           BAD_RESPONSE:'音源返回异常，请稍后重试或切换音源',
-          UPSTREAM_BUSY:'音源繁忙，请稍后重试或切换音源',
+          UPSTREAM_BUSY:body.source==='AUTO'?'音源繁忙，暂未找到可用版本':body.source+' 繁忙，可切回自动',
           DISABLED:'当前没有可用音源，请在设置中刷新音源',
           BUSY:'网关繁忙，请稍后重试',
           INVALID_INPUT:'歌曲或音源信息已失效，请刷新音源后重新搜索',
@@ -1762,7 +1764,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     // Translate saved identities only when sending a request. Local playlist keys stay unchanged.
     const extended=connection?.sources?.some(p=>p.platform);
     const legacy=s.source==='netease'?'A':s.source==='joox'?'B':extended?({tencent:'TX',kugou:'VK','xhs-netease':'XW','xhs-qq':'XQ','lx-tencent':'SQ'})[s.source]:'';
-    const source=legacy||s.source;
+    const source=s.source==='SY'?'':legacy||s.source;
     if(channelCode(source)){
       data.source=source;
       const stored=String(s.id||''),prefix=s.source+':';
@@ -1909,7 +1911,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(!song||song.source==='direct'||isVideoEntry(song))return;
       const {source,mediaId}=song;
       const isActive=()=>visibleList()&&resultCoverObserver===observer&&img.isConnected&&!img.hasAttribute('src')&&rows[index]===song&&song.source===source&&song.mediaId===mediaId;
-      const cover=song.cover||await resolveCover({...song},[],isActive);
+      const cover=song.cover||await resolveCover({...song},[],isActive,4000);
       if(!isActive()||!cover)return;
       shareLibraryCover(song,song.cover||cover);
       setArtworkSource(img,song.cover);
@@ -1931,7 +1933,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         else if(!loading.has(target))queued.add(target);
       }
       drain();
-    },{root:box,rootMargin:'0px 0px 72px'}):null;
+    },{root:box,rootMargin:'72px 0px 144px'}):null;
     resultCoverObserver=observer;
     if(observer){images.forEach(img=>observer.observe(img));return;}
     Array.from(images).slice(0,8).forEach(img=>queued.add(img));
@@ -2639,7 +2641,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   const isNotAllowed = error => error?.name === 'NotAllowedError';
   function playbackSourceChoice(song){
     const source=playbackSources.get(song)?.source;
-    return source||'auto';
+    return source==='SY'?'auto':source||'auto';
   }
   function playbackQualityChoice(song,source){
     const selection=playbackSources.get(song);
@@ -2649,9 +2651,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   async function managedCover(s,isActive){
     if(!connection||!isActive()||s.source==='direct')return '';
     try{
-      const startup=pendingPlay;
-      if(startup?.promise&&pendingPlaybackSelection)await startup.promise.catch(()=>{});
-      if(!isActive())return '';
       const song=managedTrack(s),key=JSON.stringify([connection.base,connection.public,song]);
       if(!pendingCovers.has(key)){
         const request=gatewayRequest('cover',{source:'AUTO',song}).then(data=>data?.url||'').finally(()=>pendingCovers.delete(key));
@@ -2861,9 +2860,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     });
   }
   function imageLoads(url,timeout=8000){return new Promise(resolve=>{if(!/^https?:\/\//i.test(String(url||'')))return resolve(false);const image=new ROOT.Image();let done=false;const finish=ok=>{if(done)return;done=true;ROOT.clearTimeout(timer);image.onload=null;image.onerror=null;resolve(ok);};const timer=ROOT.setTimeout(()=>finish(false),timeout);image.onload=()=>finish(true);image.onerror=()=>finish(false);image.src=url;});}
-  async function resolveCover(s,excluded=[],isActive=()=>true){
+  async function resolveCover(s,excluded=[],isActive=()=>true,imageTimeout){
     if(isVideoEntry(s))return '';
-    const blocked=new Set(excluded.filter(Boolean).map(value=>String(value).replace(/#.*$/,''))),usable=async url=>url&&!blocked.has(String(url).replace(/#.*$/,''))&&await imageLoads(url);
+    const blocked=new Set(excluded.filter(Boolean).map(value=>String(value).replace(/#.*$/,''))),usable=async url=>url&&!blocked.has(String(url).replace(/#.*$/,''))&&await imageLoads(url,imageTimeout);
     if(s.cover&&await usable(s.cover))return s.cover;
     const cover=await managedCover(s,isActive);
     return isActive()&&await usable(cover)?cover:'';
@@ -2895,7 +2894,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return sourceRates.get(source)?.includes(value)?value:'';
   }
   const playbackLabel=song=>song.offline?'离线缓存':audio.dataset?.seleneChannel||(song.customAudio||song.source==='direct'?'手动音源':'自动');
-  async function resolveManaged(s,source,exclude,owner=null,retryQuality=''){
+  async function resolveManaged(s,source,exclude,owner=null,retryQuality='',allowFallback=false){
     const qualities={};
     for(const code of SOURCE_CODES){
       const rates=sourceRates.get(code)||[];
@@ -2905,7 +2904,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const requested=rates.includes(preference)?preference:best;
       if(requested)qualities[code]=requested;
     }
-    const result=await gatewayRequest('resolve',{source:source==='auto'?'AUTO':source,song:managedTrack(s),qualities,exclude},connection,owner);
+    const quickSwitch=allowFallback&&source!=='auto'&&SOURCE_CODES.some(id=>id!==source&&!exclude.includes(id));
+    // Indexed catalogs need time for a lookup and a second detail request.
+    const budget=['MC','YQ','YW'].includes(source)?7500:4500;
+    const result=await gatewayRequest('resolve',{source:source==='auto'?'AUTO':source,song:managedTrack(s),qualities,exclude},connection,owner,quickSwitch?budget:Infinity);
     if(!channelCode(result?.source)||typeof result.quality!=='string'||!/^[a-zA-Z0-9_-]{1,12}$/.test(result.quality)||exclude.includes(result.source)||source!=='auto'&&source!==result.source||!/^https:\/\//i.test(result.url))throw gatewayError('网关未返回有效地址');
     return result;
   }
@@ -2913,7 +2915,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const exclude=[];
     const origin=source==='auto'?s.source:source;
     let routedQuality='';
-    if(['SY','CYQ','CYK'].includes(origin)){
+    if(['CYQ','CYK'].includes(origin)){
       const chosen=playbackQualityChoice(s,origin)||sourceQualityPreference(origin);
       const route=qualityRoutes(origin).find(([value])=>value===chosen);
       if(route)[source,routedQuality]=route[0].split(':');
@@ -2925,7 +2927,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       else if(exclude.length)setStatus(exclude.at(-1)+' 未能播放，正在从其他音源寻找同一版本…',true);
       else setStatus(source==='auto'?'正在自动寻找可播放版本…':'正在从 '+source+' 寻找可播放版本…');
       let data;
-      try{data=await resolveManaged(s,source,exclude,pendingPlay,retryQuality||routedQuality);}
+      try{data=await resolveManaged(s,source,exclude,pendingPlay,retryQuality||routedQuality,allowFallback);}
       catch(e){
         if(!isActive())return null;
         if(source!=='auto'&&allowFallback&&e.channelFailure){
@@ -8526,7 +8528,7 @@ ${latest.slice(-1500)}
   }
   function qualityRoutes(source){
     if(sourceRates.get(source)?.[0]!=='auto'||sourceRates.get(source).length!==1)return [];
-    const routes={SY:['XW','A','YW'],CYQ:['XQ','YQ','RQ'],CYK:['VK','XQ','XW','A']};
+    const routes={CYQ:['XQ','YQ','RQ'],CYK:['VK','XQ','XW','A']};
     const channels=routes[source]||[];
     const seen=new Set(),options=[];
     for(const id of channels){
@@ -8574,7 +8576,7 @@ ${latest.slice(-1500)}
         <small title="仅本曲生效">${esc(summary)}</small>
         <div class="source-options">${options.map(({id,label})=>`<button type="button" title="${esc(label)}" data-playback-source="${id}" aria-pressed="${choice===id}">${names[id]||esc(label)}</button>`).join('')}</div>`;
       panel.querySelector('[data-source-close]').onclick=close;
-      panel.insertAdjacentHTML('beforeend',`<label class="source-fallback"><input type="checkbox" data-source-fallback>失败时自动寻找同一版本</label>
+      panel.insertAdjacentHTML('beforeend',`<label class="source-fallback"><input type="checkbox" data-source-lock>仅用此渠道</label>
       <div class="source-quality">
         <label for="${ID}-track-quality">优先音质</label>
         <select id="${ID}-track-quality"></select>
@@ -8582,8 +8584,8 @@ ${latest.slice(-1500)}
         <button type="button" data-source-apply>应用</button>
       </div>`);
       const select=panel.querySelector('select'),buttons=panel.querySelectorAll('[data-playback-source]');
-      const fallback=panel.querySelector('[data-source-fallback]');
-      fallback.checked=playbackSources.get(song)?.allowFallback!==false;
+      const lock=panel.querySelector('[data-source-lock]');
+      lock.checked=playbackSources.get(song)?.allowFallback===false;
       const refreshQuality=()=>{
         buttons.forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.playbackSource===choice)));
         const rows=sourceQualityOptions(choice);
@@ -8596,16 +8598,16 @@ ${latest.slice(-1500)}
         select.hidden=!fixed.hidden;
         select.disabled=choice==='auto'||select.hidden;
         panel.querySelector('.source-quality label').textContent=select.hidden?'当前音质':'优先音质';
-        fallback.parentElement.hidden=choice==='auto';
+        lock.parentElement.hidden=choice==='auto';
       };
       buttons.forEach(item=>bindReliableTap(item,()=>{
         if(choice===item.dataset.playbackSource)return;
-        choice=item.dataset.playbackSource;refreshQuality();
+        choice=item.dataset.playbackSource;lock.checked=false;refreshQuality();
       }));
       refreshQuality();
       bindReliableTap(panel.querySelector('[data-source-apply]'),()=>{
         if(panel.hidden||current!==song||!playbackSourceOptions(song).some(item=>item.id===choice))return;
-        close();void selectPlaybackSource(song,choice,select.value||(!select.disabled?'best':''),fallback.checked);
+        close();void selectPlaybackSource(song,choice,select.value||(!select.disabled?'best':''),!lock.checked);
       });
       panel.hidden=false;button.setAttribute('aria-expanded','true');placeFloatingPanel(panel,button,220);
     });

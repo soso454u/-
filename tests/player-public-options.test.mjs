@@ -75,13 +75,13 @@ test('failed, replaced and unloaded replays return structured errors without cha
 
 test('single-rate catalogs label the fixed quality, leaving multi-rate choices available',()=>{
   const fixed=new Function(`
-    const SOURCE_CODES=['XW','SY','A','NEW'],SOURCE_UI_NAMES={A:'网易 · A'};
-    const sourceRates=new Map([['XW',['standard']],['SY',['auto']],['A',['128','320']],['NEW',['192']]]);
+    const SOURCE_CODES=['XW','CYQ','A','NEW','XQ'],SOURCE_UI_NAMES={A:'网易 · A'};
+    const sourceRates=new Map([['XW',['standard']],['CYQ',['auto']],['A',['128','320']],['NEW',['192']],['XQ',['high','standard']]]);
     ${section('function qualityLabel','function sourceQualityOptions')}
     return fixedQualityLabel;
   `)();
   assert.equal(fixed('XW'),'标准音质 · 仅此档');
-  assert.equal(fixed('SY'),'');
+  assert.equal(fixed('CYQ'),'');
   assert.equal(fixed('NEW'),'192 kbps · 仅此档');
   assert.equal(fixed('A'),'');
 });

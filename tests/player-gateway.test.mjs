@@ -102,7 +102,7 @@ test('first play can fall back before the public catalog arrives',async()=>{
     const isNotAllowed=()=>false,setStatus=()=>{},songDuration=()=>10;
     async function resolveManaged(s,source,exclude){
       attempts.push([...exclude]);
-      return {source:exclude.length?'SY':'MC',quality:'auto',url:'https://cdn.test/sample'};
+      return {source:exclude.length?'B':'MC',quality:'auto',url:'https://cdn.test/sample'};
     }
     async function playUrl(){if(attempts.length===1)throw Error('CDN unavailable')}
     ${section('function qualityLabel','function sourceQualityOptions')}
@@ -111,7 +111,7 @@ test('first play can fall back before the public catalog arrives',async()=>{
   `)(audio,attempts);
   await play(song,'auto',()=>true);
   assert.deepEqual(attempts,[[],['MC']]);
-  assert.equal(audio.dataset.seleneChannel,'SY · 自动');
+  assert.equal(audio.dataset.seleneChannel,'B · 自动');
   assert.equal(audio.dataset.seleneFallback,'yes');
 });
 
@@ -194,7 +194,7 @@ const channelError=(error,status=404)=>({ok:false,status,json:async()=>({error})
 const resolved=source=>({ok:true,json:async()=>({data:{source,quality:'128',url:'https://cdn.test/'+source}})});
 test('preferred channels hand the original track to AUTO once on matching and provider failures',async()=>{
   for(const [code,error,status] of [['XQ','NO_MATCH',404],['MC','DURATION_UNKNOWN',404],['YW','BLOCKED',502],
-    ['YQ','VERSION_MISMATCH',404],['B','TIMEOUT',504],['SY','PREVIEW',404],['TX','NO_URL',404],
+    ['YQ','VERSION_MISMATCH',404],['B','TIMEOUT',504],['A','PREVIEW',404],['A','BLOCKED',502],['TX','NO_URL',404],
     ['NEW','COOLDOWN',429],['A','UPSTREAM_BUSY',503]]){
     const calls=[];
     const {play,audio,statuses}=playbackHarness(async(_,init)=>{
@@ -345,12 +345,15 @@ test('default-only channels route explicit quality to a listed resolver without 
     ${section('function playbackSourceChoice','async function managedCover')}
     ${section('function sourceQualityPreference','let pendingPlay=null')}
     ${section('function qualityLabel','function bindPlaybackSources')}
-    return {playManaged,settings,playbackSources,sourceQualityOptions,fixedQualityLabel};
+    return {playManaged,settings,playbackSources,sourceQualityOptions,fixedQualityLabel,SOURCE_CODES,SEARCH_CODES,playbackSourceChoice};
   `)(sent);
-  for(const id of ['SY','CYQ','CYK'])assert.equal(api.fixedQualityLabel(id),'');
+  for(const id of ['CYQ','CYK'])assert.equal(api.fixedQualityLabel(id),'');
   assert.ok(api.sourceQualityOptions('CYQ').some(([v,label])=>v==='XQ:lossless'&&label.includes('QQ')));
-  await api.playManaged({source:'SY'},'auto',()=>true);
-  assert.equal(sent.at(-1).source,'XW');
+  assert.ok(!api.SOURCE_CODES.includes('SY')&&!api.SEARCH_CODES.includes('SY'));
+  const old={source:'SY'};
+  api.playbackSources.set(old,{source:'SY',allowFallback:false});
+  await api.playManaged(old,api.playbackSourceChoice(old),()=>true);
+  assert.equal(sent.at(-1).source,'AUTO');
   await api.playManaged({source:'CYK'},'auto',()=>true);
   assert.equal(sent.at(-1).qualities.XQ,'standard');
   assert.equal(sent.at(-1).qualities.CYK,undefined);
@@ -360,4 +363,33 @@ test('default-only channels route explicit quality to a listed resolver without 
   await api.playManaged(item,'CYQ',()=>true);
   assert.equal(sent.at(-1).source,'XQ');
   assert.equal(sent.at(-1).qualities.XQ,'standard');
+});
+
+test('cover lookups start during playback startup and share a single request',async()=>{
+  const calls=[];
+  const cover=new Function('gatewayRequest',`
+    const connection={base:'https://gateway.test'},managedTrack=s=>s;
+    const pendingPlaybackSelection=true,pendingPlay={promise:new Promise(()=>{})};
+    ${section('const pendingCovers=new Map()', 'function primeAudioFromGesture')}
+    return managedCover;
+  `)(async op=>{calls.push(op);return {url:'https://images.test/art'};});
+  const both=[cover(song,()=>true),cover({...song},()=>true)];
+  assert.deepEqual(calls,['cover']);
+  assert.deepEqual(await Promise.all(both),['https://images.test/art','https://images.test/art']);
+});
+
+test('only a preference with an alternative has a shorter deadline',async()=>{
+  const calls=[];
+  const resolve=new Function('gatewayRequest',`
+    const SOURCE_CODES=['A','YQ'],sourceRates=new Map(),connection={},managedTrack=s=>s;
+    ${section('async function resolveManaged','async function playManaged')}
+    function channelCode(){return true;}
+    return resolveManaged;
+  `)(async(op,body,session,owner,limit)=>{
+    calls.push(limit);
+    return {source:body.source==='AUTO'?'A':body.source,url:'https://cdn.test/track',quality:'128'};
+  });
+  for(const [source,allow,exclude=[]] of [['A',true],['YQ',true],['A',false],['auto',true],['A',true,['YQ']]])
+    await resolve(song,source,exclude,null,'',allow);
+  assert.deepEqual(calls,[4500,7500,Infinity,Infinity,Infinity]);
 });
