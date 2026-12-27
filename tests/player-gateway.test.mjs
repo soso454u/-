@@ -393,3 +393,31 @@ test('only a preference with an alternative has a shorter deadline',async()=>{
     await resolve(song,source,exclude,null,'',allow);
   assert.deepEqual(calls,[4500,7500,Infinity,Infinity,Infinity]);
 });
+
+test('AUTO sends only recent playback outcomes to compatible gateways and keeps slow routes as fallback',async()=>{
+  const requests=[],options=[];
+  const session={base:'https://gateway.test',public:true,playbackHints:true};
+  const {resolveManaged}=harness(async(_,init)=>{
+    const body=JSON.parse(init.body);requests.push(body);
+    return resolved(body.exclude.includes('A')?'B':'A');
+  },session);
+  const play=new Function('resolveManaged','playUrl',`
+    const failedPlaybackUrls=new Set(),pendingPlay=null,audio={dataset:{}},songDuration=()=>0;
+    const isNotAllowed=()=>false,setStatus=()=>{},gatewayError=Error;
+    ${section('function qualityLabel','function sourceQualityOptions')}
+    ${section('async function playManaged','let pendingPlay=null')}
+    return playManaged;
+  `)(resolveManaged,async(url,label,isolated,opts)=>{
+    options.push(opts.quickStart);
+    if(options.length===1)throw {media:{code:2}};
+  });
+  await play(song,'auto',()=>true);
+  assert.deepEqual(options,[true,false]);
+  await play(song,'auto',()=>true);
+  assert.deepEqual(requests[2].playbackHints,{A:-1,B:1});
+  assert.deepEqual(requests[2].exclude,[]);
+  await play(song,'A',()=>true,false);
+  session.playbackHints=false;
+  await play(song,'auto',()=>true);
+  assert.ok(requests.every((row,i)=>i===2||!row.playbackHints));
+});

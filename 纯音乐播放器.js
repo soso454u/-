@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.17';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.18';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -1968,7 +1968,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return true;
   }
   function playListEntry(song){
-    if(!isVideoEntry(song))return play(song);
+    if(!isVideoEntry(song)){
+      DOC.querySelector('#'+ID+'.skin-orbit.orbit-library-open [data-orbit-library]')?.click();
+      return play(song);
+    }
     const bvid=bilibili.trackId(song);
     if(bvid)bilibiliPlayer.open(bvid,song.title);
     else setStatus('这条旧版 B 站记录没有有效 BV 号，可用标题到 B 站搜索',true);
@@ -2682,7 +2685,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(playbackRecoveryCount++<1){setStatus('音源持续无进度，正在切换备用源…');void play(current,true);}
     else{clearFailedPlayback();const detail='播放中断，请重试或切换音源';setStatus(detail,true);toast('warning',detail);}
   }
-  function playUrl(url,label='音源',isolated=false,{resume=false,isActive=()=>true,expectedDuration=0,streamFallback=false,blobRetry=false}={}){
+  function playUrl(url,label='音源',isolated=false,{resume=false,isActive=()=>true,expectedDuration=0,streamFallback=false,blobRetry=false,quickStart=false}={}){
     if(!isActive())return Promise.reject(Object.assign(Error('播放已取消'),{name:'AbortError'}));
     if(!isolated)cancelPlaybackProbe?.();
     const agent=ROOT.navigator?.userAgent||'';
@@ -2796,9 +2799,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         lastTime=time;
         // Allow transient waiting/stalled; hidden-page timer throttling must not trigger fallback.
         if(DOC.visibilityState==='hidden'){lastProgress=now;return;}
-        // Allow the original 20 s for first progress, including after playing at 0.
-        // Keep the shorter deadline only for a stalled initial seek.
-        const limit=cold&&player.seeking?(player.readyState<2?5000:8000):20000;
+        // Only shorten a cold AUTO stream that has no data and another candidate.
+        const limit=cold&&player.seeking?(player.readyState<2?5000:8000):
+          cold&&quickStart&&player.readyState<2&&!progressSamples?6000:20000;
         if(!cold&&readyPaused&&now-lastProgress>=(playPending?limit:8000)){pausedAtStart();return;}
         if(now-lastProgress>=limit){
           const reason=player.readyState<2?'未收到可播放数据':player.seeking?'音频定位未完成':player.paused?'浏览器未开始播放':'无播放进度';
@@ -2894,7 +2897,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return sourceRates.get(source)?.includes(value)?value:'';
   }
   const playbackLabel=song=>song.offline?'离线缓存':audio.dataset?.seleneChannel||(song.customAudio||song.source==='direct'?'手动音源':'自动');
-  async function resolveManaged(s,source,exclude,owner=null,retryQuality='',allowFallback=false){
+  async function resolveManaged(s,source,exclude,owner=null,retryQuality='',allowFallback=false,history){
     const qualities={};
     for(const code of SOURCE_CODES){
       const rates=sourceRates.get(code)||[];
@@ -2905,11 +2908,21 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(requested)qualities[code]=requested;
     }
     const quickSwitch=allowFallback&&source!=='auto'&&SOURCE_CODES.some(id=>id!==source&&!exclude.includes(id));
+    const body={source:source==='auto'?'AUTO':source,song:managedTrack(s),qualities,exclude};
+    if(source==='auto'&&connection.playbackHints&&history){
+      const hints={};
+      for(const code of SOURCE_CODES){
+        const last=history.get(code);
+        if(last?.until>Date.now()&&!exclude.includes(code))hints[code]=last.value;
+      }
+      if(Object.keys(hints).length)body.playbackHints=hints;
+    }
     // Indexed catalogs need time for a lookup and a second detail request.
     const budget=['MC','YQ','YW'].includes(source)?7500:4500;
-    const result=await gatewayRequest('resolve',{source:source==='auto'?'AUTO':source,song:managedTrack(s),qualities,exclude},connection,owner,quickSwitch?budget:Infinity);
+    const result=await gatewayRequest('resolve',body,connection,owner,quickSwitch?budget:Infinity);
     if(!channelCode(result?.source)||typeof result.quality!=='string'||!/^[a-zA-Z0-9_-]{1,12}$/.test(result.quality)||exclude.includes(result.source)||source!=='auto'&&source!==result.source||!/^https:\/\//i.test(result.url))throw gatewayError('网关未返回有效地址');
-    return result;
+    const quickStart=source==='auto'&&SOURCE_CODES.some(id=>id!==result.source&&!exclude.includes(id));
+    return {...result,quickStart};
   }
   async function playManaged(s,source,isActive,allowFallback=true){
     const exclude=[];
@@ -2927,7 +2940,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       else if(exclude.length)setStatus(exclude.at(-1)+' 未能播放，正在从其他音源寻找同一版本…',true);
       else setStatus(source==='auto'?'正在自动寻找可播放版本…':'正在从 '+source+' 寻找可播放版本…');
       let data;
-      try{data=await resolveManaged(s,source,exclude,pendingPlay,retryQuality||routedQuality,allowFallback);}
+      try{data=await resolveManaged(s,source,exclude,pendingPlay,retryQuality||routedQuality,allowFallback,startupHistory);}
       catch(e){
         if(!isActive())return null;
         if(source!=='auto'&&allowFallback&&e.channelFailure){
@@ -2943,8 +2956,10 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const label=data.source+' · '+qualityLabel(data.quality);
       try{
         if(failedPlaybackUrls.has(data.url))throw Error('地址不可用');
-        await playUrl(data.url,label,false,{isActive,streamFallback:true,blobRetry:false,expectedDuration:songDuration(s)});
+        const start=Date.now();
+        await playUrl(data.url,label,false,{isActive,streamFallback:true,blobRetry:false,quickStart:data.quickStart,expectedDuration:songDuration(s)});
         if(!isActive())return null;
+        startupHistory.set(data.source,{value:Date.now()-start<3500?1:-1,until:Date.now()+300000});
         audio.dataset.seleneChannel=label;
         audio.dataset.seleneFallback=exclude.length?'yes':'';
         const result={offline:false,audio:''};
@@ -2963,6 +2978,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
           retryQuality=['highest','exhigh','high','320','320k','HQ','higher','192','standard','medium','128','128k','PQ','low'].find(q=>rates.includes(q));
           if(retryQuality){source=data.source;continue;}
         }
+        startupHistory.set(data.source,{value:-1,until:Date.now()+300000});
         retryQuality='';
         if(source!=='auto'&&!allowFallback)break;
         exclude.push(data.source);
@@ -2971,6 +2987,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     throw gatewayError(failure+'，请重试或切换渠道');
   }
+  const startupHistory=new Map();
   let pendingPlay=null;
   // One source generation, independent of playRequest (pause increments that too).
   let beatJob=null;
@@ -4662,7 +4679,7 @@ ${latest.slice(-1500)}
     restore.onclick=()=>{
       try{ROOT.localStorage.removeItem(GATEWAY_KEY);}catch{notice.textContent='无法清除本机个人授权';return;}
       for(const controller of dataRequestControllers)controller.abort();
-      connection=publicConnection();code.value='';updateCatalog([]);
+      startupHistory.clear();connection=publicConnection();code.value='';updateCatalog([]);
       drawGatewaySettings(f);emitPlaybackOptionsState();void refreshCatalog();
     };
     status.textContent=(connection.public?'当前使用公共音源':'当前使用个人音源')+' · '+(SOURCE_CODES.join(' / ')||'暂无可用渠道');
@@ -4707,7 +4724,7 @@ ${latest.slice(-1500)}
         if(!/^[A-Za-z0-9_-]{43}$/.test(next.credential))throw gatewayError('授权响应异常');
         updateCatalog(next.sources);
         for(const controller of dataRequestControllers)controller.abort();
-        connection={base,credential:next.credential,expires:next.expires,sources:next.sources};code.value='';
+        startupHistory.clear();connection={base,credential:next.credential,expires:next.expires,sources:next.sources,playbackHints:next.playbackHints===true};code.value='';
         drawGatewaySettings(f);emitPlaybackOptionsState();
         try{ROOT.localStorage.setItem(GATEWAY_KEY,JSON.stringify(connection));}catch{notice.textContent='本次已激活，但浏览器不允许保存授权';}
       }catch(error){notice.textContent=error.message;}
@@ -5089,6 +5106,11 @@ ${latest.slice(-1500)}
     cover.before(stage);stage.append(cover);
     cover.alt='专辑封面';
     stage.insertAdjacentHTML('beforeend','<i class="selene-orbit-placeholder" aria-hidden="true">♫</i><i class="selene-orbit-energy" aria-hidden="true"></i>');
+    const lyrics=DOC.createElement('button');
+    lyrics.type='button';lyrics.className='selene-orbit-lyrics';
+    lyrics.setAttribute('aria-label','展开同步歌词');
+    lyrics.onclick=()=>{if(current)player.querySelector('.selene-open-synced-lyrics').click();};
+    stage.append(lyrics);
     const tools=DOC.createElement('div');tools.className='selene-orbit-tools';
     tools.innerHTML='<span>SELENE · 流光唱片</span><button type="button" data-orbit-library aria-expanded="false">找歌 / 歌单</button>';
     player.querySelector('.body').prepend(tools);
@@ -5110,7 +5132,11 @@ ${latest.slice(-1500)}
       /* Hide the empty replaced element itself: browsers may paint a broken-image rim. */
       #${ID} .now .selene-player-artwork:is(:not([data-artwork-ready]),:not([src]),[src=""]){display:none!important}
       #${ID} .selene-orbit-disc:not(:has(>.selene-player-artwork[data-artwork-ready][src]:not([src=""])))>.selene-orbit-placeholder{display:grid!important;place-items:center;flex:0 0 calc(56px * var(--cover-scale,1));width:calc(56px * var(--cover-scale,1));height:calc(56px * var(--cover-scale,1));border:0!important;outline:0!important;border-radius:12px;background:linear-gradient(145deg,color-mix(in srgb,var(--smp-text) 10%,transparent),color-mix(in srgb,var(--smp-text) 3%,transparent));box-shadow:none!important;color:var(--smp-muted);font:normal 22px/1 system-ui}
-      #${ID} .selene-orbit-tools{display:none!important}
+      #${ID} .selene-orbit-tools,#${ID} .selene-orbit-lyrics{display:none!important}
+      #${ID}.skin-orbit:not(.mini,.immersive,.orbit-library-open) .selene-orbit-disc>.selene-orbit-lyrics{
+        display:block!important;position:absolute;inset:0;z-index:2;width:100%!important;height:100%!important;
+        border-radius:50%!important;border:0!important;background:transparent!important;box-shadow:none!important;cursor:zoom-in;
+      }
       #${ID}.skin-orbit{--smp-text:#fff4ef;--smp-muted:#dfc6c4;--smp-head-text:#fff4ef;--smp-control-bg:#ffffff14;--smp-control-border:#ffffff26;--smp-input-bg:#160c1866;--smp-settings-bg:#23131df5;--smp-switch:#ef927e;background:#39131e!important;border-color:#ffb9a52e!important;color-scheme:dark!important;isolation:isolate}
       #${ID}.skin-orbit:before{display:none!important}
       #${ID}.skin-orbit:not(.mini):after{display:block!important;content:'';position:absolute;z-index:0;inset:-50px;pointer-events:none;background-image:linear-gradient(180deg,#a1393655,#210e1cdd),var(--album-cover);background-position:center;background-size:cover;filter:blur(38px) saturate(1.3);opacity:.8;transform:scale(1.15)}
@@ -10760,8 +10786,9 @@ ${latest.slice(-1500)}
     const status=panel()?.querySelector('[data-gateway-status]');
     if(status&&!background)status.textContent='正在获取音源…';
     try{
-      const {sources,installationMode}=await gatewayRequest('catalog',{});
+      const {sources,installationMode,playbackHints}=await gatewayRequest('catalog',{});
       if(disposed||connection!==saved||request!==catalogRequest)return;
+      saved.playbackHints=playbackHints===true;
       if(saved.public)saved.installationMode=installationMode;
       if(background&&JSON.stringify(saved.sources)===JSON.stringify(sources))return;
       updateCatalog(sources);saved.sources=sources;
