@@ -192,6 +192,13 @@ function playbackHarness(fetch,playUrl=async()=>{}){
 }
 const channelError=(error,status=404)=>({ok:false,status,json:async()=>({error})});
 const resolved=source=>({ok:true,json:async()=>({data:{source,quality:'128',url:'https://cdn.test/'+source}})});
+test('timed lyrics returned by XQ and YW reach the player even if independent lyrics fail',async()=>{
+  for(const source of ['XQ','YW']){
+    const data={source,quality:'standard',url:'https://cdn.test/file',original:'[00:02]Fixture',translation:'[00:02]测试'};
+    const {play}=playbackHarness(async()=>({ok:true,json:async()=>({data})}));
+    assert.deepEqual((await play(song,source,()=>true)).inlineLyrics,{original:data.original,translation:data.translation});
+  }
+});
 test('preferred channels hand the original track to AUTO once on matching and provider failures',async()=>{
   for(const [code,error,status] of [['XQ','NO_MATCH',404],['MC','DURATION_UNKNOWN',404],['YW','BLOCKED',502],
     ['YQ','VERSION_MISMATCH',404],['B','TIMEOUT',504],['A','PREVIEW',404],['A','BLOCKED',502],['TX','NO_URL',404],
@@ -389,9 +396,9 @@ test('only a preference with an alternative has a shorter deadline',async()=>{
     calls.push(limit);
     return {source:body.source==='AUTO'?'A':body.source,url:'https://cdn.test/track',quality:'128'};
   });
-  for(const [source,allow,exclude=[]] of [['A',true],['YQ',true],['A',false],['auto',true],['A',true,['YQ']]])
+  for(const [source,allow,exclude=[]] of [['A',true],['YQ',true],['XW',true],['A',false],['auto',true],['A',true,['YQ']]])
     await resolve(song,source,exclude,null,'',allow);
-  assert.deepEqual(calls,[4500,7500,Infinity,Infinity,Infinity]);
+  assert.deepEqual(calls,[12000,16000,16000,Infinity,Infinity,Infinity]);
 });
 
 test('AUTO sends only recent playback outcomes to compatible gateways and keeps slow routes as fallback',async()=>{

@@ -561,11 +561,11 @@ test('mixed catalogs retain the original artist near the top and match simplifie
   assert.equal(api.querySongHits([{title:'偏愛',artist:'張芸京'}],'偏爱 张芸京').length,1);
 });
 
-test('AUTO switches an empty stream after six seconds only when alternatives exist',async()=>{
+test('AUTO switches an empty stream after ten seconds only when alternatives exist',async()=>{
   const api=playback({userAgent:'Chrome'});
   api.player.readyState=0;
   const task=api.playUrl('https://cdn.test/empty','A',false,{streamFallback:true,quickStart:true});
-  api.tick(5999);assert.equal(api.player.paused,false);
+  api.tick(9999);assert.equal(api.player.paused,false);
   api.tick(1);await assert.rejects(task,e=>e.startupTimeout&&e.media.readyState===0);
   assert.equal(api.player.paused,true);
   assert.equal(api.timers.size,0);

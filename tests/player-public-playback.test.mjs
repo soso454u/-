@@ -10,7 +10,7 @@ function harness(){
   const DOC={getElementById:()=>({}),querySelector:()=>({getAttribute:()=> 'https://cdn.test/cover.jpg'})};
   const api=new Function('ROOT','DOC','audio','calls',`
     const emitPlaybackOptionsState=()=>{};const ID='qa';let playbackPublicReady=true,lastPlaybackStateKey='',disposed=false,current=null,
-      audioPriming=false,pendingPlaybackSelection=false,resumePoint=null,playbackWanted=false,playbackPhase='idle',playRequest=0,pendingPlay=null;
+      audioPriming=false,pendingPlaybackSelection=false,resumePoint=null,playbackWanted=false,playbackPhase='idle',playRequest=0,pendingPlay=null,lyricJob=null;
     const cancelPlaybackProbe=()=>calls.push('cancel'),updatePlayButton=()=>emitPlaybackState(),
       resumeMainAudioFromMediaSession=async()=>{calls.push('resume');playbackWanted=true;playbackPhase='loading';},
       switchMediaTrack=step=>calls.push(['switch',step]),seekMediaTo=value=>{calls.push(['seek',value]);audio.currentTime=Math.max(0,Math.min(audio.duration,value));};

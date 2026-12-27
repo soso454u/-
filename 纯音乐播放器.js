@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.19';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.20';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -831,7 +831,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(verifiedPlaybackSong!==song){recordPlaybackStart(song);emitPlaybackOptionsState();}
       if(song.source!=='direct'&&song.source!=='local'){
         if(!song.cover)applyCurrentCover(song,request);
-        if(!lyricTimeline.length)loadLyrics(song,request);
+        if(!lyricTimeline.length&&!lyricJob&&lyricState!=='纯音乐 · 请欣赏')loadLyrics(song,request);
       }
     }catch(error){
       if(disposed||request!==playRequest||!playbackWanted)return;
@@ -2332,6 +2332,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     pendingPlaybackSelection=true;
     lyricState='点击播放继续上次歌曲';
     show(selection,lyricState);paintTime();updatePlayButton();
+    if(settings.enabled)void loadLyrics(selection,playRequest);
     setStatus('已恢复上次播放，点击播放继续');
   }
   function flushPlaybackOnHide(){if(DOC.visibilityState==='hidden')checkpointPlayback(true);}
@@ -2514,7 +2515,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const original=valid(data?.original),translation=valid(data?.translation);
     return original||translation?{original,translation}:null;
   }
-  async function resolveLyrics(song,isActive=()=>true,gdTrack){
+  async function resolveLyrics(song,isActive=()=>true,gdTrack,owner){
     if(!isActive())return {};
     const track=managedTrack(song);
     // Pass the confirmed GD identity only to the lyric lookup. Keep saved song IDs intact.
@@ -2524,7 +2525,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       track.id=gdTrack.id;
       if(gdTrack.lyricId)track.lyricId=gdTrack.lyricId;
     }
-    const data=await gatewayRequest('lyrics',{source:'AUTO',song:track});
+    const data=await gatewayRequest('lyrics',{source:'AUTO',song:track},undefined,owner);
     if(!isActive())return {};
     return syncedLyrics(data,songDuration(song))||{};
   }
@@ -2650,8 +2651,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         bars.forEach((bar,index)=>bar.classList.toggle('done',index<done));
       }
     }
-    const active=lyricTimeline[index],words=audio.ended?'':active?.lines?.filter(Boolean).join('\n')||'';
-    currentLyricWords=words;paintText(el.querySelector('.lyrics'),words||(lyricTimeline.length?'♪':lyricState));renderStorybookLyrics(el,index);renderImmersiveLyrics(audio.ended?-1:index);renderDesktopLyrics(words,index,now,true);maybeMidSongCompanion();const companionLine=DOC.querySelector(`#${ID}-companion .companion-song`);if(companionLine){const song=companionSongContext();paintText(companionLine,`♫ ${song.song}${song.lyric?` · ${song.lyric}`:''}`);}
+    const active=lyricTimeline[index],words=audio.ended&&!preparing?'':active?.lines?.filter(Boolean).join('\n')||'';
+    const preview=preparing&&!words&&lyricTimeline.length?lyricTimeline.find(row=>row.lines.length)?.lines.join('\n'):'';
+    currentLyricWords=words;paintText(el.querySelector('.lyrics'),words||preview||(lyricTimeline.length?'♪':lyricState));renderStorybookLyrics(el,index);renderImmersiveLyrics(audio.ended?-1:index);renderDesktopLyrics(words,index,now,true);maybeMidSongCompanion();const companionLine=DOC.querySelector(`#${ID}-companion .companion-song`);if(companionLine){const song=companionSongContext();paintText(companionLine,`♫ ${song.song}${song.lyric?` · ${song.lyric}`:''}`);}
     updateMediaPosition();
   }
   const mediaText = code => ({1:'MEDIA_ERR_ABORTED：音频加载被中止',2:'MEDIA_ERR_NETWORK：加载音频时发生网络错误',3:'MEDIA_ERR_DECODE：浏览器无法解码音频',4:'MEDIA_ERR_SRC_NOT_SUPPORTED：音频地址或格式不受支持'})[code] || '未知音频错误';
@@ -2691,7 +2693,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   function clearFailedPlayback(){
     cancelPlaybackProbe?.();audioPriming=false;pendingPlaybackSelection=true;playbackWanted=false;playbackPhase='idle';
     try{audio.pause();audio.removeAttribute('src');audio.load();}catch{}releaseOfflineObjectUrl();
-    resetLyrics('尚未开始播放');updatePlayButton();paintTime();clearMediaPosition();
+    updatePlayButton();paintTime();clearMediaPosition();
   }
   function recoverStuckPlayback(error,url){
     if(disposed||!playbackWanted||!current)return;
@@ -2815,7 +2817,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(DOC.visibilityState==='hidden'){lastProgress=now;return;}
         // Only shorten a cold AUTO stream that has no data and another candidate.
         const limit=cold&&player.seeking?(player.readyState<2?5000:8000):
-          cold&&quickStart&&player.readyState<2&&!progressSamples?6000:20000;
+          cold&&quickStart&&player.readyState<2&&!progressSamples?10000:20000;
         if(!cold&&readyPaused&&now-lastProgress>=(playPending?limit:8000)){pausedAtStart();return;}
         if(now-lastProgress>=limit){
           const reason=player.readyState<2?'未收到可播放数据':player.seeking?'音频定位未完成':player.paused?'浏览器未开始播放':'无播放进度';
@@ -2892,17 +2894,28 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!active()||!cover||s.cover&&s.cover!==cover)return;
     shareLibraryCover(s,cover);syncResultCover(s);show(s);
   }
-  async function loadLyrics(s,request,gdTrack,inlineLyrics){
+  async function loadLyrics(s,request,gdTrack){
+    if(disposed||request!==playRequest||current!==s||s.source==='local'||s.source==='direct'||isVideoEntry(s))return;
     const source=s.source,id=s.mediaId;
-    const isActive=()=>!disposed&&request===playRequest&&current===s&&s.source===source&&s.mediaId===id;if(!isActive())return;
-    resetLyrics('加载歌词…');paintTime();
-    const song={...s,duration:Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:songDuration(s)};
+    resetLyrics('加载歌词…');
+    const job=lyricJob={request};
+    const isActive=()=>lyricJob===job&&!disposed&&job.request===playRequest&&current===s&&s.source===source&&s.mediaId===id;
+    paintTime();
     try{
-      const resolved=(inlineLyrics&&syncedLyrics(inlineLyrics,song.duration))||await resolveLyrics(song,isActive,gdTrack);
+      // Before playback audio.duration may still belong to the previous track or the short gesture clip.
+      const resolved=await resolveLyrics({...s,duration:songDuration(s)},isActive,gdTrack,job);
+      if(isActive())publishLyrics(resolved);
+    }catch(error){
       if(!isActive())return;
-      lyricTimeline=mergeLyricTimeline(resolved.original,resolved.translation);
-      lyricState=resolved.instrumental?'纯音乐 · 请欣赏':lyricTimeline.length?'':'暂无歌词';
-    }catch(error){if(!isActive())return;lyricState=error.retryAt||error.limited?'歌词请求限流，请稍后再试':'歌词暂时加载失败';console.warn('[音乐播放器] 歌词加载失败',error);}
+      lyricState=error.retryAt||error.limited?'歌词请求限流，请稍后再试':'歌词暂时加载失败';
+      emitLyricsState();paintTime();
+    }finally{if(lyricJob===job)lyricJob=null;}
+  }
+  let lyricJob=null;
+  function publishLyrics(resolved){
+    lyricJob?.cancelLookup?.();lyricJob=null;
+    lyricTimeline=mergeLyricTimeline(resolved.original,resolved.translation);
+    lyricState=resolved.instrumental?'纯音乐 · 请欣赏':lyricTimeline.length?'':'暂无歌词';
     emitLyricsState();paintTime();
   }
   function sourceQualityPreference(source){
@@ -2933,8 +2946,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }
       if(Object.keys(hints).length)body.playbackHints=hints;
     }
-    // Indexed catalogs need time for a lookup and a second detail request.
-    const budget=['MC','YQ','YW'].includes(source)?7500:4500;
+    // Leave time for indexed detail lookups and one transient XQ/XW timeout.
+    const budget=['MC','YQ','YW','XQ','XW'].includes(source)?16000:12000;
     const result=await gatewayRequest('resolve',body,connection,owner,quickSwitch?budget:Infinity);
     if(!channelCode(result?.source)||typeof result.quality!=='string'||!/^[a-zA-Z0-9_-]{1,12}$/.test(result.quality)||exclude.includes(result.source)||source!=='auto'&&source!==result.source||!/^https:\/\//i.test(result.url))throw gatewayError('网关未返回有效地址');
     const quickStart=source==='auto'&&SOURCE_CODES.some(id=>id!==result.source&&!exclude.includes(id));
@@ -2980,7 +2993,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         audio.dataset.seleneFallback=exclude.length?'yes':'';
         const result={offline:false,audio:''};
         if(!s.cover&&/^https:\/\//i.test(data.cover||''))result.fallbackCover=data.cover;
-        if(['RQ','CYN','CYQ','CYK'].includes(data.source)&&data.original)result.inlineLyrics={original:data.original,translation:data.translation};
+        if(data.original||data.translation)result.inlineLyrics={original:data.original,translation:data.translation};
         if(['A','B'].includes(data.source)&&data.id)result.gdTrack={source:data.source,id:data.id,lyricId:data.lyricId};
         return result;
       }catch(e){
@@ -3035,6 +3048,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     cancelPlaybackProbe?.();if(!recovering){playbackRecoveryCount=0;playbackBlobRetryUsed=false;failedPlaybackUrls.clear();}applyAudioSessionMode();pauseKeepAliveForTrack();primeAudioFromGesture();
     const isActive=()=>!disposed&&playbackWanted&&request===playRequest;pendingPlaybackSelection=true;playbackWanted=true;playbackPhase='loading';if(!audioPriming)audio.pause();applyAudioSessionMode();show(s,s.source==='local'?'本地音频':s.source==='direct'?'MP3 直链歌曲':'正在准备播放…');updatePlayButton();paintTime();
     if(!isActive())return;let lastError,played=null;
+    const knownDuration=songDuration(s);
+    const lyricsReady=loadLyrics(s,request);
     try{
       if(selectedSource==='auto'){
         if(!recovering){setStatus('正在检查离线缓存…');played=await playOfflineSong(s,isActive);}
@@ -3059,13 +3074,25 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         show(s);if(!isActive())return;
         setStatus('正在播放');
         if(s.source==='direct'||s.source==='local'){const lyrics=DOC.querySelector(`#${ID} .lyrics`);if(lyrics)lyrics.textContent=s.source==='local'?'本地音频':'MP3 直链歌曲';}
-        else{applyCurrentCover(s,request,fallbackCover);loadLyrics(s,request,gdTrack,inlineLyrics);}
+        else{
+          applyCurrentCover(s,request,fallbackCover);
+          const supplied=inlineLyrics&&syncedLyrics(inlineLyrics,songDuration(s));
+          if(supplied&&(!lyricTimeline.length||supplied.translation))publishLyrics(supplied);
+          else void lyricsReady.then(()=>{
+            if(disposed||request!==playRequest||current!==s||lyricState==='纯音乐 · 请欣赏')return;
+            // A newly confirmed duration or GD identifier can disambiguate the first lookup.
+            const duration=songDuration(s);
+            const mismatch=duration>0&&lyricTimeline.some(row=>row.time>duration+2);
+            const moreInfo=(!knownDuration&&duration)||(gdTrack&&gdTrack.source!==s.source);
+            if(mismatch||!lyricTimeline.length&&moreInfo&&lyricState!=='歌词请求限流，请稍后再试')void loadLyrics(s,request,gdTrack);
+          });
+        }
         emitPlaybackOptionsState();
         if(!resumed){recordCompanionPlay(s);maybeAutoCompanion(s,companionPick);}
         return true;
       }
       lastError=lastError||Error('没有找到可播放音源');
-    }catch(error){if(!isActive())return;if(isNotAllowed(error)||error.pausedAtStart){if(error.track)Object.assign(s,error.track);pendingPlaybackSelection=false;playbackWanted=false;playbackPhase='idle';resetLyrics(error.pausedAtStart?'已暂停':'请再次点击播放');updatePlayButton();paintTime();show(s);notifyPlaybackBlocked(error);return;}lastError=error;}
+    }catch(error){if(!isActive())return;if(isNotAllowed(error)||error.pausedAtStart){if(error.track)Object.assign(s,error.track);pendingPlaybackSelection=false;playbackWanted=false;playbackPhase='idle';updatePlayButton();paintTime();show(s);notifyPlaybackBlocked(error);return;}lastError=error;}
     if(!isActive())return;
     if(retryOnFailure&&!lastError?.gateway&&!(lastError?.retryAt>Date.now())&&lastError?.name!=='AbortError'){
       setStatus('暂未开始播放，正在重试当前歌曲…');
@@ -5033,7 +5060,7 @@ ${latest.slice(-1500)}
       runSearch();
     };
   }
-  function bind(el){bindReliableTap(el.querySelector('.selene-player-close'),()=>{setPublicVisible(false);menu();});el.querySelector('.gear').onclick=settingsDialog;syncSearchPlaceholder(el);bindSearchForm(el.querySelector('.selene-search-form'));el.querySelector('[data-video-stop]').onclick=bilibiliPlayer.close;el.querySelector('.actions').onclick=e=>{const a=e.target.dataset.a;if(a==='rec')recommendation(true);if(a==='fav-queue'){const favorites=settings.favorites||[],known=new Set(queue.map(x=>x.id));let added=0;for(const song of favorites)if(!known.has(song.id)){queue.push(strip(song));known.add(song.id);added++;}count();setStatus(added?`已将 ${added} 首收藏加入播放队列`:'收藏歌曲已在播放队列中');}if(a==='playlist')void promptPlaylistImport();if(a==='offline')showOfflineSongs();if(a==='charts')void showQQCharts();if(a==='history')showPlaybackHistory();};el.querySelector('.controls').onclick=e=>{const c=e.target.dataset.c;if(c==='play'){if(!playbackWanted||audio.paused&&playbackPhase!=='loading'){void resumeMainAudioFromMediaSession();}else{playbackWanted=false;++playRequest;pendingPlay?.cancelLookup?.();cancelPlaybackProbe?.();playbackPhase='idle';audio.pause();updatePlayButton();}}if(c==='mode'){settings.playMode={loop:'one',one:'shuffle',shuffle:'loop'}[settings.playMode]||'loop';updatePlayMode(true);save();}if(c==='prev'||c==='next')void switchMediaTrack(c==='next'?1:-1);if(c==='back'||c==='forward'){seekMediaTo(audio.currentTime+(c==='forward'?10:-10));paintTime();}};const progress=el.querySelector('.progress'),beginProgress=()=>{progress.classList.add('is-seeking');progressSeeking=true;pendingProgressValue=Number(progress.value)||0;},previewProgress=e=>{progressSeeking=true;pendingProgressValue=Math.max(0,Math.min(1000,Number(e.target.value)||0));progress.parentElement.style.setProperty('--range-fill',`${pendingProgressValue/10}%`);const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)el.querySelector('.time').textContent=`${clock(duration*pendingProgressValue/1000)} / ${clock(duration)}`;},commitProgress=()=>{progress.classList.remove('is-seeking');const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)audio.currentTime=duration*pendingProgressValue/1000;progressSeeking=false;updateMediaPosition(true);paintTime();},cancelProgress=()=>{progress.classList.remove('is-seeking');progressSeeking=false;paintTime();};progress.onpointerdown=beginProgress;progress.ontouchstart=beginProgress;progress.oninput=previewProgress;progress.onchange=commitProgress;progress.onpointerup=commitProgress;progress.ontouchend=commitProgress;progress.onpointercancel=cancelProgress;progress.ontouchcancel=cancelProgress;el.querySelector('.volume input').style.setProperty('--range-fill',`${settings.volume*100}%`);el.querySelector('.volume input').oninput=e=>{e.target.style.setProperty('--range-fill',`${e.target.value}%`);audio.volume=e.target.value/100;settings.volume=audio.volume;save();};let p;const head=el.querySelector('.selene-player-head');head.style.touchAction='none';head.onpointerdown=e=>{if(e.target.closest('button,.lyrics-tools')||(e.pointerType==='mouse'&&(e.button!==0||!e.isPrimary)))return;const rect=el.getBoundingClientRect();p={id:e.pointerId,x:e.clientX,y:e.clientY,l:rect.left,t:rect.top,mobile:isMobile()};head.setPointerCapture?.(e.pointerId);e.preventDefault();};head.onpointermove=e=>{if(!p||e.pointerId!==p.id||(e.pointerType==='mouse'&&(e.buttons&1)!==1))return;if(p.mobile){const width=ROOT.visualViewport?.width||ROOT.innerWidth,height=ROOT.visualViewport?.height||ROOT.innerHeight,left=Math.max(6,Math.min(width-el.offsetWidth-6,p.l+e.clientX-p.x)),top=Math.max(6,Math.min(height-el.offsetHeight-6,p.t+e.clientY-p.y));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');}else{el.style.right=`${Math.max(0,parseFloat(el.style.right)-e.clientX+p.x)}px`;el.style.bottom=`${Math.max(0,parseFloat(el.style.bottom)-e.clientY+p.y)}px`;p.x=e.clientX;p.y=e.clientY;}};const finish=()=>{if(!p)return;if(p.mobile){const rect=el.getBoundingClientRect();settings.mobilePosition={left:Math.round(rect.left),top:Math.round(rect.top/(ROOT.visualViewport?.height||ROOT.innerHeight)*100)};}else settings.position={right:parseFloat(el.style.right),bottom:parseFloat(el.style.bottom)};save();p=null;};head.onpointerup=finish;head.onpointercancel=finish;head.onlostpointercapture=finish;}
+  function bind(el){bindReliableTap(el.querySelector('.selene-player-close'),()=>{setPublicVisible(false);menu();});el.querySelector('.gear').onclick=settingsDialog;syncSearchPlaceholder(el);bindSearchForm(el.querySelector('.selene-search-form'));el.querySelector('[data-video-stop]').onclick=bilibiliPlayer.close;el.querySelector('.actions').onclick=e=>{const a=e.target.dataset.a;if(a==='rec')recommendation(true);if(a==='fav-queue'){const favorites=settings.favorites||[],known=new Set(queue.map(x=>x.id));let added=0;for(const song of favorites)if(!known.has(song.id)){queue.push(strip(song));known.add(song.id);added++;}count();setStatus(added?`已将 ${added} 首收藏加入播放队列`:'收藏歌曲已在播放队列中');}if(a==='playlist')void promptPlaylistImport();if(a==='offline')showOfflineSongs();if(a==='charts')void showQQCharts();if(a==='history')showPlaybackHistory();};el.querySelector('.controls').onclick=e=>{const c=e.target.dataset.c;if(c==='play'){if(!playbackWanted||audio.paused&&playbackPhase!=='loading'){void resumeMainAudioFromMediaSession();}else{pausePublicPlayback();}}if(c==='mode'){settings.playMode={loop:'one',one:'shuffle',shuffle:'loop'}[settings.playMode]||'loop';updatePlayMode(true);save();}if(c==='prev'||c==='next')void switchMediaTrack(c==='next'?1:-1);if(c==='back'||c==='forward'){seekMediaTo(audio.currentTime+(c==='forward'?10:-10));paintTime();}};const progress=el.querySelector('.progress'),beginProgress=()=>{progress.classList.add('is-seeking');progressSeeking=true;pendingProgressValue=Number(progress.value)||0;},previewProgress=e=>{progressSeeking=true;pendingProgressValue=Math.max(0,Math.min(1000,Number(e.target.value)||0));progress.parentElement.style.setProperty('--range-fill',`${pendingProgressValue/10}%`);const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)el.querySelector('.time').textContent=`${clock(duration*pendingProgressValue/1000)} / ${clock(duration)}`;},commitProgress=()=>{progress.classList.remove('is-seeking');const duration=Number(audio.duration);if(Number.isFinite(duration)&&duration>0)audio.currentTime=duration*pendingProgressValue/1000;progressSeeking=false;updateMediaPosition(true);paintTime();},cancelProgress=()=>{progress.classList.remove('is-seeking');progressSeeking=false;paintTime();};progress.onpointerdown=beginProgress;progress.ontouchstart=beginProgress;progress.oninput=previewProgress;progress.onchange=commitProgress;progress.onpointerup=commitProgress;progress.ontouchend=commitProgress;progress.onpointercancel=cancelProgress;progress.ontouchcancel=cancelProgress;el.querySelector('.volume input').style.setProperty('--range-fill',`${settings.volume*100}%`);el.querySelector('.volume input').oninput=e=>{e.target.style.setProperty('--range-fill',`${e.target.value}%`);audio.volume=e.target.value/100;settings.volume=audio.volume;save();};let p;const head=el.querySelector('.selene-player-head');head.style.touchAction='none';head.onpointerdown=e=>{if(e.target.closest('button,.lyrics-tools')||(e.pointerType==='mouse'&&(e.button!==0||!e.isPrimary)))return;const rect=el.getBoundingClientRect();p={id:e.pointerId,x:e.clientX,y:e.clientY,l:rect.left,t:rect.top,mobile:isMobile()};head.setPointerCapture?.(e.pointerId);e.preventDefault();};head.onpointermove=e=>{if(!p||e.pointerId!==p.id||(e.pointerType==='mouse'&&(e.buttons&1)!==1))return;if(p.mobile){const width=ROOT.visualViewport?.width||ROOT.innerWidth,height=ROOT.visualViewport?.height||ROOT.innerHeight,left=Math.max(6,Math.min(width-el.offsetWidth-6,p.l+e.clientX-p.x)),top=Math.max(6,Math.min(height-el.offsetHeight-6,p.t+e.clientY-p.y));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');}else{el.style.right=`${Math.max(0,parseFloat(el.style.right)-e.clientX+p.x)}px`;el.style.bottom=`${Math.max(0,parseFloat(el.style.bottom)-e.clientY+p.y)}px`;p.x=e.clientX;p.y=e.clientY;}};const finish=()=>{if(!p)return;if(p.mobile){const rect=el.getBoundingClientRect();settings.mobilePosition={left:Math.round(rect.left),top:Math.round(rect.top/(ROOT.visualViewport?.height||ROOT.innerHeight)*100)};}else settings.position={right:parseFloat(el.style.right),bottom:parseFloat(el.style.bottom)};save();p=null;};head.onpointerup=finish;head.onpointercancel=finish;head.onlostpointercapture=finish;}
   function ensureMenuStyle(){if(DOC.getElementById(`${ID}-menu-style`))return;DOC.head?.insertAdjacentHTML('beforeend',`<style id="${ID}-menu-style">#${ID}-menu{display:block!important;width:100%!important;min-width:0!important;padding:0!important;margin:0!important;color:inherit!important}#${ID}-menu>.selene-menu-item{box-sizing:border-box!important;display:flex!important;flex-flow:row nowrap!important;align-items:center!important;column-gap:10px!important;width:100%!important;min-width:0!important;padding:5px!important;color:inherit!important;cursor:pointer!important;white-space:nowrap!important;writing-mode:horizontal-tb!important}#${ID}-menu>.selene-menu-item>.extensionsMenuExtensionButton{display:flex!important;flex:0 0 20px!important;align-items:center!important;justify-content:center!important;width:20px!important;height:20px!important;padding:0!important;pointer-events:none!important}#${ID}-menu>.selene-menu-item>.selene-menu-label{display:block!important;min-width:0!important;padding:0!important;white-space:nowrap!important;writing-mode:horizontal-tb!important}#${ID}-menu>.selene-menu-item:hover{opacity:1!important}</style>`);}
   function styleMenuEntry(wrapper){
     const row=wrapper.firstElementChild,icon=row?.querySelector('.extensionsMenuExtensionButton'),label=row?.querySelector('.selene-menu-label');
@@ -10308,6 +10335,7 @@ ${latest.slice(-1500)}
     try{ROOT.dispatchEvent(new ROOT.CustomEvent('selene-music-lyrics-state',{detail:{...state,revision:lyricsRevision}}));}catch{}
   }
   function resetLyrics(message='暂无歌词'){
+    lyricJob?.cancelLookup?.();lyricJob=null;
     lyricTimeline=[];currentLyricWords='';lyricState=message;
     emitLyricsState();
   }
@@ -10358,6 +10386,7 @@ ${latest.slice(-1500)}
     if(!disposed){
       // Same cancellation path as the main play/pause control, including pending sources.
       playbackWanted=false;++playRequest;pendingPlay?.cancelLookup?.();cancelPlaybackProbe?.();playbackPhase='idle';audio.pause();updatePlayButton();
+      if(lyricJob)lyricJob.request=playRequest;
     }
     return getPlaybackState();
   }

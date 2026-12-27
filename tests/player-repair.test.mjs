@@ -4,10 +4,10 @@ import test from 'node:test';
 const source=readFileSync(new URL('../纯音乐播放器.js',import.meta.url),'utf8');
 function section(a,b){const start=source.indexOf(a),end=source.indexOf(b,start);assert.ok(start>=0&&end>start);return source.slice(start,end);}
 const matching=section('function normalizeSongText','function lastLyricTime');
-test('failed source resolution clears the priming media and loading state',()=>{
+test('failed source resolution clears priming media without stopping a pending lyric lookup',()=>{
   const player={paused:false,src:'silent-ten-hours',pause(){this.paused=true;},removeAttribute(){this.src='';},load(){}};
   const repair=new Function('audio',`let cancelPlaybackProbe=()=>{},audioPriming=true,pendingPlaybackSelection=true,playbackWanted=true,playbackPhase='loading',lyricState='加载歌词…';const resetLyrics=message=>{lyricState=message;},releaseOfflineObjectUrl=()=>{},updatePlayButton=()=>{},paintTime=()=>{},clearMediaPosition=()=>{};${section('function clearFailedPlayback','function recoverStuckPlayback')};return ()=>{clearFailedPlayback();return {audioPriming,pendingPlaybackSelection,playbackWanted,playbackPhase,lyricState};};`)(player);
-  const state=repair();assert.equal(player.src,'');assert.equal(player.paused,true);assert.equal(state.playbackPhase,'idle');assert.equal(state.audioPriming,false);assert.equal(state.playbackWanted,false);assert.equal(state.lyricState,'尚未开始播放');
+  const state=repair();assert.equal(player.src,'');assert.equal(player.paused,true);assert.equal(state.playbackPhase,'idle');assert.equal(state.audioPriming,false);assert.equal(state.playbackWanted,false);assert.equal(state.lyricState,'加载歌词…');
 });
 
 test('Legacy extra_data duration participates in strict version and lyric matching',()=>{
