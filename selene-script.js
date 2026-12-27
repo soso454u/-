@@ -8,8 +8,11 @@ const ROOT = (() => {
 
 const SCRIPT_ASSET_VERSION = '2.11.22';
 const entryUrl = new URL(import.meta.url);
+// 分支上的入口只负责选版本，播放器和皮肤从同一个发布标签加载。
+const assetBase = new URL('.', entryUrl);
+assetBase.pathname = assetBase.pathname.replace(/@main\/$/, `@v${SCRIPT_ASSET_VERSION}/`);
 const scriptAsset = file => {
-  const url = new URL(file, entryUrl);
+  const url = new URL(file, assetBase);
   url.searchParams.set('v', SCRIPT_ASSET_VERSION);
   return url;
 };

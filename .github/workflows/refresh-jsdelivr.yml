@@ -16,33 +16,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: 先刷新播放器，再刷新脚本入口
+      - name: 核对版本文件，刷新脚本入口
         shell: bash
         run: |
           fetch() {
             curl -fsSL --max-time 20 --retry 2 --retry-max-time 45 "$1" -o "$2"
           }
 
-          for file in 纯音乐播放器.js selene-script.js; do
-            path=$(jq -rn --arg file "$file" '$file | @uri')
-            asset="gh/$GITHUB_REPOSITORY@main/$path"
-            fetch "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/$path" expected.js
-            for attempt in 1 2 3 4; do
-              fetch "https://purge.jsdelivr.net/$asset" result.json
-              jq . result.json
-              sleep 5
-              fetch "https://cdn.jsdelivr.net/$asset" actual.js
-              if cmp -s expected.js actual.js; then
-                echo "$file 已与本次提交一致"
-                break
-              fi
-              if (( attempt == 4 )); then
-                echo "::error::$file 仍与提交不一致"
-                exit 1
-              fi
-              # 限流时按服务端的剩余秒数等待，其他情况给上游留出同步时间。
-              delay=$(jq -r '[.paths[].throttlingReset | numbers] | max // 70 | ceil + 5' result.json)
-              echo "::warning::$file 仍有缓存，等待 ${delay} 秒后重试"
-              sleep "$delay"
-            done
+          source="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA"
+          fetch "$source/manifest.json" manifest.json
+          version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' manifest.json)
+          fetch "$source/selene-script.js" expected.js
+          grep -Fq "const SCRIPT_ASSET_VERSION = '$version';" expected.js
+          player=$(jq -rn '"纯音乐播放器.js" | @uri')
+          fetch "$source/$player" player.js
+          fetch "https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@v$version/$player?v=$version" tagged.js
+          cmp player.js tagged.js
+          echo "播放器 v$version 已与本次提交一致"
+
+          # 旧版入口仍会请求 main 下的播放器，兼顾这些用户。
+          fetch "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@main/$player" legacy.json || echo "::warning::旧版主文件刷新失败"
+          asset="gh/$GITHUB_REPOSITORY@main/selene-script.js"
+          for attempt in 1 2 3 4; do
+            fetch "https://purge.jsdelivr.net/$asset" result.json
+            jq . result.json
+            sleep 5
+            fetch "https://cdn.jsdelivr.net/$asset" actual.js
+            if cmp -s expected.js actual.js; then
+              echo "脚本入口已与本次提交一致"
+              exit 0
+            fi
+            if (( attempt == 4 )); then
+              echo "::error::脚本入口仍与提交不一致"
+              exit 1
+            fi
+            delay=$(jq -r '[.paths[].throttlingReset | numbers] | max // 70 | ceil + 5' result.json)
+            echo "::warning::入口仍有缓存，等待 ${delay} 秒后重试"
+            sleep "$delay"
           done
