@@ -1,0 +1,42 @@
+name: 刷新 Selene 脚本缓存
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: selene-jsdelivr-main
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: 先刷新播放器，再刷新脚本入口
+        shell: bash
+        run: |
+          fetch() {
+            curl -fsSL --max-time 20 --retry 2 --retry-max-time 45 "$1" -o "$2"
+          }
+
+          for file in 纯音乐播放器.js selene-script.js; do
+            path=$(jq -rn --arg file "$file" '$file | @uri')
+            asset="gh/$GITHUB_REPOSITORY@main/$path"
+            fetch "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/$path" expected.js
+            for delay in 0 30 60; do
+              sleep "$delay"
+              fetch "https://purge.jsdelivr.net/$asset" result.json
+              cat result.json
+              fetch "https://cdn.jsdelivr.net/$asset" actual.js
+              if cmp -s expected.js actual.js; then
+                echo "$file 已与本次提交一致"
+                break
+              fi
+              echo "::warning::$file 仍有缓存"
+            done
+            cmp expected.js actual.js
+          done
