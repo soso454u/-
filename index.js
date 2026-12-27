@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.11.18';
+const PLAYER_MODULE_VERSION = '2.11.19';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.11.19', '支持批量导入本地音频，自定义推荐格式并兼容原标签，优化 XQ 和 XW 起播。'],
   ['2.11.18', '自动选源参考取址和起播表现，流光唱片点歌返回播放页，点唱片看歌词。'],
-  ['2.11.17', '移除 SY，封面独立加载，优先音源繁忙时更快换源。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -223,7 +223,7 @@ function mountPanel() {
               </section>
               <section>
                 <h4>收藏、导入和批量管理</h4>
-                <p>点歌曲旁的爱心后，在「喜欢」里查看收藏。「歌单」可以新建列表、导入 MP3 音频直链，以及导入N、Q 和 K的分享歌单。打开自建歌单后点「批量管理」，勾选歌曲即可播放、入队、移出或加入其他歌单。</p>
+                <p>点歌曲旁的爱心后，在「喜欢」里查看收藏。「歌单」可以新建列表、批量导入本地音频或添加 MP3 直链，以及导入N、Q 和 K的分享歌单。打开自建歌单后点「批量管理」，勾选歌曲即可播放、入队、移出或加入其他歌单。</p>
               </section>
               <section>
                 <h4>队列、最近播放和离线缓存</h4>
@@ -235,7 +235,7 @@ function mountPanel() {
               </section>
               <section>
                 <h4>本层推荐与世界书歌单</h4>
-                <p>「更多功能 → 本层推荐」从当前楼层的 AI 回复中读取歌曲推荐，有对应标签时才会搜索。「读取推荐」读取世界书里的作者推荐歌单。用暗夜杂志时，也可以在「队列」页直接查看本层配乐和世界书推荐。</p>
+                <p>「更多功能 → 本层推荐」从当前楼层的 AI 回复中读取歌曲推荐，可在「设置 → 歌曲推荐 → 推荐格式」自定义格式，原有标签仍可使用。「读取推荐」读取世界书里的作者推荐歌单。用暗夜杂志时，也可以在「队列」页直接查看本层配乐和世界书推荐。</p>
               </section>
               <section>
                 <h4>角色陪听与模型连接</h4>

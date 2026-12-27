@@ -152,3 +152,19 @@ test('avoidance uses only recent chat song metadata and respects disabled dedupe
   assert.equal(h.api.readRecommendationMode({recommendationMode:'strict',skipDuplicateRecommendations:false}),'strict');
   h.api.cleanupContextEvents();
 });
+
+test('custom delimiters drive prompt and parser, including legacy replies and incomplete tails',()=>{
+  const h=harness({enabled:true});
+  h.settings.recommendFormat='[点歌] {artist} | {title} [/点歌]';
+  h.start();
+  assert.ok(h.calls.at(-1)[1].endsWith('[点歌] 歌手名 | 歌曲名 [/点歌]'));
+  h.reply(song()+'\n[点歌] Artist | Another [/点歌]');
+  assert.equal(h.searches[0][0],'Another Artist');
+  assert.equal(h.api.parse('[点歌] Artist | Another [/点歌]\n'+song(),true).title,'Dreams');
+  assert.equal(h.api.parse(song()+'\n[点歌] unfinished',true).title,'Dreams');
+  h.settings.recommendFormat='🎧 {title} / {artist}\n推荐语：{reason}';
+  assert.deepEqual(h.api.parse('🎧 Test / Tester\r\n推荐语：适合此刻',true),{title:'Test',artist:'Tester',reason:'适合此刻'});
+  h.settings.recommendFormat='{title}{title}';
+  assert.equal(h.api.parse(song(),true).title,'Dreams');
+  h.api.cleanupContextEvents();
+});

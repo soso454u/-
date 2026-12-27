@@ -116,3 +116,19 @@ test('an old offline cache cannot override a newly attached manual source', asyn
   const playOffline = offlinePlayer({ song: { customAudio: 'https://cdn.test/old.mp3' }, blob: { size: 9000 } }, () => assert.fail('stale cache must not play'));
   assert.equal(await playOffline({ customAudio: 'https://cdn.test/new.mp3' }), null);
 });
+
+test('local files retain independent offline identities and no file URL is saved',async()=>{
+  const local=new Function(audioHelpers+';return localAudioSong;')();
+  const key=new Function('normalizeSongText',section('function offlineKey','function openOfflineDb')+'return offlineKey;')(normalizeSongText);
+  const file={name:'Artist - Song.flac',size:123456,type:'audio/flac',lastModified:123};
+  const song=local(file);
+  assert.equal(song.artist,'Artist');assert.equal(song.title,'Song');
+  assert.notEqual(key(song),key({...song,source:'A'}));
+  assert.notEqual(key(song),key(local({...file,size:22})));
+  assert.throws(()=>local({...file,size:0}));
+  const play=offlinePlayer({song,blob:{size:123456}},async url=>assert.equal(url,'blob:cached'));
+  const saved=strip(await play(song));
+  assert.equal(saved.source,'local');assert.equal(key(saved),key(song));
+  assert.equal(saved.audio,'');assert.equal(saved.customAudio,'');
+  assert.equal(await offlinePlayer(null,()=>assert.fail())(song),null);
+});

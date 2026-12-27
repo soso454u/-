@@ -421,3 +421,19 @@ test('AUTO sends only recent playback outcomes to compatible gateways and keeps 
   await play(song,'auto',()=>true);
   assert.ok(requests.every((row,i)=>i===2||!row.playbackHints));
 });
+
+test('XQ and XW default to standard, honor quality overrides and keep QQ MID separate from numeric IDs',async()=>{
+  const seen=[];
+  const api=harness(async(_,init)=>{seen.push(JSON.parse(init.body));return resolved('XQ');},{...session,sources:[{code:'XQ',platform:'tx'}]});
+  const track={...song,source:'XQ',songmid:'000123456789AB',gatewayId:'17'};
+  const resolve=new Function('gatewayRequest','managedTrack',`
+    const SOURCE_CODES=['XQ','XW'],sourceRates=new Map(SOURCE_CODES.map(c=>[c,['lossless','high','standard']]));
+    const connection={},playbackQualityChoice=()=>'',sourceQualityPreference=c=>c==='XW'?'high':'',channelCode=()=>true;
+    ${section('async function resolveManaged','async function playManaged')}
+    return resolveManaged;
+  `)(async(_,body)=>{seen.push(body);return {source:'XQ',quality:'standard',url:'https://cdn.test/a'}},s=>s);
+  await api.resolveManaged(track,'auto',[]);
+  assert.equal(seen[0].song.id,track.songmid);
+  await resolve(track,'auto',[]);
+  assert.deepEqual(seen[1].qualities,{XQ:'standard',XW:'high'});
+});
