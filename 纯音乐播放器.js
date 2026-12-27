@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.13';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.14';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -1758,7 +1758,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const duration=songDuration(s);if(duration>0&&duration<86400)data.duration=duration;
     // Translate saved identities only when sending a request. Local playlist keys stay unchanged.
     const extended=connection?.sources?.some(p=>p.platform);
-    const legacy=s.source==='netease'?'A':s.source==='joox'?'B':extended?({tencent:'TX','xhs-netease':'XW','xhs-qq':'XQ','lx-tencent':'SQ'})[s.source]:'';
+    const legacy=s.source==='netease'?'A':s.source==='joox'?'B':extended?({tencent:'TX',kugou:'VK','xhs-netease':'XW','xhs-qq':'XQ','lx-tencent':'SQ'})[s.source]:'';
     const source=legacy||s.source;
     if(channelCode(source)){
       data.source=source;
@@ -1848,51 +1848,47 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
 
   let resultCoverObserver=null,displayedSongRows=null;
-  function hydrateResultCovers(rows){
-    if(disposed||results!==rows)return;
+  function hydrateResultCovers(rows,saved=false){
+    const visibleList=()=>!disposed&&displayedSongRows===rows&&(saved||results===rows);
+    if(!visibleList())return;
     const box=DOC.querySelector(`#${ID} .list`);
     if(!box)return;
     resultCoverObserver?.disconnect();
-    const images=box.querySelectorAll('img[data-result-cover]:not([src])');
-    const queued=new Set();
-    let loading=null;
+    const images=box.querySelectorAll('.row[data-i]>img:not([src]),.row[data-song-index]>img:not([src])');
+    const queued=new Set(),loading=new Set();
     const load=async img=>{
-      if(disposed||results!==rows||!img.isConnected||img.hasAttribute('src'))return;
-      const song=rows[Number(img.parentElement.dataset.i)];
-      if(!song||isVideoEntry(song))return;
+      if(!img.isConnected||img.hasAttribute('src'))return;
+      const {songIndex,i}=img.parentElement.dataset,index=Number(songIndex??i),song=rows[index];
+      if(!song||song.source==='direct'||isVideoEntry(song))return;
       const {source,mediaId}=song;
-      const isActive=()=>!disposed&&results===rows&&img.isConnected&&!img.hasAttribute('src')&&song.source===source&&song.mediaId===mediaId;
-      try{
-        const cover=song.cover||await resolveCover({...song},[],isActive);
-        if(!isActive()||!cover)return;
-        shareLibraryCover(song,song.cover||cover);
-        img.src=song.cover;
-        observer?.unobserve(img);
-        syncResultCover(song);
-      }catch(error){console.warn('[音乐播放器] 候选列表封面加载失败',error);}
+      const isActive=()=>visibleList()&&resultCoverObserver===observer&&img.isConnected&&!img.hasAttribute('src')&&rows[index]===song&&song.source===source&&song.mediaId===mediaId;
+      const cover=song.cover||await resolveCover({...song},[],isActive);
+      if(!isActive()||!cover)return;
+      shareLibraryCover(song,song.cover||cover);
+      setArtworkSource(img,song.cover);
+      observer?.unobserve(img);
+      if(!saved)syncResultCover(song);
     };
-    const drain=async()=>{
-      if(loading)return;
-      while(queued.size&&!disposed&&results===rows){
+    const drain=()=>{
+      while(queued.size&&loading.size<3&&visibleList()&&resultCoverObserver===observer){
         const img=queued.values().next().value;
         queued.delete(img);
-        loading=img;
-        try{await load(img);}
-        finally{loading=null;}
+        loading.add(img);
+        load(img).catch(()=>{}).finally(()=>{loading.delete(img);drain();});
       }
     };
     const observer=ROOT.IntersectionObserver?new ROOT.IntersectionObserver(entries=>{
       for(const {target,isIntersecting} of entries){
         if(!isIntersecting){queued.delete(target);continue;}
         if(!target.isConnected||target.hasAttribute('src'))observer.unobserve(target);
-        else if(target!==loading)queued.add(target);
+        else if(!loading.has(target))queued.add(target);
       }
-      void drain();
-    },{root:box}):null;
+      drain();
+    },{root:box,rootMargin:'0px 0px 72px'}):null;
     resultCoverObserver=observer;
     if(observer){images.forEach(img=>observer.observe(img));return;}
-    Array.from(images).slice(0,4).forEach(img=>queued.add(img));
-    return drain();
+    Array.from(images).slice(0,8).forEach(img=>queued.add(img));
+    drain();
   }
   function syncResultCover(song){
     DOC.querySelectorAll(`#${ID} img[data-result-cover]:not([src])`).forEach(img=>{
@@ -2076,7 +2072,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       else if(kind==='fav')playPlaylistAt(rows,i);
       else{if(kind==='queue')queueIndex=i;playListEntry(s);}
     };
-    if(hydrateCovers){if(kind==='results')ROOT.setTimeout(()=>hydrateResultCovers(rows),0);else if(kind==='fav'||kind==='queue')ROOT.setTimeout(()=>hydrateSavedCovers(rows,heading,kind),0);}
+    if(saved||hydrateCovers&&kind==='results')hydrateResultCovers(rows,saved);
     syncStorybookBanner?.(DOC.getElementById(ID));
   }
   function showPlaybackHistory(){
@@ -2600,14 +2596,19 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const selection=playbackSources.get(song);
     return selection?.source===source?selection.quality:'';
   }
+  const pendingCovers=new Map();
   async function managedCover(s,isActive){
     if(!connection||!isActive()||s.source==='direct')return '';
     try{
       const startup=pendingPlay;
       if(startup?.promise&&pendingPlaybackSelection)await startup.promise.catch(()=>{});
       if(!isActive())return '';
-      const data=await gatewayRequest('cover',{source:'AUTO',song:managedTrack(s)});
-      return data?.url||'';
+      const song=managedTrack(s),key=JSON.stringify([connection.base,connection.public,song]);
+      if(!pendingCovers.has(key)){
+        const request=gatewayRequest('cover',{source:'AUTO',song}).then(data=>data?.url||'').finally(()=>pendingCovers.delete(key));
+        pendingCovers.set(key,request);
+      }
+      return await pendingCovers.get(key);
     }catch{return '';}
   }
   function primeAudioFromGesture(){
@@ -2814,9 +2815,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   async function resolveCover(s,excluded=[],isActive=()=>true){
     if(isVideoEntry(s))return '';
     const blocked=new Set(excluded.filter(Boolean).map(value=>String(value).replace(/#.*$/,''))),usable=async url=>url&&!blocked.has(String(url).replace(/#.*$/,''))&&await imageLoads(url);
-    if(await usable(s.cover))return s.cover;
+    if(s.cover&&await usable(s.cover))return s.cover;
     const cover=await managedCover(s,isActive);
-    return await usable(cover)?cover:'';
+    return isActive()&&await usable(cover)?cover:'';
   }
   async function applyCurrentCover(s,request,fallbackCover=''){
     reuseLibraryCovers([s]);
@@ -2826,7 +2827,6 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!active()||!cover||s.cover&&s.cover!==cover)return;
     shareLibraryCover(s,cover);syncResultCover(s);show(s);
   }
-  async function hydrateSavedCovers(rows,heading='',kind='fav'){if(!Array.isArray(rows)||rows._coverHydrating)return;reuseLibraryCovers(rows);rows._coverHydrating=true;try{for(const song of rows.slice(0,12)){if(song.source==='direct'||isVideoEntry(song)||song.cover)continue;const source=song.source,id=song.mediaId,cover=await resolveCover({...song});if(song.source===source&&song.mediaId===id&&!song.cover)shareLibraryCover(song,cover);}if(kind==='fav')save();}finally{rows._coverHydrating=false;}if(kind==='fav')render(rows,heading,kind,false);}
   async function loadLyrics(s,request,gdTrack){
     const source=s.source,id=s.mediaId;
     const isActive=()=>!disposed&&request===playRequest&&current===s&&s.source===source&&s.mediaId===id;if(!isActive())return;
@@ -2851,7 +2851,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const rates=sourceRates.get(code)||[];
       if(rates.length<2)continue;
       const preference=(code===source&&retryQuality)||playbackQualityChoice(s,code)||sourceQualityPreference(code);
-      const best=['hi_res','999','flac24bit','740','lossless','flac','SQ','highest','high','320','320k','HQ','higher','192','standard','medium','128','128k','PQ','low'].find(q=>rates.includes(q));
+      const best=['hi_res','hires','999','flac24bit','740','lossless','flac','SQ','highest','high','320','320k','HQ','higher','192','standard','medium','128','128k','PQ','low'].find(q=>rates.includes(q));
       const requested=rates.includes(preference)?preference:best;
       if(requested)qualities[code]=requested;
     }
@@ -3172,6 +3172,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     toast(added?'success':'info',message);
   }
   function showPlaylists(){
+    resultCoverObserver?.disconnect();displayedSongRows=null;
     syncLibraryNavigation('my-playlists');
     const box=DOC.querySelector(`#${ID} .list`);if(!box)return;settings.playlists=settings.playlists||[];const lists=settings.playlists;box.hidden=false;
     const showArtwork=LIBRARY_SHELL_SKINS.includes(settings.skin);
@@ -3210,6 +3211,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         setArtworkSource(heading.querySelector('.selene-playlist-detail-cover'),cover);
       }
     }
+    hydrateResultCovers(songs,true);
     syncBatchCount();
     box.onclick=async e=>{
       if(e.target.closest('[data-import-audio]')){void promptAudioImport(playlist);return;}
@@ -3429,7 +3431,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       const freshNameCounts=new Map(),manualNames=new Map();
       for(const song of fresh){const key=nameKey(song);freshNameCounts.set(key,(freshNameCounts.get(key)||0)+1);}
       for(const song of manualSongs){const key=nameKey(song);manualNames.set(key,manualNames.has(key)?'':song.customAudio);}
-      playlist.songs=fresh.map(song=>({...song,customAudio:manualSources.get(trackKey(song))||(freshNameCounts.get(nameKey(song))===1?manualNames.get(nameKey(song)):'')||''}));playlist.importSource=source;playlist.importSourceId=id;playlist.importUrl=u.href;playlist.importShareUrl=sharedUrl;playlist.updatedAt=Date.now();playlist.importVersion=2;
+      const previousCovers=new Map(previous.filter(s=>s.cover).map(s=>[songArtworkKey(s),s.cover]));
+      playlist.songs=fresh.map(song=>({...song,cover:song.cover||previousCovers.get(songArtworkKey(song))||'',customAudio:manualSources.get(trackKey(song))||(freshNameCounts.get(nameKey(song))===1?manualNames.get(nameKey(song)):'')||''}));playlist.importSource=source;playlist.importSourceId=id;playlist.importUrl=u.href;playlist.importShareUrl=sharedUrl;playlist.updatedAt=Date.now();playlist.importVersion=2;
       save();showPlaylists();const details=created?`导入 ${fresh.length} 首`:`同步 ${fresh.length} 首${added?`，新增 ${added} 首`:''}${removed?`，清理旧版 ${removed} 首`:''}${duplicates?`，合并 ${duplicates} 个重复歌单`:''}`,message=`${created?'已创建':'已刷新'}“${playlist.name}”，${details}`;setStatus(message);toast('success',message);
     }catch(error){setStatus(error.message);toast('error',error.message);}
   }
@@ -8458,7 +8461,7 @@ ${latest.slice(-1500)}
     return play(song);
   }
   function qualityLabel(q){
-    const labels={standard:'标准音质',high:'高音质',lossless:'无损',hi_res:'录音室',highest:'极高',higher:'较高',medium:'标准',low:'低音质',auto:'自动',
+    const labels={standard:'标准音质',high:'高音质',lossless:'无损',hi_res:'录音室',hires:'Hi-Res',highest:'极高',higher:'较高',medium:'标准',low:'低音质',auto:'自动',
       '999':'24 位无损','740':'16 位无损',flac:'无损',flac24bit:'24 位无损'};
     return Object.hasOwn(labels,q)?labels[q]:/^\d+k?$/.test(q)?q.replace(/k$/,'')+' kbps':q;
   }

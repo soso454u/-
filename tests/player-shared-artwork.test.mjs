@@ -11,21 +11,27 @@ function harness(songs,resolve=async()=> 'https://cover.test/resolved.jpg'){
     let queue=[],queueIndex=-1,current=null,results=[],displayedSongRows=null,disposed=false,playRequest=1;
     const save=()=>writes.push(settings.playlists[0].songs.map(song=>song.cover)),scheduleMusicLibraryState=scope=>notifications.push(scope);
     const count=()=>{},playListEntry=song=>{current=song;},isVideoEntry=()=>false;
-    const DOC={querySelectorAll:()=>images},setArtworkSource=(img,cover)=>{img.src=cover;};
+    let notify;
+    const ROOT={IntersectionObserver:class{constructor(fn){notify=fn;}observe(){}unobserve(){}disconnect(){}}};
+    const DOC={querySelector:()=>({querySelectorAll:()=>images}),querySelectorAll:()=>images},setArtworkSource=(img,cover)=>{img.src=cover;};
     const resolveCover=async(...args)=>{requests.push(args);return resolve(...args);};
+    let resultCoverObserver=null;
+    ${section('  function hydrateResultCovers','  function syncResultCover')}
     const syncResultCover=()=>{},show=song=>{current=song;},render=()=>{};
     ${section('const playlistPlaybackOrigins=', 'function bindDesktopLyrics')}
     ${section('  // Cover metadata can be shared;', '  function render(')}
     ${section('async function applyCurrentCover', 'async function loadLyrics')}
-    return {play:()=>{playPlaylistAt(playlistRows);displayedSongRows=queue;images.splice(0,images.length,...queue.map((song,i)=>({parentElement:{dataset:{i:String(i)}},src:song.cover,getAttribute(){return this.src||null;}})));},
-      reuseLibraryCovers,shareLibraryCover,apply:cover=>applyCurrentCover(current,playRequest,cover),hydrate:rows=>hydrateSavedCovers(rows,'','queue'),
+    return {play:()=>{playPlaylistAt(playlistRows);displayedSongRows=queue;images.splice(0,images.length,...queue.map((song,i)=>({isConnected:true,hasAttribute(){return !!this.src;},parentElement:{dataset:{i:String(i)}},src:song.cover,getAttribute(){return this.src||null;}})));},
+      reuseLibraryCovers,shareLibraryCover,apply:cover=>applyCurrentCover(current,playRequest,cover),hydrate:(rows,indices=[0])=>{displayedSongRows=rows;hydrateResultCovers(rows,true);
+        notify(indices.map(i=>({target:images[i],isIntersecting:true})));return new Promise(r=>setImmediate(r));},
+      scroll:(i,isIntersecting)=>notify([{target:images[i],isIntersecting}]),
       queue:()=>queue,current:()=>current,stale:()=>{playRequest++;},dispose:()=>{disposed=true;playRequest++;},
     };
   `)(settings,resolve,requests,images,writes,notifications);
   return {...api,settings,requests,images,writes,notifications};
 }
 
-test('all playlist and restored queue rows reuse known artwork, including rows beyond the hydration limit',async()=>{
+test('all playlist and restored queue rows reuse known artwork without another lookup',async()=>{
   const songs=Array.from({length:150},(_,i)=>track(String(i),`https://cover.test/${i}.jpg`)),api=harness(songs);
   api.play();assert.notEqual(api.queue()[0],songs[0]);assert.deepEqual(api.queue().map(x=>x.cover),songs.map(x=>x.cover));
   const restored=songs.map(({cover,...song})=>song);assert.equal(api.reuseLibraryCovers(restored),true);
@@ -78,4 +84,22 @@ test('audio fallback never overwrites original artwork and album ID takes priori
   const blank={...track('two'),coverId:'22'},next=harness([blank]);
   next.play();await next.apply('https://cover.test/other.jpg');
   assert.equal(blank.cover,'https://cover.test/resolved.jpg');
+});
+
+test('long queues load visible covers past row 12, skip scrolled-away rows and display out of order',async()=>{
+  const pending=[],api=harness(Array.from({length:189},(_,i)=>track(String(i))),song=>new Promise(resolve=>pending.push({song,resolve})));
+  api.play();
+  await api.hydrate(api.queue(),[51,52,53,54]);
+  assert.deepEqual(pending.map(x=>x.song.mediaId),['51','52','53']);
+  api.scroll(54,false);
+  api.scroll(88,true);
+  pending[1].resolve('https://cover.test/52.jpg');
+  await new Promise(r=>setImmediate(r));
+  assert.equal(api.images[52].src,'https://cover.test/52.jpg');
+  assert.equal(api.images[51].src,'');
+  assert.equal(pending[3].song.mediaId,'88');
+  api.dispose();
+  pending[0].resolve('https://cover.test/stale.jpg');
+  await new Promise(r=>setImmediate(r));
+  assert.equal(api.images[51].src,'');
 });

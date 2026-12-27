@@ -11,6 +11,7 @@ function harness(playlists=[],rows=[{id:'8',title:'Song',artist:'Artist'}]){
     const gatewayRequest=async(op,b)=>{requests.push(b);return rows;};
     const context=()=>null,setStatus=()=>{},toast=()=>{},save=()=>{},showPlaylists=()=>{},console={warn(){}};
     const getSongTitle=s=>s.name||s.title||'',getSongArtist=s=>s.artist,getSongAlbum=()=>'',songDuration=()=>0,getResponseUrl=()=>'',strip=s=>({...s}),offlineKey=s=>s.title+'::'+s.artist,lyricVersion=()=>'';
+    ${section('  function songArtworkKey','  function reuseLibraryCovers')}
     ${section('  function playlistInputUrl','  let activeCompanionWorldText=')}
     ${section('  function renamePlaylist','  function queuePlaylistSongs')}
     return {importPlaylist,renamePlaylist,qqPlaylistTitle,neteasePlaylistTitle,neteasePlaylistTitleFromShare};
@@ -23,6 +24,9 @@ test('playlist refresh retains a custom name and sends only the ID and platform'
   const api=harness([list]);await api.importPlaylist('https://music.163.com/playlist?id=123');
   assert.deepEqual(api.requests,[{platform:'N',id:'123'}]);
   assert.equal(list.name,'My list');assert.equal(list.songs.length,1);
+  list.songs[0].cover='https://cover.test/8.jpg';
+  await api.importPlaylist('https://music.163.com/playlist?id=123');
+  assert.equal(list.songs[0].cover,'https://cover.test/8.jpg');
 });
 
 test('quoted share names avoid metadata requests, strip platform suffixes and preserve custom names',async()=>{

@@ -129,7 +129,7 @@ test('post-start recovery is bounded to one source-resolution pass per user sele
   recover(Error('卡住'),'one');recover(Error('再次卡住'),'two');recover(Error('旧事件'),'one');assert.equal(resolutions,1);assert.equal(pauses,1);
 });
 
-test('visible result artwork loads one row at a time and ignores a track that switched source',async()=>{
+test('visible result artwork loads in parallel and ignores a track that switched source',async()=>{
   const rows=Array.from({length:6},(_,i)=>({...jay,source:'A',mediaId:`N-${i}`,cover:''}));
   const images=rows.map((_,i)=>({isConnected:true,parentElement:{dataset:{i}},hasAttribute(){return !!this.src;},getAttribute(){return this.src||null;}}));
   const observed=[],pending=[];
@@ -141,12 +141,12 @@ test('visible result artwork loads one row at a time and ignores a track that sw
     disconnect(){}
   }
   const box={querySelectorAll:()=>images};
-  const art=new Function('rows','resolveCover','ROOT','DOC',`let results=rows,disposed=false,current=null;const settings={favorites:[],playlists:[]},queue=[],playlistPlaybackOrigins=new WeakMap(),scheduleMusicLibraryState=()=>{},save=()=>{},setArtworkSource=(img,cover)=>{img.src=cover;};const ID='test',isVideoEntry=()=>false;${section('let resultCoverObserver=null','function render(')};return {hydrateResultCovers,syncResultCover};`)(rows,song=>new Promise(resolve=>pending.push({song,resolve})),{IntersectionObserver:Observer},{querySelector:()=>box,querySelectorAll:()=>images.filter(img=>!img.src)});
+  const art=new Function('rows','resolveCover','ROOT','DOC',`let results=rows,disposed=false,current=null;const settings={favorites:[],playlists:[]},queue=[],playlistPlaybackOrigins=new WeakMap(),scheduleMusicLibraryState=()=>{},save=()=>{},setArtworkSource=(img,cover)=>{img.src=cover;};const ID='test',isVideoEntry=()=>false;${section('let resultCoverObserver=null','function render(')};displayedSongRows=rows;return {hydrateResultCovers,syncResultCover};`)(rows,song=>new Promise(resolve=>pending.push({song,resolve})),{IntersectionObserver:Observer},{querySelector:()=>box,querySelectorAll:()=>images.filter(img=>!img.src)});
   art.hydrateResultCovers(rows);
   assert.equal(observed.length,6);
   assert.equal(pending.length,0);
   notify([{target:images[4],isIntersecting:true},{target:images[5],isIntersecting:true}]);
-  assert.deepEqual(pending.map(x=>x.song.mediaId),['N-4']);
+  assert.deepEqual(pending.map(x=>x.song.mediaId),['N-4','N-5']);
   pending[0].resolve('https://art.test/4.jpg');
   await flush();
   assert.deepEqual(pending.map(x=>x.song.mediaId),['N-4','N-5']);
