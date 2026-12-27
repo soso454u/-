@@ -6,7 +6,7 @@ const ROOT = (() => {
   return root;
 })();
 
-const SCRIPT_ASSET_VERSION = '2.11.11';
+const SCRIPT_ASSET_VERSION = '2.11.12';
 const entryUrl = new URL(import.meta.url);
 const scriptAsset = file => {
   const url = new URL(file, entryUrl);

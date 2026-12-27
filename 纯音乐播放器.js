@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.11';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.12';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -1627,11 +1627,36 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     return Math.min(149000,ms+3000);
   }
+  let installing=null,installation=null;
+  function installationFor(base){
+    if(installation?.base===base)return installation;
+    try{
+      const saved=JSON.parse(ROOT.localStorage.getItem('selene-install-v1:'+base));
+      if(/^[A-F0-9]{16}$/.test(saved?.id)&&/^[a-zA-Z0-9_-]{43}$/.test(saved?.credential)){
+        installation={base,id:saved.id,credential:saved.credential};
+        return installation;
+      }
+    }catch{}
+  }
+  async function playbackCredential(base,session){
+    const saved=installationFor(base);
+    if(saved)return saved.credential;
+    if(!installing){
+      installing=gatewayRequest('install',{},session).then(data=>{
+        if(!/^[A-F0-9]{16}$/.test(data?.id)||!/^[a-zA-Z0-9_-]{43}$/.test(data?.credential))throw gatewayError('播放识别码领取失败');
+        installation={base,id:data.id,credential:data.credential};
+        try{ROOT.localStorage.setItem('selene-install-v1:'+base,JSON.stringify(installation));}catch{}
+        return installation;
+      }).finally(()=>{installing=null;});
+    }
+    const result=await installing;
+    if(result.base!==base)throw gatewayError('网关已切换，请重试');
+    return result.credential;
+  }
   async function gatewayRequest(action,body,session=connection,owner=null){
     if(!session)throw gatewayError('请先在设置中激活音乐网关');
     const base=gatewayOrigin(session.base);
     const headers={'Content-Type':'application/json'};
-    if(session.public&&action==='playlist')throw gatewayError('公共渠道暂不支持外部歌单链接，请使用本地歌单');
     if(!session.public&&action!=='activate')headers.Authorization='Bearer '+session.credential;
     const controller=new ROOT.AbortController(),cancel=()=>controller.abort();
     if(owner)owner.cancelLookup=cancel;
@@ -1642,7 +1667,21 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(owner.cancelLookup===cancel&&!controller.signal.aborted)setStatus(body.exclude?.length?'正在从其他音源寻找同一版本…':'该渠道响应较慢，正在解析…',true);
     },5000):0;
     try{
-      const response=await ROOT.fetch(base+(session.public?'/public/v1/':'/v1/')+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      const identify=session.public&&action==='resolve';
+      const send=()=>ROOT.fetch(base+(session.public?'/public/v1/':'/v1/')+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      if(identify&&['optional','auto','approval'].includes(session.installationMode)){
+        headers.Authorization='Selene '+await playbackCredential(base,session);
+      }
+      let response=await send();
+      // A first play may race the background catalog request.
+      if(identify&&response.status===401&&!headers.Authorization){
+        const error=await response.clone().json().catch(()=>({}));
+        if(error.error==='INSTALL_REQUIRED'){
+          headers.Authorization='Selene '+await playbackCredential(base,session);
+          session.installationMode='auto';
+          response=await send();
+        }
+      }
       if(response.status===429){
         const seconds=Number(response.headers?.get('Retry-After'));
         const error=gatewayError(action==='activate'?'激活请求频繁，请稍后再试':'音源限制了请求，请稍后重试');
@@ -1656,7 +1695,22 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(!response.ok){
         let reason;
         try{reason=(await response.json()).error;}catch{}
+        if(action==='playlist'){
+          const hints={
+            PLAYLIST_DISABLED:'歌单服务尚未配置，请联系管理员',
+            PLAYLIST_EMPTY:'没有读到歌曲，请确认歌单已公开且非空',
+            NO_MATCH:'找不到该歌单，请确认链接有效且歌单已公开',
+            INVALID_INPUT:'未识别到歌单 ID，请复制完整歌单链接',
+            NOT_FOUND:'此网关尚未开放歌单导入',
+            TIMEOUT:'读取歌单超时，请稍后重试',
+          };
+          throw gatewayError(Object.hasOwn(hints,reason)?hints[reason]:'歌单服务暂时不可用，请稍后重试');
+        }
         const messages={
+          INSTALL_REQUIRED:'请更新 Selene 播放器后重试',
+          INSTALL_INVALID:'播放凭证无效，请联系管理员',
+          INSTALL_PENDING:'播放识别码 '+(installation?.id||'')+' 等待管理员批准',
+          INSTALL_DISABLED:'播放识别码 '+(installation?.id||'')+' 已停用，请联系管理员',
           NO_MATCH:body.source&&body.source!=='AUTO'?body.source+' 未找到同一版本，已锁定当前渠道':'暂未找到这首歌的可播放版本',
           VERSION_MISMATCH:'详情与原曲版本或时长不符，请用自动回退或重新搜索',
           DURATION_UNKNOWN:'缺少时长，无法确认是否为同一版本',
@@ -3333,23 +3387,24 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     return songs;
   }
   async function promptPlaylistImport(){
-    const link=await selenePrompt({title:'导入平台歌单',note:'支持 N、Q 或 K 的分享文案与链接。',placeholder:'粘贴歌单链接或分享文案',confirmText:'导入'});
+    const link=await selenePrompt({title:'导入平台歌单',note:'粘贴网易云、QQ 音乐或酷狗的公开歌单链接或分享文案，无需切换播放源。',placeholder:'粘贴歌单链接或分享文案',confirmText:'导入'});
     if(link&&link.trim())void importPlaylist(link.trim());
   }
   async function importPlaylist(link){
     try{
       const sharedUrl=playlistInputUrl(link),resolved=await resolvePlaylistShareLink(link);
       const {u,source,rawId,id,sourceLabel}=playlistLinkInfo(resolved.url);
-      if(!source||!id)throw Error('仅支持 N、Q 或 K 歌单链接');
+      if(!source||!/^\d{1,24}$/.test(id))throw Error('请使用含歌单 ID 的网易云、QQ 音乐或酷狗歌单链接');
       setStatus(`正在识别并导入${sourceLabel}歌单…`);
       const ids=source==='kugou'?[...new Set([rawId,id,`gcid_${id}`].filter(Boolean))]:[id];
-      let rows,lastError;
+      let fresh,lastError;
       for(const playlistId of ids)try{
         const data=await gatewayRequest('playlist',{platform:sourceLabel,id:playlistId});
-        if(!Array.isArray(data)||!data.length)throw Error('没有返回歌曲');
-        rows=data;break;
+        const songs=playlistSongsFromRows(Array.isArray(data)?data:[],source);
+        if(!songs.length)throw Error('没有读到歌曲，请确认歌单已公开且非空');
+        fresh=songs;break;
       }catch(error){lastError=error;if(error.retryAt)break;}
-      if(!rows)throw Error('歌单读取失败：'+(lastError?.message||'请检查链接'));
+      if(!fresh)throw Error('歌单读取失败：'+(lastError?.message||'请检查链接'));
       let title=resolved.title;
       if(source==='tencent'){
         title=qqPlaylistTitleFromShare(link)||qqPlaylistTitle(title);
@@ -3367,7 +3422,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         if(playlist)playlist.name=name;
         else{playlist={id:`playlist-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,name,songs:[],createdAt:Date.now()};settings.playlists.unshift(playlist);created=true;}
       }
-      const previous=Array.isArray(playlist.songs)?playlist.songs:[],fresh=playlistSongsFromRows(rows,source);
+      const previous=Array.isArray(playlist.songs)?playlist.songs:[];
       const nameKey=song=>`${offlineKey(song)}:${lyricVersion(song)}`,trackKey=song=>song.source===source&&song.mediaId&&song.mediaId!==song.id?`id:${song.mediaId}`:nameKey(song);
       const previousKeys=new Set(previous.map(trackKey)),freshKeys=new Set(fresh.map(trackKey)),added=fresh.filter(song=>!previousKeys.has(trackKey(song))).length,removed=previous.filter(song=>!freshKeys.has(trackKey(song))).length;
       const manualSongs=[...new Set([...matches.flatMap(item=>item.songs||[]),...previous])].filter(song=>song.customAudio),manualSources=new Map(manualSongs.map(song=>[trackKey(song),song.customAudio]));
@@ -4548,6 +4603,10 @@ ${latest.slice(-1500)}
       drawGatewaySettings(f);emitPlaybackOptionsState();void refreshCatalog();
     };
     status.textContent=(connection.public?'当前使用公共音源':'当前使用个人音源')+' · '+(SOURCE_CODES.join(' / ')||'暂无可用渠道');
+    const installInfo=f.querySelector('[data-install-id]');
+    const id=connection.public&&installationFor(connection.base)?.id;
+    installInfo.hidden=!id;
+    installInfo.textContent=id?'播放识别码 '+id:'';
     button.textContent=connection.public?'连接个人音源':'刷新个人音源';
     const gd=['A','B'].filter(id=>SEARCH_CODES.includes(id));
     f.elements.searchSource.disabled=settings.searchMode!=='gateway';
@@ -4614,6 +4673,7 @@ ${latest.slice(-1500)}
               <button type="button" data-reset-qualities>全部改为自动</button>
               <div data-channel-rows></div>
               <small data-gateway-status role="status"></small>
+              <small data-install-id hidden></small>
               <button type="button" data-refresh-catalog>刷新音源</button>
               <small>A、B 渠道由 GD音乐台（music.gdstudio.xyz）提供，仅供个人学习，请勿下载、传播或商用。</small>
             </div>
@@ -10622,8 +10682,9 @@ ${latest.slice(-1500)}
     const status=panel()?.querySelector('[data-gateway-status]');
     if(status&&!background)status.textContent='正在获取音源…';
     try{
-      const {sources}=await gatewayRequest('catalog',{});
+      const {sources,installationMode}=await gatewayRequest('catalog',{});
       if(disposed||connection!==saved||request!==catalogRequest)return;
+      if(saved.public)saved.installationMode=installationMode;
       if(background&&JSON.stringify(saved.sources)===JSON.stringify(sources))return;
       updateCatalog(sources);saved.sources=sources;
       if(!saved.public)try{ROOT.localStorage.setItem(GATEWAY_KEY,JSON.stringify(saved));}catch{}

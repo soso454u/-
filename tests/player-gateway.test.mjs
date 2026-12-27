@@ -65,7 +65,15 @@ test('default public playback sends no activation or authorization and uses a se
     return {ok:true,json:async()=>({data:[{title:'Fixture',id:'1',source:'A'}]})};
   },{base:'https://gateway.test',public:true});
   assert.equal((await api.searchSource('auto','Fixture'))[0].mediaId,'1');
-  await assert.rejects(api.gatewayRequest('playlist',{}),/公共渠道/);
+});
+test('playlist import works without catalog, playback source, or private token',async()=>{
+  const api=harness(async(url,init)=>{
+    assert.equal(url,'https://gateway.test/public/v1/playlist');
+    assert.deepEqual(JSON.parse(init.body),{platform:'Q',id:'123'});
+    assert.equal(init.headers.Authorization,undefined);
+    return {ok:true,json:async()=>({data:[{id:'track',title:'Fixture'}]})};
+  },{base:'https://gateway.test',public:true,sources:[]});
+  assert.equal((await api.gatewayRequest('playlist',{platform:'Q',id:'123'}))[0].title,'Fixture');
 });
 
 test('legacy saved IDs survive gateway migration without changing the playlist',async()=>{
@@ -280,4 +288,24 @@ test('an unsupported lossless format retries once on the pinned channel, respect
   audio.denied=true;
   await assert.rejects(play(song,'auto',()=>true),{name:'NotAllowedError'});
   assert.equal(attempts.length,3);
+});
+
+test('public playback shares enrollment, keeps the credential out of import and does not replace a disabled install',async()=>{
+  const credential='x'.repeat(43);
+  let calls=0,disabled=false;
+  const api=harness(async(url,{headers,body})=>{
+    if(url.endsWith('/install')){
+      calls++;assert.equal(headers.Authorization,undefined);
+      return {ok:true,json:async()=>({data:{id:'A'.repeat(16),credential}})};
+    }
+    assert.equal(headers.Authorization,url.endsWith('/resolve')?'Selene '+credential:undefined);
+    assert.ok(!body.includes(credential));
+    if(disabled)return {ok:false,status:403,json:async()=>({error:'INSTALL_DISABLED'})};
+    return {ok:true,json:async()=>({data:[]})};
+  },{base:'https://gateway.test',public:true,installationMode:'auto'});
+  await Promise.all([api.gatewayRequest('resolve',{}),api.gatewayRequest('resolve',{})]);
+  await api.gatewayRequest('playlist',{platform:'N',id:'123'});
+  disabled=true;
+  await assert.rejects(api.gatewayRequest('resolve',{}),/已停用/);
+  assert.equal(calls,1);
 });
