@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.20';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.21';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -2947,7 +2947,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(Object.keys(hints).length)body.playbackHints=hints;
     }
     // Leave time for indexed detail lookups and one transient XQ/XW timeout.
-    const budget=['MC','YQ','YW','XQ','XW'].includes(source)?16000:12000;
+    const budget=['XQ','XW'].includes(source)?20000:['MC','YQ','YW'].includes(source)?16000:12000;
     const result=await gatewayRequest('resolve',body,connection,owner,quickSwitch?budget:Infinity);
     if(!channelCode(result?.source)||typeof result.quality!=='string'||!/^[a-zA-Z0-9_-]{1,12}$/.test(result.quality)||exclude.includes(result.source)||source!=='auto'&&source!==result.source||!/^https:\/\//i.test(result.url))throw gatewayError('网关未返回有效地址');
     const quickStart=source==='auto'&&SOURCE_CODES.some(id=>id!==result.source&&!exclude.includes(id));

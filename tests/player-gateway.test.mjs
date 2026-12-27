@@ -398,7 +398,7 @@ test('only a preference with an alternative has a shorter deadline',async()=>{
   });
   for(const [source,allow,exclude=[]] of [['A',true],['YQ',true],['XW',true],['A',false],['auto',true],['A',true,['YQ']]])
     await resolve(song,source,exclude,null,'',allow);
-  assert.deepEqual(calls,[12000,16000,16000,Infinity,Infinity,Infinity]);
+  assert.deepEqual(calls,[12000,16000,20000,Infinity,Infinity,Infinity]);
 });
 
 test('AUTO sends only recent playback outcomes to compatible gateways and keeps slow routes as fallback',async()=>{
