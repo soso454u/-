@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.15';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.16';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -2891,6 +2891,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   function sourceQualityPreference(source){
     const value=settings.sourceQualities?.[source];
+    if(typeof value==='string'&&value.includes(':'))return qualityRoutes(source).some(([key])=>key===value)?value:'';
     return sourceRates.get(source)?.includes(value)?value:'';
   }
   const playbackLabel=song=>song.offline?'离线缓存':audio.dataset?.seleneChannel||(song.customAudio||song.source==='direct'?'手动音源':'自动');
@@ -2910,6 +2911,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   }
   async function playManaged(s,source,isActive,allowFallback=true){
     const exclude=[];
+    const origin=source==='auto'?s.source:source;
+    let routedQuality='';
+    if(['SY','CYQ','CYK'].includes(origin)){
+      const chosen=playbackQualityChoice(s,origin)||sourceQualityPreference(origin);
+      const route=qualityRoutes(origin).find(([value])=>value===chosen);
+      if(route)[source,routedQuality]=route[0].split(':');
+    }
     let failure='音频加载失败',retryQuality='';
     // Catalog loading can lag behind the first play. The gateway caps sources at 48.
     while(isActive()&&exclude.length<48){
@@ -2917,13 +2925,13 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       else if(exclude.length)setStatus(exclude.at(-1)+' 未能播放，正在从其他音源寻找同一版本…',true);
       else setStatus(source==='auto'?'正在自动寻找可播放版本…':'正在从 '+source+' 寻找可播放版本…');
       let data;
-      try{data=await resolveManaged(s,source,exclude,pendingPlay,retryQuality);}
+      try{data=await resolveManaged(s,source,exclude,pendingPlay,retryQuality||routedQuality);}
       catch(e){
         if(!isActive())return null;
         if(source!=='auto'&&allowFallback&&e.channelFailure){
           failure='没有找到其他可播放的同一版本';
           exclude.push(source);
-          retryQuality='';source='auto';
+          retryQuality='';routedQuality='';source='auto';
           continue;
         }
         if(exclude.length&&e.gateway&&e.exhausted)break;
@@ -4668,11 +4676,11 @@ ${latest.slice(-1500)}
     rows.replaceChildren();
     const refresh=f.querySelector('[data-refresh-catalog]');
     refresh.onclick=()=>refreshCatalog();
-    for(const id of SOURCE_CODES){
+    for(const id of new Set([...SOURCE_CODES,...SEARCH_CODES.filter(code=>code==='CYK')])){
       const line=DOC.createElement('div');line.className='source-setting';
       const fixed=fixedQualityLabel(id);
       const label=DOC.createElement(fixed?'span':'label');
-      label.textContent=SOURCE_UI_NAMES[id];line.append(label);rows.append(line);
+      label.textContent=SOURCE_UI_NAMES[id]+(SOURCE_CODES.includes(id)?'':' 搜索');line.append(label);rows.append(line);
       if(fixed){
         const text=DOC.createElement('span');text.className='source-fixed';text.textContent=fixed;
         line.append(text);continue;
@@ -4718,7 +4726,7 @@ ${latest.slice(-1500)}
           <details class="set-card settings-group" open>
             <summary>播放源与音质</summary>
             <div class="setting-field">
-              <small>默认优先最高可用音质，解析失败时尝试较低档位。也可按渠道手动选择。</small>
+              <small>默认优先高音质。选项带渠道名时，会改用该渠道匹配同曲。酷狗搜索仅用于找歌。</small>
               <button type="button" data-reset-qualities>全部改为自动</button>
               <div data-channel-rows></div>
               <small data-gateway-status role="status"></small>
@@ -8516,14 +8524,33 @@ ${latest.slice(-1500)}
       '999':'24 位无损','740':'16 位无损',flac:'无损',flac24bit:'24 位无损'};
     return Object.hasOwn(labels,q)?labels[q]:/^\d+k?$/.test(q)?q.replace(/k$/,'')+' kbps':q;
   }
+  function qualityRoutes(source){
+    if(sourceRates.get(source)?.[0]!=='auto'||sourceRates.get(source).length!==1)return [];
+    const routes={SY:['XW','A','YW'],CYQ:['XQ','YQ','RQ'],CYK:['VK','XQ','XW','A']};
+    const channels=routes[source]||[];
+    const seen=new Set(),options=[];
+    for(const id of channels){
+      const rates=sourceRates.get(id)||[];
+      if(rates.length<2||!SOURCE_CODES.includes(id))continue;
+      for(const q of rates){
+        const label=qualityLabel(q);
+        if(seen.has(label))continue;
+        seen.add(label);
+        options.push([id+':'+q,label+' · '+SOURCE_UI_NAMES[id]]);
+      }
+    }
+    return options;
+  }
   function fixedQualityLabel(source){
     if(source==='auto')return '';
     const rates=sourceRates.get(source)||[];
-    if(!rates.length||rates.length===1&&rates[0]==='auto')return '自动音质';
+    if(!rates.length||rates.length===1&&rates[0]==='auto')return qualityRoutes(source).length?'':'自动音质';
     return rates.length===1?qualityLabel(rates[0])+' · 仅此档':'';
   }
   function sourceQualityOptions(source){
     if(source==='auto')return [['','跟随各渠道设置']];
+    const routes=qualityRoutes(source);
+    if(routes.length)return [['',source==='CYK'?'自动匹配同曲':'自动 · 原渠道'],...routes];
     return [['','自动 · 优先高音质'],...(sourceRates.get(source)||[]).map(q=>[q,qualityLabel(q)])];
   }
   function bindPlaybackSources(el){
@@ -9494,7 +9521,7 @@ ${latest.slice(-1500)}
         if(value==null||typeof value!==typeof settings[key])continue;
         if(key==='sourceQualities'){
           if(!Array.isArray(value))settings[key]=Object.fromEntries(Object.entries(value).filter(([id,q])=>
-            SOURCE_CODES.includes(id)&&sourceQualityOptions(id).some(([option])=>option===q)));
+            (SOURCE_CODES.includes(id)||id==='CYK'&&SEARCH_CODES.includes(id))&&sourceQualityOptions(id).some(([option])=>option===q)));
           continue;
         }
         if(key==='volume'&&(value<0||value>1))continue;

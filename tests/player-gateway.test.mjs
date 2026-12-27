@@ -182,6 +182,7 @@ function playbackHarness(fetch,playUrl=async()=>{}){
   const audio={dataset:{}},statuses=[];
   const play=new Function('resolveManaged','audio','statuses','playUrl',`
     const failedPlaybackUrls=new Set(),pendingPlay={},gatewayError=Error,songDuration=()=>10;
+    const playbackQualityChoice=()=>'',sourceQualityPreference=()=>'',sourceRates=new Map();
     const setStatus=(...args)=>statuses.push(args),isNotAllowed=e=>e.name==='NotAllowedError';
     ${section('function qualityLabel','function sourceQualityOptions')}
     ${section('async function playManaged','let pendingPlay=null')}
@@ -328,4 +329,35 @@ test('B station results use video metadata only and ignore stale errors',async()
   assert.equal(ui.read()[0].pic,undefined);
   await ui.searchVideos('failed');
   assert.deepEqual(ui.opened,['failed']);
+});
+
+test('default-only channels route explicit quality to a listed resolver without changing saved preferences',async()=>{
+  const sent=[];
+  const api=new Function('sent',`
+    const ROOT={localStorage:{getItem:()=>null}};
+    ${section('const SOURCE_CODES=','const SEARCH_MODES =')}
+    updateCatalog([{code:'XQ',platform:'tx',qualities:['standard','lossless']},{code:'XW',platform:'wy',qualities:['standard','lossless']},
+      {code:'SY',platform:'wy',qualities:['auto']},{code:'CYQ',platform:'tx',qualities:['auto']},{code:'CYK',platform:'kg',qualities:['auto'],capabilities:['search']}]);
+    const settings={sourceQualities:{SY:'XW:lossless',CYK:'XQ:standard',XQ:'lossless'}};
+    const audio={dataset:{}},failedPlaybackUrls=new Set(),pendingPlay=null,playbackSources=new WeakMap();
+    const playUrl=async()=>{},managedTrack=s=>s,setStatus=()=>{},songDuration=()=>90;
+    const gatewayRequest=async(op,body)=>{sent.push(body);return {source:body.source==='AUTO'?'XQ':body.source,quality:'standard',url:'https://cdn.test/a'};};
+    ${section('function playbackSourceChoice','async function managedCover')}
+    ${section('function sourceQualityPreference','let pendingPlay=null')}
+    ${section('function qualityLabel','function bindPlaybackSources')}
+    return {playManaged,settings,playbackSources,sourceQualityOptions,fixedQualityLabel};
+  `)(sent);
+  for(const id of ['SY','CYQ','CYK'])assert.equal(api.fixedQualityLabel(id),'');
+  assert.ok(api.sourceQualityOptions('CYQ').some(([v,label])=>v==='XQ:lossless'&&label.includes('QQ')));
+  await api.playManaged({source:'SY'},'auto',()=>true);
+  assert.equal(sent.at(-1).source,'XW');
+  await api.playManaged({source:'CYK'},'auto',()=>true);
+  assert.equal(sent.at(-1).qualities.XQ,'standard');
+  assert.equal(sent.at(-1).qualities.CYK,undefined);
+  assert.equal(api.settings.sourceQualities.XQ,'lossless');
+  const item={source:'A'};
+  api.playbackSources.set(item,{source:'CYQ',quality:'XQ:standard'});
+  await api.playManaged(item,'CYQ',()=>true);
+  assert.equal(sent.at(-1).source,'XQ');
+  assert.equal(sent.at(-1).qualities.XQ,'standard');
 });
