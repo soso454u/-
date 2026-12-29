@@ -6,7 +6,7 @@ const ROOT = (() => {
   return root;
 })();
 
-const SCRIPT_ASSET_VERSION = '2.11.23';
+const SCRIPT_ASSET_VERSION = '2.11.24';
 const entryUrl = new URL(import.meta.url);
 // 分支上的入口只负责选版本，播放器和皮肤从同一个发布标签加载。
 const assetBase = new URL('.', entryUrl);

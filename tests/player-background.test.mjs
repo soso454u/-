@@ -150,3 +150,23 @@ test('fresh tab can preview by owner scope, cannot cancel from shared storage, a
     assert.equal(root.fetch, send);
     offline.close();
 });
+
+test('capability detection alone never intercepts generation, user can opt in and back out', async () => {
+    const eventSource = new EventEmitter();
+    const ctx = { eventSource, chatId: 'c', eventTypes: { CHAT_COMPLETION_SETTINGS_READY: 'ready', GENERATION_STOPPED: 'stop' } };
+    const send = async () => Response.json({ protocol: 1, scope: 'c'.repeat(64), live: true });
+    const root = { fetch: send };
+    const jobs = createBackground({ root, context: () => ctx, headers: () => ({}), report() {} });
+    await jobs.probe();
+    assert.equal(jobs.available, true);
+    assert.deepEqual(eventSource.eventNames(), []);
+    await jobs.start();
+    await jobs.start();
+    assert.equal(eventSource.listenerCount('ready'), 1);
+    eventSource.emit('ready', data);
+    assert.notEqual(root.fetch, send);
+    jobs.detach();
+    assert.equal(root.fetch, send);
+    assert.deepEqual(eventSource.eventNames(), []);
+    jobs.close();
+});

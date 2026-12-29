@@ -287,12 +287,25 @@ export function createBackground({ root, context, headers, report }) {
         if (active) status('本轮已结束，可尝试取回完整原文');
         active = null;
     }
-    bind('CHAT_COMPLETION_SETTINGS_READY', prepare);
-    bind('GENERATION_STOPPED', () => { const job = active; end(); if (job) void stop(job); });
-    bind('GENERATION_ENDED', end);
-    bind('CHAT_CHANGED', end);
+    function detach() {
+        release?.();
+        for (const off of listeners.splice(0)) off();
+        active = null;
+    }
     return {
-        start: detect,
+        get available() { return !!backend && !closed; },
+        probe: detect,
+        start() {
+            if (closed) return;
+            if (!listeners.length) {
+                bind('CHAT_COMPLETION_SETTINGS_READY', prepare);
+                bind('GENERATION_STOPPED', () => { const job = active; end(); if (job) void stop(job); });
+                bind('GENERATION_ENDED', end);
+                bind('CHAT_CHANGED', end);
+            }
+            return detect();
+        },
+        detach,
         resume() {
             if (active) void active.resume?.();
             else if (!backend && Date.now() - lastProbe > 3000) void detect();
@@ -307,9 +320,7 @@ export function createBackground({ root, context, headers, report }) {
         stop,
         close() {
             closed = true;
-            release?.();
-            for (const off of listeners.splice(0)) off();
-            active = null;
+            detach();
         },
     };
 }

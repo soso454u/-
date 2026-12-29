@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.23';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.24';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -623,7 +623,16 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const active=keepAliveActive(),suspended=!!settings.keepAlive&&keepAliveSuspendedForTrack,pending=!!settings.keepAlive&&keepAlivePending;
     state.textContent=active?(keepAliveManualTakeover?'已手动回到静音保活':'未选歌曲，保活运行中'):suspended?'当前歌曲已接管系统媒体':keepAliveError?'启动失败':pending?'等待点击恢复媒体':settings.keepAlive?'等待播放':'无媒体恢复';
     state.style.color=active||suspended?'#9fdda9':keepAliveError?'#ee9b9b':pending?'#f2cf70':'#b8b8c2';
-    button.textContent=settings.keepAlive?'切换到无媒体恢复':'启用静音媒体保活';
+    const mode=protectionMode();
+    button.checked=mode!=='off';
+    const method=panel.querySelector('[data-keepalive-method]');
+    method.hidden=mode==='off'||(!backgroundJobs?.available&&!settings.backgroundJobs);
+    method.querySelector('select').value=mode;
+    const details=panel.querySelector('[data-background-card]');
+    details.hidden=!settings.backgroundJobs;
+    details.querySelector('[data-background-status]').textContent=backgroundStatus;
+    if(mode==='server')state.textContent='仅服务端，不使用静音音频';
+    else if(mode==='off')state.textContent='已关闭';
     card?.classList.remove('active');
     card?.classList.toggle('keepalive-running',active);
   }
@@ -649,11 +658,21 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     try{if(!keepAliveAudio.paused)keepAliveAudio.pause();}catch{}
     updateKeepAliveUI();emitPublicState();
   }
-  function scheduleKeepAliveSync(delay=180){if(!settings.keepAlive||disposed)return;if(keepAliveSyncTimer)ROOT.clearTimeout(keepAliveSyncTimer);keepAliveSyncTimer=ROOT.setTimeout(()=>{keepAliveSyncTimer=0;syncKeepAliveWithPlayback();},delay);}
-  function syncKeepAliveWithPlayback(){
+  let lastSilentRetry=0;
+  function scheduleKeepAliveSync(delay=180){
+    if(!settings.keepAlive||disposed)return;
+    if(keepAliveSyncTimer)ROOT.clearTimeout(keepAliveSyncTimer);
+    keepAliveSyncTimer=ROOT.setTimeout(()=>{keepAliveSyncTimer=0;syncKeepAliveWithPlayback(true);},delay);
+  }
+  function syncKeepAliveWithPlayback(retry=false){
     if(!settings.keepAlive||disposed)return;
     if(mainTrackOwnsMediaSession()){pauseKeepAliveForTrack();return;}
-    if(!DOC.hidden&&!keepAlivePending&&!keepAliveActive())void startKeepAlive({persist:false,notify:false});
+    if(!canResumeAudio()||keepAliveActive()||keepAliveStarting)return;
+    if(keepAlivePending){
+      if(!retry||keepAliveError||Date.now()-lastSilentRetry<3000)return;
+      lastSilentRetry=Date.now();
+    }
+    void startKeepAlive({persist:false,notify:false});
   }
   async function startKeepAlive({persist=true,notify=false}={}){
     settings.keepAlive=true;
@@ -686,7 +705,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       keepAliveError=keepAlivePending?'':String(error?.message||'媒体无法播放');
       if(keepAlivePending)armKeepAliveGesture();
       updateKeepAliveUI();
-      if(notify)toast(keepAlivePending?'warning':'error',keepAlivePending?'系统媒体未能自动启动，请点击“重新启动保活”':`保活启动失败：${error?.message||'未知错误'}`);
+      if(notify)toast(keepAlivePending?'warning':'error',keepAlivePending?'浏览器暂未允许播放，请再点一下页面启动静音保活':`保活启动失败：${error?.message||'未知错误'}`);
       console.warn('[音乐播放器] 后台保活启动失败',error);
       return false;
     }finally{keepAliveStarting=false;}
@@ -706,46 +725,61 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }
     if(persist)save();
     updateKeepAliveUI();
-    if(notify)toast('info','系统媒体保活已停止');
+    if(notify)toast('info','静音保活已关闭');
   }
   let backgroundJobs=null,backgroundEpoch=0,backgroundStatus='未开启',resumeTimer=0;
+  function protectionMode(){
+    return settings.backgroundJobs===true?(settings.keepAlive?'both':'server'):settings.keepAlive?'phone':'off';
+  }
   function reportBackground(text){
     backgroundStatus=text;
-    const panel=DOC.querySelector(`#${ID} .settings-panel`);
-    const state=panel?.querySelector('[data-background-status]');
-    if(state)state.textContent=text;
-    const toggle=panel?.querySelector('[data-background-toggle]');
-    if(toggle){
-      toggle.textContent=settings.backgroundJobs?'关闭后台生成':'开启后台生成';
-      for(const node of panel.querySelectorAll('[data-background-action]'))node.disabled=!settings.backgroundJobs;
-    }
+    updateKeepAliveUI();
     emitPublicState();
   }
   async function configureBackground(){
     const epoch=++backgroundEpoch;
     backgroundJobs?.close();
     backgroundJobs=null;
-    if(settings.backgroundJobs!==true)return reportBackground('未开启');
+    if(protectionMode()==='off')return reportBackground('未开启');
     reportBackground('正在检查后台服务…');
     try{
       const url=ROOT.__SELENE_BACKGROUND_URL__;
-      if(!url)throw Error('请使用扩展版或最新脚本入口');
+      if(!url)throw Error('需最新版本');
       const {createBackground}=await import(url);
       if(disposed||epoch!==backgroundEpoch)return;
       backgroundJobs=createBackground({root:ROOT,context,headers:()=>companionRequestContext().headers,report:reportBackground});
-      await backgroundJobs.start();
-    }catch(error){
-      if(!disposed&&epoch===backgroundEpoch)reportBackground('后台生成暂不可用，请检查酒馆版本和安装方式');
+      if(settings.backgroundJobs)await backgroundJobs.start();
+      else await backgroundJobs.probe();
+    }catch{
+      if(!disposed&&epoch===backgroundEpoch)reportBackground('服务端不可用，请检查安装或切回手机');
     }
   }
-  function setBackground(value){
-    settings.backgroundJobs=!!value;
+  async function setProtectionMode(mode){
+    if(!['off','phone','both','server'].includes(mode)||disposed)return;
+    const previous=protectionMode();
+    const useServer=mode==='server'||mode==='both';
+    const useAudio=mode==='phone'||mode==='both';
+    if(mode!=='off')settings.lastProtectionMode=mode;
+    settings.backgroundJobs=useServer;
+    if(!useServer)backgroundJobs?.detach();
+    // Adding hosting to phone mode must never restart, mute or pause either audio element.
+    let starting;
+    if(useAudio&&!settings.keepAlive)starting=startKeepAlive({persist:false,notify:true});
+    else if(!useAudio&&settings.keepAlive)stopKeepAlive({persist:false});
     persistSettings();
-    return configureBackground();
+    if(mode==='off'||!backgroundJobs)void configureBackground();
+    else if(useServer&&previous==='phone')void backgroundJobs.start();
+    updateKeepAliveUI();
+    emitPublicState();
+    await starting;
+    return publicState();
+  }
+  function setBackground(value){
+    return setProtectionMode(value?(settings.keepAlive?'both':'server'):(settings.keepAlive?'phone':'off'));
   }
   async function backgroundAction(action){
     const instance=backgroundJobs;
-    if(!instance)return toast('warning','请先开启后台生成并连接服务端');
+    if(!instance)return toast('warning','请先在静音保活里选择服务端托管');
     try{
       if(action==='stop')return await instance.stop();
       const text=await instance.preview();
@@ -760,14 +794,14 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     resumeTimer=ROOT.setTimeout(()=>{
       resumeTimer=0;
       if(disposed||DOC.hidden)return;
-      backgroundJobs?.resume();
+      if(settings.backgroundJobs)backgroundJobs?.resume();
       ensureKeepAlive();
     },150);
   }
   function ensureKeepAlive(){
     if(disposed||DOC.hidden)return;
     if(current&&!audio.paused)updateMediaMetadata(current,true);
-    syncKeepAliveWithPlayback();
+    syncKeepAliveWithPlayback(true);
     if(companionMessageQueue.length)drainCompanionMessageQueue();
     if(playbackWanted&&current&&audio.paused&&!audio.ended)scheduleInterruptionRecovery(0);
   }
@@ -786,7 +820,7 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     keepAliveUrl='';
   }
   keepAliveAudio.addEventListener('play',()=>{if(!settings.keepAlive||mainTrackOwnsMediaSession()){try{keepAliveAudio.pause();}catch{}if(mainTrackOwnsMediaSession())pauseKeepAliveForTrack();return;}keepAliveSuspendedForTrack=false;keepAlivePending=false;keepAliveError='';updateKeepAliveMediaMetadata(true);updateKeepAliveUI();emitPublicState();});
-  keepAliveAudio.addEventListener('pause',()=>{if(settings.keepAlive&&!disposed&&!keepAliveSuspendedForTrack&&!mainTrackOwnsMediaSession()){keepAlivePending=true;armKeepAliveGesture();}updateKeepAliveUI();emitPublicState();});
+  keepAliveAudio.addEventListener('pause',()=>{if(settings.keepAlive&&!disposed&&!keepAliveSuspendedForTrack&&!mainTrackOwnsMediaSession()){keepAlivePending=true;armKeepAliveGesture();scheduleKeepAliveSync(900);}updateKeepAliveUI();emitPublicState();});
   keepAliveAudio.addEventListener('error',()=>{if(settings.keepAlive&&!keepAliveSuspendedForTrack)keepAliveError='保活媒体加载失败';updateKeepAliveUI();emitPublicState();});
   let results = [], current = null, queue = [], queueIndex = -1, lastRecommendation = '', lastRecommendationSearched = '', lastRecommendationChat = null, lyricTimeline = [], currentLyricWords = '', playRequest = 0, disposed = false, menuAddTimer = 0, menuObserver = null, progressSeeking = false, pendingProgressValue = 0, currentCacheObjectUrl = '', playbackWanted = false, interruptionRetryTimer = 0, interruptionRetryCount = 0, companionBusy = false, companionRequest = 0, companionAutoSongKey = '', companionAutoCount = 0, companionMidSongDone = false, companionDragged = false, companionQueueDraining = false, companionListeningClock = null, companionListeningSavedAt = 0, companionListeningAwaitingPlay = false; const companionMessageQueue=[];
   let lyricState='暂无歌词',immersiveLyricsObserver=null;
@@ -816,17 +850,47 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     }catch(error){console.info('[音乐播放器] 当前浏览器无法设置音频会话模式',error);return false;}
   }
   function clearInterruptionRetry(){if(interruptionRetryTimer){ROOT.clearTimeout(interruptionRetryTimer);interruptionRetryTimer=0;}}
+  // Mix never promotes itself to exclusive playback to win audio focus.
+  let lastMixAttempt=0;
+  function canResumeAudio(){
+    if(audioSession?.state==='interrupted')return false;
+    return settings.audioSessionMode!=='mix'||!DOC.hidden||audioSession?.type==='ambient';
+  }
   function scheduleInterruptionRecovery(delay=900){
     clearInterruptionRetry();
-    if(settings.audioSessionMode!=='priority'||!playbackWanted||!current||disposed||DOC.hidden&&!settings.keepAlive)return;
+    if(!playbackWanted||!current||disposed||!canResumeAudio())return;
     const request=playRequest;
-    interruptionRetryTimer=ROOT.setTimeout(async()=>{interruptionRetryTimer=0;if(disposed||DOC.hidden&&!settings.keepAlive||request!==playRequest||!playbackWanted||!current||!audio.paused||pendingPlaybackSelection||audioPriming||audio.ended||cancelPlaybackProbe?.starting?.())return;interruptionRetryCount++;try{applyAudioSessionMode();await resumeMainAudioFromMediaSession();}catch(error){console.info('[音乐播放器] 系统暂未允许恢复播放',error);if(interruptionRetryCount<5)scheduleInterruptionRecovery(Math.min(5000,900*interruptionRetryCount));else setStatus('系统仍在占用媒体焦点，返回播放器点播放可再次恢复');}},delay);
+    interruptionRetryTimer=ROOT.setTimeout(async()=>{
+      interruptionRetryTimer=0;
+      if(disposed||!canResumeAudio()||request!==playRequest||!playbackWanted||!current||
+         !audio.paused||pendingPlaybackSelection||audioPriming||audio.ended||cancelPlaybackProbe?.starting?.())return;
+      if(settings.audioSessionMode==='mix'){
+        // Reuse the verified element and position. An autoplay denial waits for a user gesture.
+        if(verifiedPlaybackSong!==current||audio.error||Date.now()-lastMixAttempt<3000)return;
+        lastMixAttempt=Date.now();
+        applyAudioSessionMode();
+        if(!canResumeAudio())return;
+        try{await audio.play();}
+        catch{if(!disposed&&request===playRequest&&playbackWanted)setStatus('系统暂未允许同时播放，请点播放继续');}
+        return;
+      }
+      interruptionRetryCount++;
+      try{await resumeMainAudioFromMediaSession();}
+      catch(error){
+        if(disposed||request!==playRequest||!playbackWanted)return;
+        if(interruptionRetryCount<5)scheduleInterruptionRecovery(Math.min(5000,900*interruptionRetryCount));
+        else setStatus('系统仍在占用媒体焦点，返回播放器点播放可再次恢复');
+      }
+    },delay);
   }
   function handleAudioSessionState(){
     if(audioSession?.state==='interrupted'){
-      if(settings.audioSessionMode==='priority'&&playbackWanted)setStatus('播放被其他应用打断，正在等待系统恢复…');
-      scheduleInterruptionRecovery(1200);
-    }else if(settings.audioSessionMode==='priority'&&playbackWanted&&audio.paused)scheduleInterruptionRecovery(250);
+      clearInterruptionRetry();
+      if(playbackWanted){checkpointPlayback(true);setStatus('播放被其他应用打断，正在等待系统恢复…');}
+      return;
+    }
+    if(playbackWanted&&audio.paused)scheduleInterruptionRecovery(250);
+    else if(settings.keepAlive&&keepAliveAudio.paused&&!mainTrackOwnsMediaSession())scheduleKeepAliveSync(300);
   }
   function setMediaAction(action,handler){if(!mediaSession?.setActionHandler)return;try{mediaSession.setActionHandler(action,handler);}catch(error){console.info(`[音乐播放器] 系统媒体操作不受支持：${action}`,error);}}
   function clearMediaPosition(){lastMediaPositionSecond=-1;if(mediaSession?.setPositionState)try{mediaSession.setPositionState();}catch{}}
@@ -4972,14 +5036,22 @@ ${latest.slice(-1500)}
           <details class="set-card settings-group">
             <summary>后台播放与保活</summary>
             <div class="setting-field">
-              <div class="set-card setting-field" data-keepalive-card><div class="setting-row"><b>系统媒体保活</b><small data-keepalive-state>未启动</small></div><small>默认仅记录进度并在返回时恢复，不播放静音音频。启用静音媒体会占用系统播放通道。</small><button type="button" data-keepalive-toggle>启用静音媒体保活</button></div>
-              <div class="set-card setting-field" data-background-card>
-                <div class="setting-row"><b>酒馆后台生成</b><small data-background-status></small></div>
-                <small>需 Selene 服务端或云月。仅限单人 OpenAI / Custom 普通文本，断线后可能继续计费。原页面可续传，刷新后请手动取回。</small>
-                <button type="button" data-background-toggle>开启后台生成</button>
-                <div class="setting-row"><button type="button" data-background-action="preview">取回上次回复</button><button type="button" data-background-action="stop">停止后台任务</button></div>
+              <label class="setting-field"><span>听歌时播放视频</span><select name="audioSessionMode"><option value="priority">优先播放（推荐）</option><option value="mix">允许同时播放</option></select><small>优先播放会争取保留音乐的声音。想同时听到视频和音乐，选「允许同时播放」，效果取决于系统。</small></label>
+              <div class="set-card setting-field" data-keepalive-card>
+                <label class="setting-row"><b>静音保活</b><input type="checkbox" data-keepalive-toggle></label>
+                <small>没选歌时播放无声轨，播放歌曲后自动切换。无需安装服务端，网页仍可能被系统暂停。</small>
+                <small data-keepalive-state></small>
+                <label data-keepalive-method hidden>保活方式<select aria-label="保活方式">
+                  <option value="phone">仅手机音频</option>
+                  <option value="both">手机音频 + 服务端托管</option>
+                  <option value="server">仅服务端，不用无声轨</option>
+                </select></label>
+                <div data-background-card hidden>
+                  <small data-background-status></small>
+                  <small>单人 OpenAI / Custom 文本回复可由服务器继续生成，断线仍可能计费。</small>
+                  <div class="setting-row"><button type="button" data-background-action="preview">取回上次回复</button><button type="button" data-background-action="stop">停止后台任务</button></div>
+                </div>
               </div>
-              <label class="setting-field"><span>与其他应用播放</span><select name="audioSessionMode"><option value="priority">优先播放（推荐）</option><option value="mix">允许同时播放</option></select><small>同时播放的实际效果由系统与浏览器决定。</small></label>
             </div>
           </details>
           <details class="set-card settings-group">
@@ -5074,9 +5146,9 @@ ${latest.slice(-1500)}
     f.elements.searchMode.value=settings.searchMode;
     f.elements.audioSessionMode.value=settings.audioSessionMode==='mix'?'mix':'priority';f.elements.searchSource.value=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     reportBackground(backgroundStatus);
-    f.querySelector('[data-background-toggle]').onclick=()=>setBackground(!settings.backgroundJobs);
+    f.querySelector('[data-keepalive-method] select').onchange=event=>setProtectionMode(event.target.value);
     for(const button of f.querySelectorAll('[data-background-action]'))button.onclick=()=>backgroundAction(button.dataset.backgroundAction);
-    f.querySelector('[data-keepalive-toggle]').onclick=async()=>{if(settings.keepAlive)stopKeepAlive({persist:true,notify:true});else await startKeepAlive({persist:true,notify:true});updateKeepAliveUI();};
+    f.querySelector('[data-keepalive-toggle]').onchange=event=>setPublicKeepAlive(event.target.checked);
     f.onchange=event=>{
       const input=event.target;if(!input.name)return;
       if(input.name==='auto')settings.autoLoad=input.checked;
@@ -5451,7 +5523,7 @@ ${latest.slice(-1500)}
         <button type="button" data-mag-skin="albumglass"><i aria-hidden="true"></i>专辑玻璃</button>
         <button type="button" data-mag-skin="moonlight"><i aria-hidden="true"></i>月晕唱片</button>
       </div><button type="button" data-mag-action="skins">全部外观</button></div>
-      <div class="selene-mag-setting"><div><h3>系统媒体保活</h3><small data-mag-keep-state></small></div><button type="button" class="selene-mag-switch" role="switch" aria-label="系统媒体保活" data-mag-action="keep"></button></div>
+      <div class="selene-mag-setting"><div><h3>静音保活</h3><small data-mag-keep-state></small></div><button type="button" class="selene-mag-switch" role="switch" aria-label="静音保活" data-mag-action="keep"></button></div>
       <div class="selene-mag-setting"><label for="${ID}-mag-auto-load">自动读取本层推荐</label><input id="${ID}-mag-auto-load" type="checkbox" role="switch" name="autoLoad"></div>
       <div class="selene-mag-setting"><label for="${ID}-mag-dedupe">推荐歌曲去重</label><select id="${ID}-mag-dedupe" name="recommendationMode">${recommendationOptions}</select></div>
       <div class="selene-mag-setting"><div><label for="${ID}-mag-floating">悬浮桌面歌词</label><div class="selene-mag-colors"><input name="lyricColor" type="color" aria-label="歌词主色"><input name="lyricGradientColor" type="color" aria-label="歌词副色"><button type="button" data-mag-action="reset-lyrics">重置位置</button></div></div><input id="${ID}-mag-floating" name="floatingLyrics" type="checkbox" role="switch"></div>
@@ -5464,9 +5536,9 @@ ${latest.slice(-1500)}
       if(!player.matches('.skin-magazine[data-velvet-section=settings]'))return;
       const active=keepAliveActive();
       const status=magazineSettings.querySelector('[data-mag-keep-state]');
-      status.textContent=active?'运行中 · 锁屏与后台保活':keepAliveSuspendedForTrack?'当前歌曲已接管系统媒体':settings.keepAlive?'等待播放授权':'无媒体恢复';
+      status.textContent=protectionMode()==='server'?backgroundStatus:active?'运行中 · 锁屏与后台保活':keepAliveSuspendedForTrack?'当前歌曲已接管系统媒体':settings.keepAlive?'等待播放授权':'无媒体恢复';
       status.dataset.active=String(active);
-      magazineSettings.querySelector('[data-mag-action=keep]').setAttribute('aria-checked',String(settings.keepAlive));
+      magazineSettings.querySelector('[data-mag-action=keep]').setAttribute('aria-checked',String(protectionMode()!=='off'));
       magazineSettings.querySelectorAll('input[name],select[name]').forEach(input=>{
         if(input.type==='checkbox')input.checked=!!settings[input.name];else input.value=settings[input.name];
       });
@@ -5488,7 +5560,7 @@ ${latest.slice(-1500)}
       if(magSize){settings.playerSize=magSize;settings.windowSize=null;bindUiPresetOnly(player);applyPlayerSize(player);fitPlayerWindow(player);save();}
       if(magAction==='keep'){
         button.disabled=true;
-        try{await setPublicKeepAlive(!settings.keepAlive);}finally{button.disabled=false;}
+        try{await setPublicKeepAlive(protectionMode()==='off');}finally{button.disabled=false;}
       }
       if(magAction==='reset-lyrics'){
         settings.desktopPosition={...defaults.desktopPosition};
@@ -8276,6 +8348,7 @@ ${latest.slice(-1500)}
         #${ID}[data-storybook-settings-open]:not(.mini,.hidden,[hidden]) ~ #${ID}-desktop-lyrics{visibility:hidden!important}
       }
       #${ID} .settings-panel[style*="display: block"]{display:block!important;z-index:60!important;inset:45px 0 0!important;overflow:auto!important;pointer-events:auto!important}
+      #${ID} .settings-panel [data-keepalive-card] [hidden]{display:none!important}
       #${ID} .settings-panel [data-keepalive-card]{background:#11121a!important;color:#f5f5f7!important;border-color:#ffffff22!important;color-scheme:dark!important}
       #${ID} .settings-panel [data-keepalive-card].keepalive-running{background:linear-gradient(145deg,#18231d,#11151a)!important;border-color:#70b88188!important;box-shadow:inset 0 1px #ffffff12!important}
       #${ID} .settings-panel [data-keepalive-card] button{color:#f5f5f7!important;-webkit-text-fill-color:currentColor!important;background:#ffffff12!important;border-color:#ffffff32!important}
@@ -10505,6 +10578,7 @@ ${latest.slice(-1500)}
       audioSessionMode:settings.audioSessionMode==='mix'?'mix':'priority',
       audioSessionSupported:!!audioSession,
       backgroundJobs:settings.backgroundJobs===true,backgroundStatus,
+      protectionMode:protectionMode(),serverAvailable:!!backgroundJobs?.available,
       keepAlive:!!settings.keepAlive,
       keepAliveActive:keepAliveActive(),
       keepAliveSuspended:!!settings.keepAlive&&keepAliveSuspendedForTrack,
@@ -10587,10 +10661,8 @@ ${latest.slice(-1500)}
     return publicState();
   }
   async function setPublicKeepAlive(value){
-    if(value)await startKeepAlive({persist:true,notify:true});
-    else stopKeepAlive({persist:true,notify:true});
-    emitPublicState();
-    return publicState();
+    const preferred=settings.lastProtectionMode;
+    return setProtectionMode(value?(protectionMode()!=='off'?protectionMode():['server','both'].includes(preferred)?preferred:'phone'):'off');
   }
   async function returnPublicToKeepAlive(){
     settings.keepAlive=true;
@@ -10610,7 +10682,8 @@ ${latest.slice(-1500)}
   function setPublicAudioSessionMode(value){
     settings.audioSessionMode=value==='mix'?'mix':'priority';
     if(settings.keepAlive||playbackWanted)applyAudioSessionMode();
-    if(settings.audioSessionMode==='mix')clearInterruptionRetry();
+    clearInterruptionRetry();
+    handleAudioSessionState();
     const input=DOC.querySelector(`#${ID} .settings-panel [name=audioSessionMode]`);
     if(input)input.value=settings.audioSessionMode;
     save();emitPublicState();return publicState();
@@ -11002,7 +11075,7 @@ ${latest.slice(-1500)}
     setMenuEnabled:setPublicMenuEnabled,
     attachKeepAliveControl:attachPublicKeepAliveControl,
     setKeepAlive:setPublicKeepAlive,
-    setBackground,backgroundAction,
+    setBackground,backgroundAction,setProtectionMode,
     setAudioSessionMode:setPublicAudioSessionMode,
     returnToKeepAlive:returnPublicToKeepAlive,
     resetPosition:resetPublicPosition,
@@ -11047,7 +11120,7 @@ ${latest.slice(-1500)}
     }
   }
   void refreshCatalog();
-  if(settings.backgroundJobs===true)void configureBackground();
+  if(protectionMode()!=='off')void configureBackground();
   for(const event of playbackPublicEvents)audio.addEventListener(event,handlePublicPlaybackEvent);
   playbackPublicReady=true;
   emitPublicState();

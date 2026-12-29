@@ -7,11 +7,12 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.11.23';
+const PLAYER_MODULE_VERSION = '2.11.24';
+const INSTALL_COMMAND = `node -e "fetch('https://raw.githubusercontent.com/soso454u/-/v2.11.24/install-background.cjs').then(r=>r.text()).then(s=>{require('assert').strictEqual(require('crypto').createHash('sha256').update(s).digest('hex'),'e68eee6428efc531830eca92b73a24803eb2c027965328e8e55c64efa15467db');require('child_process').execFileSync(process.execPath,['-'],{input:s,stdio:['pipe','inherit','inherit']})})"`;
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
-  ['2.11.23', '新增无媒体恢复与可选的独立后台生成，兼容云月。'],
-  ['2.11.22', '脚本版刷新酒馆时自动检查更新，无需手动清缓存。'],
+  ['2.11.24', '加强优先播放和混播的中断恢复，静音保活可叠加服务端托管，说明书下方新增一键安装。'],
+  ['2.11.23', '支持播放进度恢复和聊天断线续传，可用 Selene 独立服务端或云月。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -81,7 +82,7 @@ function syncPanel() {
   retry.hidden = !startupError;
   retry.style.display = startupError ? '' : 'none';
   retry.disabled = !startupError;
-  for (const input of mountedPanel.querySelectorAll('input, select, button:not([data-selene-retry])')) {
+  for (const input of mountedPanel.querySelectorAll('input, select, button:not([data-selene-retry],[data-selene-copy])')) {
     if (input.disabled !== !controls) input.disabled = !controls;
   }
   if (!controls) {
@@ -96,29 +97,35 @@ function syncPanel() {
   $('#selene_companion_visible').prop('checked', state.companionVisible);
   $('#selene_auto_show').prop('checked', state.autoShow);
   $('#selene_menu_enabled').prop('checked', state.menuEnabled);
-  $('#selene_keep_alive').prop('checked', state.keepAlive);
+  $('#selene_keep_alive').prop('checked', state.protectionMode !== 'off');
   $('#selene_audio_session_mode').val(state.audioSessionMode || 'priority');
   const audioPolicyNote = DOC.querySelector(`#${PANEL_ID} [data-selene-audio-policy-note]`);
-  if (audioPolicyNote) audioPolicyNote.textContent = state.audioSessionSupported
-    ? '允许同时播放会请求与其他应用混音，实际效果由系统与浏览器决定。'
-    : '当前浏览器未提供 Audio Session；已保存偏好，同时播放效果由系统与浏览器决定。';
-  $('#selene_background').prop('checked', state.backgroundJobs === true);
-  const jobStatus = DOC.querySelector(`#${PANEL_ID} [data-selene-background-status]`);
-  if (jobStatus) jobStatus.textContent = state.backgroundStatus || '未开启';
+  if (audioPolicyNote) audioPolicyNote.textContent = state.audioSessionMode === 'mix'
+    ? (state.audioSessionSupported ? '尝试让音乐和视频一起出声，能否同时播放由系统决定。'
+      : '已选同时播放。当前浏览器无法控制混音，视频仍可能让音乐暂停。')
+    : '优先占用系统音频通道，音乐被打断后会尝试恢复。想两边都听，选「允许同时播放」。';
+  const method = mountedPanel.querySelector('[data-selene-method]');
+  method.hidden = state.protectionMode === 'off' || (!state.serverAvailable && !state.backgroundJobs);
+  method.querySelector('select').value = state.protectionMode;
+  mountedPanel.querySelector('[data-selene-hosting]').hidden = !state.backgroundJobs;
+  mountedPanel.querySelector('[data-selene-background-status]').textContent = state.backgroundStatus;
   const keepAliveStatus = DOC.querySelector(`#${PANEL_ID} [data-selene-keepalive-status]`);
   const keepAliveNative = DOC.querySelector(`#${PANEL_ID} [data-selene-keepalive-native]`);
+  const resume = mountedPanel.querySelector('[data-selene-return-keepalive]');
+  resume.hidden = !state.keepAlive || state.keepAliveActive;
+  resume.textContent = state.keepAliveSuspended ? '暂停歌曲，切到静音保活' : '启动静音保活';
   if (keepAliveStatus) {
     keepAliveStatus.textContent = state.keepAliveActive
       ? state.keepAliveManualTakeover
         ? '已手动回到静音保活'
         : '未选歌曲，静音保活运行中'
       : state.keepAliveSuspended
-        ? '当前歌曲已接管系统媒体'
+        ? '已选歌曲，静音保活已暂停'
       : state.keepAliveError
         ? `启动失败：${state.keepAliveError}`
       : state.keepAlive
-        ? '系统媒体尚未开始播放'
-        : '无媒体恢复 · 返回时检查播放状态';
+        ? '等待启动静音音频'
+        : state.backgroundJobs ? '仅服务端托管，不播放无声轨。' : '已关闭，仍会记住播放进度。';
     keepAliveStatus.dataset.state = state.keepAliveActive ? 'active' : state.keepAliveError ? 'error' : state.keepAlive ? 'pending' : 'off';
   }
   if (keepAliveNative) keepAliveNative.hidden = !state.keepAlive || state.keepAliveActive || state.keepAliveSuspended;
@@ -185,40 +192,75 @@ function mountPanel() {
             <input id="selene_menu_enabled" type="checkbox">
             <span>显示扩展菜单入口</span>
           </label>
-          <label class="checkbox_label" for="selene_keep_alive">
-            <input id="selene_keep_alive" type="checkbox">
-            <span>系统媒体保活</span>
-          </label>
         </div>
-        <small data-selene-keepalive-status data-state="off">无媒体恢复</small>
-        <label class="checkbox_label" for="selene_background">
-          <input id="selene_background" type="checkbox">
-          <span>酒馆后台生成</span>
-        </label>
-        <small data-selene-background-status role="status">未开启</small>
-        <small class="selene-keepalive-note">需 Selene 服务端或云月。断线仍可能计费。取回或停止请到播放器设置 → 后台播放与保活。</small>
-        <div class="selene-keepalive-native" data-selene-keepalive-native hidden></div>
-        <label class="selene-audio-policy" for="selene_audio_session_mode">
-          <span>与其他应用播放</span>
-          <select id="selene_audio_session_mode">
-            <option value="priority">优先播放（推荐）</option>
-            <option value="mix">允许同时播放</option>
-          </select>
-        </label>
-        <small class="selene-audio-policy-note" data-selene-audio-policy-note></small>
+        <div class="selene-background-options">
+          <section>
+            <label class="selene-audio-policy" for="selene_audio_session_mode">
+              <b>听歌时播放视频</b>
+              <select id="selene_audio_session_mode">
+                <option value="priority">优先播放（推荐）</option>
+                <option value="mix">允许同时播放</option>
+              </select>
+            </label>
+            <small data-selene-audio-policy-note></small>
+          </section>
+          <section>
+            <label class="checkbox_label" for="selene_keep_alive">
+              <input id="selene_keep_alive" type="checkbox">
+              <b>静音保活</b>
+            </label>
+            <small>没选歌时循环播放无声轨，开始听歌后自动让给歌曲。无需服务端，手机仍可能暂停网页。</small>
+            <label class="selene-audio-policy" data-selene-method hidden>
+              <span>保活方式</span>
+              <select id="selene_protection_mode">
+                <option value="phone">仅手机音频</option>
+                <option value="both">手机音频 + 服务端托管</option>
+                <option value="server">仅服务端，不用无声轨</option>
+              </select>
+            </label>
+            <small data-selene-keepalive-status data-state="off"></small>
+            <div data-selene-hosting hidden>
+              <small data-selene-background-status role="status"></small>
+              <small>服务器可在断线后继续生成回复，仍可能计费。取回和停止请到播放器设置 → 后台播放与保活。</small>
+            </div>
+            <div class="selene-keepalive-native" data-selene-keepalive-native hidden></div>
+            <button type="button" class="menu_button" data-selene-return-keepalive hidden>启动静音保活</button>
+          </section>
+        </div>
         <div class="selene-setting-actions">
-          <button type="button" class="menu_button" data-selene-return-keepalive>回到保活</button>
           <button type="button" class="menu_button" data-selene-reset-position>重置播放器位置</button>
           <button type="button" class="menu_button" data-selene-reset-window>重置窗口尺寸</button>
           <button type="button" class="menu_button" data-selene-reset-companion-position>重置角色陪听位置</button>
         </div>
         <button type="button" class="menu_button" data-selene-retry hidden disabled>重试加载播放器</button>
         <small data-selene-status>正在检查播放器…</small>
-        <small class="selene-keepalive-note">“回到保活”会让静音媒体手动接管；下次播放歌曲时会自动让位。</small>
         <div class="selene-panel-help">
           <details>
             <summary>简单说明书</summary>
             <div class="selene-quick-guide">
+              <section>
+                <h4>没装服务端，能边刷视频边等回复吗？</h4>
+                <p>开启「静音保活」，选「允许同时播放」。手机会尝试保留播放通道。浏览器还在运行且连接正常时，酒馆可以继续接收回复。系统挂起网页或断网后，手机无法保证继续生成。</p>
+              </section>
+              <section>
+                <h4>有服务端，怎样保留原来的音频？</h4>
+                <p>打开「静音保活」，检测到 Selene 或云月服务端后会出现「保活方式」。用「仅手机音频」保留原来的用法。选「手机音频 + 服务端托管」可以保留无声轨和歌曲切换，并让服务器接手聊天。只想刷视频等回复，可选「仅服务端，不用无声轨」。</p>
+                <p>选择托管后，等到「服务端已接手」再切出去。若已在云月开启托管，请以云月状态为准。需要安装时，展开说明书下方的「独立服务端一键安装」。</p>
+              </section>
+              <section>
+                <h4>回来后怎么取回或停止回复</h4>
+                <p>原页面会尝试接着收。若页面被关闭，在同一浏览器登录原账号，打开「播放器设置 → 后台播放与保活 → 取回上次回复」，复制原文。Selene 独立服务端最多保留 10 分钟，重启会清空。</p>
+                <p>取消时点酒馆停止键，或在原标签页点「停止后台任务」。关掉开关只影响之后的请求。由云月托管时，请在云月面板操作。</p>
+                <p>支持单人 OpenAI / Custom 普通文本生成和重新生成。群聊、工具调用、图片和角色陪听不参与托管。</p>
+              </section>
+              <section>
+                <h4>听歌和刷视频能一起出声吗？</h4>
+                <p>「优先播放」会争取占用系统音频通道。「允许同时播放」会尝试让音乐和视频都出声，遇到打断时等系统允许再恢复。有些浏览器无法控制混音，回到页面后才可能续播。</p>
+              </section>
+              <section>
+                <h4>无声轨和歌曲怎么切换？</h4>
+                <p>没选歌时，无声轨循环播放。播放音乐时，歌曲自动接替无声轨。暂停歌曲后保留歌曲的锁屏控制；若要切回无声轨，点「暂停歌曲，切到静音保活」。</p>
+              </section>
               <section>
                 <h4>安装、打开与恢复窗口</h4>
                 <p>从酒馆的「扩展 → 安装扩展」粘贴 Selene 仓库链接。安装后可以在本面板开启「显示播放器窗口」，也可以在魔杖菜单里点「音乐播放器」。若窗口跑到屏幕边缘，先点「重置播放器位置」，尺寸不合适再点「重置窗口尺寸」。</p>
@@ -255,9 +297,20 @@ function mountPanel() {
                 <h4>私聊、群聊和陪听工具</h4>
                 <p>点联系人进入私聊，点「＋ 建群」并勾选至少两位联系人即可创建群聊。群聊中输入 @角色名 可指定回应人物，也能在手机上长按头像或在电脑上右键头像插入。「更多功能」里可以查看我们的歌、音乐记忆、陪听时长和听后票根。</p>
               </section>
+            </div>
+          </details>
+          <details class="selene-install">
+            <summary>独立服务端一键安装</summary>
+            <div class="selene-quick-guide">
               <section>
-                <h4>系统媒体保活与播放冲突</h4>
-                <p>在本面板开启「系统媒体保活」。首次启动或浏览器要求授权时，可点「回到保活」，下一首歌曲会接替保活媒体。需要边听歌边使用其他应用时，将「与其他应用播放」切到「允许同时播放」，效果取决于系统和浏览器。</p>
+                <h4>仅供需要聊天后台生成的酒馆管理员使用</h4>
+                <p>已用云月托管，或只想听歌，可以跳过。使用别人提供的酒馆，请把命令交给管理员。</p>
+                <p>先停止酒馆，在含有 server.js 和 config.yaml 的酒馆根目录打开终端。Windows、macOS、Linux 和 Termux 通用，需要 Node.js 20 及以上。</p>
+                <p>命令从本项目 GitHub 下载并校验安装文件。若服务端插件开关未开启，会先备份配置并开启它。此开关对所有服务端插件生效，请先确认 plugins 目录中的插件都可信。</p>
+                <textarea data-selene-command aria-label="独立服务端安装命令" readonly spellcheck="false" rows="4"></textarea>
+                <button type="button" class="menu_button" data-selene-copy>复制安装命令</button>
+                <small role="status" data-selene-copy-status></small>
+                <p>整行粘贴到终端并回车。看到「Selene 服务端已就绪」后重启酒馆、刷新页面。开启「静音保活」，在「保活方式」中选带服务端的选项。</p>
               </section>
             </div>
           </details>
@@ -276,7 +329,9 @@ function mountPanel() {
   bindSwitch('#selene_companion_visible', (controls, value) => controls.setCompanionVisible(value));
   bindSwitch('#selene_auto_show', (controls, value) => controls.setAutoShow(value));
   bindSwitch('#selene_menu_enabled', (controls, value) => controls.setMenuEnabled(value));
-  bindSwitch('#selene_background', (controls, value) => controls.setBackground(value));
+  $('#selene_protection_mode').on('change', function () {
+    void api()?.setProtectionMode(this.value);
+  });
   bindSwitch('#selene_keep_alive', (controls, value) => controls.setKeepAlive(value));
   $('#selene_audio_session_mode').on('change', function () {
     api()?.setAudioSessionMode?.(this.value);
@@ -318,6 +373,20 @@ function mountPanel() {
 
   ROOT.addEventListener('selene-music-player-state', syncPanel);
   mountedPanel = DOC.getElementById(PANEL_ID);
+  const field = mountedPanel.querySelector('[data-selene-command]');
+  const feedback = mountedPanel.querySelector('[data-selene-copy-status]');
+  field.value = INSTALL_COMMAND;
+  mountedPanel.querySelector('[data-selene-copy]').addEventListener('click', async () => {
+    try {
+      await ROOT.navigator.clipboard.writeText(INSTALL_COMMAND);
+      feedback.textContent = '已复制，可粘贴到酒馆终端。';
+    } catch {
+      field.focus();
+      field.select();
+      field.setSelectionRange(0, field.value.length);
+      feedback.textContent = '命令已选中，请长按复制或按 Ctrl/Cmd + C。';
+    }
+  });
   watchPanel(mountedPanel);
   connectPanel();
   syncPanel();

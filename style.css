@@ -16,6 +16,7 @@
 
 #selene-music-extension-settings .selene-panel-help {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin: 12px 0 0;
 }
@@ -71,6 +72,31 @@
   line-height: 1.55;
 }
 
+#selene-music-extension-settings .selene-quick-guide p + p {
+  margin-top: 6px;
+}
+
+#selene-music-extension-settings .selene-install textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 10px 0;
+  padding: 8px;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 8px;
+  font: 13px/1.5 monospace;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+#selene-music-extension-settings [data-selene-copy-status] {
+  display: block;
+  margin-bottom: 8px;
+}
+
 #selene-music-extension-settings .selene-panel-help .selene-release-notes {
   padding-left: 11px;
   list-style: none;
@@ -111,7 +137,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 14px;
-  margin-top: 12px;
+  justify-content: space-between;
+  margin: 0;
 }
 
 #selene-music-extension-settings .selene-audio-policy select {
@@ -127,14 +154,48 @@
   font: inherit;
 }
 
-#selene-music-extension-settings .selene-audio-policy-note {
+#selene-music-extension-settings .selene-background-options {
+  margin: 10px 0 14px;
+  border-block: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+
+#selene-music-extension-settings .selene-background-options section {
+  padding: 10px 0;
+}
+
+#selene-music-extension-settings .selene-background-options section + section {
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+#selene-music-extension-settings .selene-background-options .checkbox_label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+#selene-music-extension-settings .selene-background-options small {
   display: block;
-  margin: 6px 0 14px;
-  opacity: .7;
+  margin-top: 5px;
+  opacity: .82;
+  overflow-wrap: anywhere;
   line-height: 1.5;
 }
 
-#selene-music-extension-settings .selene-setting-actions .menu_button {
+#selene-music-extension-settings [data-selene-method] {
+  margin-top: 8px;
+}
+
+#selene-music-extension-settings .selene-background-options [hidden] {
+  display: none !important;
+}
+
+#selene-music-extension-settings [data-selene-return-keepalive][hidden] {
+  display: none !important;
+}
+
+#selene-music-extension-settings .selene-setting-actions .menu_button,
+#selene-music-extension-settings [data-selene-return-keepalive],
+#selene-music-extension-settings [data-selene-copy] {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -164,9 +225,7 @@
   height: 40px;
 }
 
-#selene-music-extension-settings [data-selene-status],
-#selene-music-extension-settings [data-selene-keepalive-status],
-#selene-music-extension-settings .selene-keepalive-note {
+#selene-music-extension-settings [data-selene-status] {
   display: block;
   margin-top: 6px;
   opacity: 0.82;
@@ -202,7 +261,7 @@
   color: inherit !important;
 }
 
-#selene-music-extension-settings .selene-setting-grid input[type='checkbox'] {
+#selene-music-extension-settings .checkbox_label input[type='checkbox'] {
   appearance: none;
   position: relative;
   flex: 0 0 32px;
@@ -216,7 +275,7 @@
   cursor: pointer;
 }
 
-#selene-music-extension-settings .selene-setting-grid input[type='checkbox']::before {
+#selene-music-extension-settings .checkbox_label input[type='checkbox']::before {
   content: '';
   position: absolute;
   inset: 3px auto auto 3px;
@@ -227,15 +286,15 @@
   box-shadow: 0 1px 3px #0003;
 }
 
-#selene-music-extension-settings .selene-setting-grid input[type='checkbox']:checked {
+#selene-music-extension-settings .checkbox_label input[type='checkbox']:checked {
   background: #638d7c;
 }
 
-#selene-music-extension-settings .selene-setting-grid input[type='checkbox']:checked::before {
+#selene-music-extension-settings .checkbox_label input[type='checkbox']:checked::before {
   left: 15px;
 }
 
-#selene-music-extension-settings .selene-setting-grid input[type='checkbox']:focus-visible {
+#selene-music-extension-settings .checkbox_label input[type='checkbox']:focus-visible {
   outline: 2px solid #70b7ff;
   outline-offset: 3px;
 }
