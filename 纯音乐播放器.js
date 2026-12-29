@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.24';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.25';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -616,13 +616,29 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   // Otherwise the silent keepalive becomes the active system card and iOS/macOS keeps showing a pause action.
   function mainTrackOwnsMediaSession(){return bilibiliPlayer.isOpen()||!!current&&!keepAliveManualTakeover;}
   function keepAliveActive(){return !!settings.keepAlive&&!keepAliveSuspendedForTrack&&!keepAliveAudio.paused&&!keepAliveAudio.ended;}
+  function audioModeStatus(){
+    const mix=settings.audioSessionMode==='mix';
+    if(audioSession?.state==='interrupted')return mix?'已开启 · 同时播放被系统打断':'已关闭 · 优先播放被系统打断';
+    if(!mix)return '已关闭 · 优先播放音乐';
+    if(!audioSession)return '已开启 · 当前浏览器不支持控制混音，已保存偏好';
+    if((playbackWanted||keepAliveActive())&&audioSession.state==='active'&&audioSession.type!=='ambient')return '已开启 · 系统暂未切换到混音模式';
+    return '已开启 · 允许同时播放，实际效果由系统决定';
+  }
+  function keepAliveStatus(){
+    if(!settings.keepAlive)return settings.backgroundJobs?'已开启 · 仅服务端托管，不播放无声轨':'已关闭 · 仍会记住播放进度';
+    if(keepAliveSuspendedForTrack)return '已开启 · 歌曲接管媒体通道，无声轨已暂停';
+    if(keepAliveError)return '已开启 · 无声轨启动失败：'+keepAliveError;
+    if(audioSession?.state==='interrupted')return '已开启 · 无声轨被系统打断';
+    if(keepAliveActive())return '已开启 · 无声轨运行中，放歌后自动切换';
+    return keepAlivePending?'已开启 · 等待点击恢复无声轨':'已开启 · 等待无声轨启动';
+  }
   function updateKeepAliveUI(){
     refreshMagazineSettings?.();
     const panel=DOC.querySelector(`#${ID} .settings-panel`),state=panel?.querySelector('[data-keepalive-state]'),button=panel?.querySelector('[data-keepalive-toggle]'),card=panel?.querySelector('[data-keepalive-card]');
     if(!state||!button)return;
-    const active=keepAliveActive(),suspended=!!settings.keepAlive&&keepAliveSuspendedForTrack,pending=!!settings.keepAlive&&keepAlivePending;
-    state.textContent=active?(keepAliveManualTakeover?'已手动回到静音保活':'未选歌曲，保活运行中'):suspended?'当前歌曲已接管系统媒体':keepAliveError?'启动失败':pending?'等待点击恢复媒体':settings.keepAlive?'等待播放':'无媒体恢复';
-    state.style.color=active||suspended?'#9fdda9':keepAliveError?'#ee9b9b':pending?'#f2cf70':'#b8b8c2';
+    panel.querySelector('[name=audioSessionMode]').checked=settings.audioSessionMode==='mix';
+    panel.querySelector('[data-audio-mode-state]').textContent=audioModeStatus();
+    state.textContent=keepAliveStatus();
     const mode=protectionMode();
     button.checked=mode!=='off';
     const method=panel.querySelector('[data-keepalive-method]');
@@ -631,10 +647,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const details=panel.querySelector('[data-background-card]');
     details.hidden=!settings.backgroundJobs;
     details.querySelector('[data-background-status]').textContent=backgroundStatus;
-    if(mode==='server')state.textContent='仅服务端，不使用静音音频';
-    else if(mode==='off')state.textContent='已关闭';
     card?.classList.remove('active');
-    card?.classList.toggle('keepalive-running',active);
+    card?.classList.toggle('keepalive-running',keepAliveActive());
   }
   function disarmKeepAliveGesture(){
     if(!keepAliveGestureArmed)return;
@@ -882,6 +896,11 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
         else setStatus('系统仍在占用媒体焦点，返回播放器点播放可再次恢复');
       }
     },delay);
+  }
+  function onAudioSessionChange(){
+    handleAudioSessionState();
+    updateKeepAliveUI();
+    emitPublicState();
   }
   function handleAudioSessionState(){
     if(audioSession?.state==='interrupted'){
@@ -5036,11 +5055,13 @@ ${latest.slice(-1500)}
           <details class="set-card settings-group">
             <summary>后台播放与保活</summary>
             <div class="setting-field">
-              <label class="setting-field"><span>听歌时播放视频</span><select name="audioSessionMode"><option value="priority">优先播放（推荐）</option><option value="mix">允许同时播放</option></select><small>优先播放会争取保留音乐的声音。想同时听到视频和音乐，选「允许同时播放」，效果取决于系统。</small></label>
+              <div class="set-card setting-field">
+                <label class="setting-row"><b>允许与其他应用同时播放</b><input type="checkbox" role="switch" name="audioSessionMode" aria-describedby="selene-player-audio-state"></label>
+                <small id="selene-player-audio-state" data-audio-mode-state role="status"></small>
+              </div>
               <div class="set-card setting-field" data-keepalive-card>
-                <label class="setting-row"><b>静音保活</b><input type="checkbox" data-keepalive-toggle></label>
-                <small>没选歌时播放无声轨，播放歌曲后自动切换。无需安装服务端，网页仍可能被系统暂停。</small>
-                <small data-keepalive-state></small>
+                <label class="setting-row"><b>静音保活</b><input type="checkbox" role="switch" data-keepalive-toggle aria-describedby="selene-player-keep-state"></label>
+                <small id="selene-player-keep-state" data-keepalive-state role="status"></small>
                 <label data-keepalive-method hidden>保活方式<select aria-label="保活方式">
                   <option value="phone">仅手机音频</option>
                   <option value="both">手机音频 + 服务端托管</option>
@@ -5144,7 +5165,7 @@ ${latest.slice(-1500)}
     refreshRecommendPromptStatus();
     f.querySelector('[data-reset-recommend-prompt]').onclick=()=>{settings.recommendPromptText=DEFAULT_RECOMMEND_PROMPT;f.elements.recommendPromptText.value=DEFAULT_RECOMMEND_PROMPT;save();};
     f.elements.searchMode.value=settings.searchMode;
-    f.elements.audioSessionMode.value=settings.audioSessionMode==='mix'?'mix':'priority';f.elements.searchSource.value=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
+    f.elements.searchSource.value=SEARCH_CODES.includes(settings.searchSource)?settings.searchSource:'auto';
     reportBackground(backgroundStatus);
     f.querySelector('[data-keepalive-method] select').onchange=event=>setProtectionMode(event.target.value);
     for(const button of f.querySelectorAll('[data-background-action]'))button.onclick=()=>backgroundAction(button.dataset.backgroundAction);
@@ -5178,7 +5199,7 @@ ${latest.slice(-1500)}
       }
       if(input.name==='searchSource')settings.searchSource=SEARCH_CODES.includes(input.value)?input.value:'auto';
       if(input.name==='playerSize'){settings.playerSize=input.value;settings.windowSize=null;bindUiPresetOnly(host);applyPlayerSize(host);fitPlayerWindow(host);syncStorybookAppearance(host);}
-      if(input.name==='audioSessionMode')setPublicAudioSessionMode(input.value);
+      if(input.name==='audioSessionMode')return setPublicAudioSessionMode(input.checked?'mix':'priority');
       save();
     };
     const backupExport=f.querySelector('[data-backup-export]'),backupImport=f.querySelector('[data-backup-import]'),backupFile=f.querySelector('[data-backup-file]');
@@ -8722,7 +8743,7 @@ ${latest.slice(-1500)}
     companionColorScheme?.addEventListener?.('change',refreshVelvetAppearance);
     audio.addEventListener('play',handleAudioPlay);audio.addEventListener('pause',handleUnexpectedPause);audio.addEventListener('seeked',()=>checkpointPlayback(true));audio.addEventListener('timeupdate',()=>{if(!audioPriming){paintTime();trackCompanionListeningTime();checkpointPlayback();}});audio.addEventListener('loadedmetadata',()=>{if(!audioPriming){paintTime();updateMediaPosition(true);}});audio.addEventListener('durationchange',()=>updateMediaPosition(true));audio.addEventListener('seeked',()=>{updateMediaPosition(true);checkpointPlayback(true);});audio.addEventListener('ratechange',()=>updateMediaPosition(true));
     audio.addEventListener('ended',()=>{if(bilibiliPlayer.isOpen()||audioPriming||pendingPlaybackSelection||!playbackWanted||!audio.ended)return;trackCompanionListeningTime({stop:true,saveNow:true});checkpointPlayback(true);updatePlayButton();paintTime();if(current)createCompanionTicket({automatic:true});if(settings.playMode==='one'&&current){const memories=companionMemoryList(),entry=memories[offlineKey(current)];if(entry){entry.loops=(Number(entry.loops)||0)+1;save();}audio.currentTime=0;playbackWanted=true;void resumeMainAudioFromMediaSession();return;}if(!switchMediaTrack(1))playbackWanted=false;});
-    audioSession?.addEventListener?.('statechange',handleAudioSessionState);
+    audioSession?.addEventListener?.('statechange',onAudioSessionChange);
     bindContextEvents();
   }
   const miniFocusTimers=new Set();
@@ -8743,7 +8764,7 @@ ${latest.slice(-1500)}
     const row=toggle.closest('[data-type="script"],[data-script-name],.script-item,.TH-script-item');
     if(isOwnScriptRow(row,toggle))cleanupPlayer();
   };
-  function cleanupPlayer(){if(disposed||ROOT.__SAFE_MUSIC_CLEANUP__!==cleanupPlayer)return;closeSeleneModal(null);queueDragCleanup?.();queueDragCleanup=null;DOC.getElementById(`${ID}-ux-upgrade-style`)?.remove();mobileWindowObserver?.disconnect();checkpointPlayback(true);disposed=true;stopCatalogRefresh();for(const controller of dataRequestControllers)controller.abort();resetLyrics();emitPlaybackState(true);disposeMusicLibrary();playbackPublicReady=false;for(const event of playbackPublicEvents)audio.removeEventListener(event,handlePublicPlaybackEvent);cleanupMoonlight?.();stopFloatingLyricAnimation();DOC.removeEventListener('visibilitychange',flushPlaybackOnHide);watchMiniDock();ROOT.clearTimeout(miniTapTimer);miniMascotCleanup?.();miniMascotCleanup=null;dismissCompanionPickToast();bilibili.closeSearch();try{scriptRecoveryListener?.stop?.();}catch{}scriptRecoveryListener=null;resultCoverObserver?.disconnect();resultCoverObserver=null;immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=null;skinMenuCleanup?.();skinMenuCleanup=null;lyricMenuCleanup?.();lyricMenuCleanup=null;sourceMenuCleanup?.();sourceMenuCleanup=null;for(const cancel of companionToneLoads.values())cancel();companionToneLoads.clear();companionToneCache.clear();companionColorScheme?.removeEventListener?.('change',syncCompanionAppearance);companionColorScheme?.removeEventListener?.('change',syncFloatingPanelThemes);companionColorScheme?.removeEventListener?.('change',refreshVelvetAppearance);libraryObserver?.disconnect();libraryObserver=null;if(menuAddTimer){ROOT.clearTimeout(menuAddTimer);menuAddTimer=0;}menuObserver?.disconnect();menuObserver=null;cleanupContextEvents();clearInterruptionRetry();audioSession?.removeEventListener?.('statechange',handleAudioSessionState);stopPlayback({release:true});if(audioPrimeUrl){ROOT.URL.revokeObjectURL(audioPrimeUrl);audioPrimeUrl='';}audio.remove();clearMediaSession();cleanupKeepAlive();const menuHandler=ROOT.__SAFE_MUSIC_MENU_HANDLER__;if(menuHandler){menuHandler.btn?.removeEventListener('click',menuHandler.handler);menuHandler.btn?.removeAttribute('data-safe-music');delete ROOT.__SAFE_MUSIC_MENU_HANDLER__;}for(const timer of miniFocusTimers)ROOT.clearTimeout(timer);miniFocusTimers.clear();DOC.removeEventListener('focusin',miniFocusGuard,true);DOC.removeEventListener('pointerdown',scriptToggleCleanup,true);DOC.removeEventListener('click',scriptToggleCleanup,true);ROOT.removeEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.removeEventListener('pagehide',handlePlayerPageHide);ROOT.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);DOC.getElementById(ID)?.remove();DOC.querySelectorAll(`[id^="${ID}-"]`).forEach(x=>x.remove());delete ROOT.__SELENE_MUSIC_PLAYER__;delete ROOT.__SAFE_MUSIC_PAGEHIDE__;delete ROOT.__SAFE_MUSIC_RESIZE_HANDLER__;delete ROOT.__SAFE_MUSIC_CLEANUP__;}
+  function cleanupPlayer(){if(disposed||ROOT.__SAFE_MUSIC_CLEANUP__!==cleanupPlayer)return;closeSeleneModal(null);queueDragCleanup?.();queueDragCleanup=null;DOC.getElementById(`${ID}-ux-upgrade-style`)?.remove();mobileWindowObserver?.disconnect();checkpointPlayback(true);disposed=true;stopCatalogRefresh();for(const controller of dataRequestControllers)controller.abort();resetLyrics();emitPlaybackState(true);disposeMusicLibrary();playbackPublicReady=false;for(const event of playbackPublicEvents)audio.removeEventListener(event,handlePublicPlaybackEvent);cleanupMoonlight?.();stopFloatingLyricAnimation();DOC.removeEventListener('visibilitychange',flushPlaybackOnHide);watchMiniDock();ROOT.clearTimeout(miniTapTimer);miniMascotCleanup?.();miniMascotCleanup=null;dismissCompanionPickToast();bilibili.closeSearch();try{scriptRecoveryListener?.stop?.();}catch{}scriptRecoveryListener=null;resultCoverObserver?.disconnect();resultCoverObserver=null;immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=null;skinMenuCleanup?.();skinMenuCleanup=null;lyricMenuCleanup?.();lyricMenuCleanup=null;sourceMenuCleanup?.();sourceMenuCleanup=null;for(const cancel of companionToneLoads.values())cancel();companionToneLoads.clear();companionToneCache.clear();companionColorScheme?.removeEventListener?.('change',syncCompanionAppearance);companionColorScheme?.removeEventListener?.('change',syncFloatingPanelThemes);companionColorScheme?.removeEventListener?.('change',refreshVelvetAppearance);libraryObserver?.disconnect();libraryObserver=null;if(menuAddTimer){ROOT.clearTimeout(menuAddTimer);menuAddTimer=0;}menuObserver?.disconnect();menuObserver=null;cleanupContextEvents();clearInterruptionRetry();audioSession?.removeEventListener?.('statechange',onAudioSessionChange);stopPlayback({release:true});if(audioPrimeUrl){ROOT.URL.revokeObjectURL(audioPrimeUrl);audioPrimeUrl='';}audio.remove();clearMediaSession();cleanupKeepAlive();const menuHandler=ROOT.__SAFE_MUSIC_MENU_HANDLER__;if(menuHandler){menuHandler.btn?.removeEventListener('click',menuHandler.handler);menuHandler.btn?.removeAttribute('data-safe-music');delete ROOT.__SAFE_MUSIC_MENU_HANDLER__;}for(const timer of miniFocusTimers)ROOT.clearTimeout(timer);miniFocusTimers.clear();DOC.removeEventListener('focusin',miniFocusGuard,true);DOC.removeEventListener('pointerdown',scriptToggleCleanup,true);DOC.removeEventListener('click',scriptToggleCleanup,true);ROOT.removeEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.removeEventListener('pagehide',handlePlayerPageHide);ROOT.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);ROOT.visualViewport?.removeEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__);DOC.getElementById(ID)?.remove();DOC.querySelectorAll(`[id^="${ID}-"]`).forEach(x=>x.remove());delete ROOT.__SELENE_MUSIC_PLAYER__;delete ROOT.__SAFE_MUSIC_PAGEHIDE__;delete ROOT.__SAFE_MUSIC_RESIZE_HANDLER__;delete ROOT.__SAFE_MUSIC_CLEANUP__;}
   function handlePlayerPageHide(event){if(event?.persisted)checkpointPlayback(true);else cleanupPlayer();}
   ROOT.__SAFE_MUSIC_CLEANUP__=cleanupPlayer;ROOT.__SAFE_MUSIC_PAGEHIDE__=handlePlayerPageHide; ROOT.__SAFE_MUSIC_RESIZE_HANDLER__=()=>{const el=DOC.getElementById(ID),mobile=isMobile(),keyboard=mobile&&mobileKeyboardOpen();el?.classList.toggle('touch-layout',mobile);el?.classList.toggle('keyboard-open',keyboard);if((!keyboard||ROOT.__TAURITAVERN__)&&!el?.classList.contains('pointer-interacting')){refreshStableMobileViewport(el);if(!preserveMiniGeometry(el)&&mobile){applyPlayerSize(el);applyMobilePosition(el);}applyCompanionPosition();}else if(keyboard)preserveMiniGeometry(el);renderDesktopLyrics(currentLyricWords);}; DOC.addEventListener('focusin',miniFocusGuard,true); DOC.addEventListener('pointerdown',scriptToggleCleanup,true); DOC.addEventListener('click',scriptToggleCleanup,true); ROOT.addEventListener('pagehide',handlePlayerPageHide);if(window!==ROOT)window.addEventListener('pagehide',handlePlayerPageHide); ROOT.addEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); ROOT.visualViewport?.addEventListener('resize',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); ROOT.visualViewport?.addEventListener('scroll',ROOT.__SAFE_MUSIC_RESIZE_HANDLER__); loadPlaybackRecord();const playerWindow=mount();applyPlayerVisibility(settings.enabled);events();restorePlaybackSelection();if(settings.keepAlive)syncKeepAliveWithPlayback();DOC.addEventListener('visibilitychange',flushPlaybackOnHide);audio.addEventListener('play',blockPlaybackWhenDisabled);menu();bindScriptRecoveryButton(playerWindow);
   function bindWindowFeatures(el){const toggleImmersive=value=>{settings.immersive=value??!el.classList.contains('immersive');el.classList.toggle('immersive',settings.immersive);syncStorybookLayout?.(el);updatePlayMode();el.classList.remove('lyrics-focus');renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true);if(settings.immersive&&!settings.windowSize&&!isMobile()){el.style.width='min(900px,calc(100vw - 28px))';el.style.height='min(680px,calc(100vh - 28px))';}save();};el.querySelector('.now .selene-player-artwork').onclick=()=>{if(current)toggleImmersive(true);};el.querySelector('.selene-open-synced-lyrics')?.addEventListener('click',()=>{toggleImmersive(true);el.querySelector('.immersive-close').focus({preventScroll:true});});if(ROOT.ResizeObserver){immersiveLyricsObserver?.disconnect();immersiveLyricsObserver=new ROOT.ResizeObserver(()=>renderImmersiveLyrics(activeLyricIndex(audio.currentTime),true));immersiveLyricsObserver.observe(el.querySelector('.immersive-lyric'));}el.querySelector('.immersive-close').onclick=()=>toggleImmersive(false);const cover=el.querySelector('.immersive-cover');cover.onclick=()=>toggleImmersive(false);cover.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();cover.click();}};el.querySelector('.immersive-lyric').onclick=event=>{const row=event.target.closest('[data-lyric-index]');if(!row)return;const line=lyricTimeline[Number(row.dataset.lyricIndex)],duration=Number(audio.duration);if(line&&Number.isFinite(duration)&&line.time<=duration){audio.currentTime=line.time;paintTime();updateMediaPosition(true);}};el.querySelector('.pin').onclick=()=>{settings.windowPinned=!settings.windowPinned;el.classList.toggle('pinned',settings.windowPinned);el.querySelector('.pin').title=settings.windowPinned?'取消固定窗口':'固定窗口，禁止移动和缩放';save();};const head=el.querySelector('.selene-player-head'),startMove=head.onpointerdown;head.onpointerdown=e=>{if(settings.windowPinned)return;startMove?.call(head,e);};let resize=null;el.querySelectorAll('.resize-handle').forEach(handle=>{handle.onpointerdown=e=>{if(settings.windowPinned||isMobile())return;const rect=el.getBoundingClientRect();resize={dir:handle.dataset.r,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top,width:rect.width,height:rect.height};handle.setPointerCapture?.(e.pointerId);e.preventDefault();e.stopPropagation();};handle.onpointermove=e=>{if(!resize)return;const dx=e.clientX-resize.x,dy=e.clientY-resize.y,west=resize.dir.includes('w'),north=resize.dir.includes('n'),east=resize.dir.includes('e'),south=resize.dir.includes('s'),minW=300,minH=220,maxW=(ROOT.innerWidth||1200)-12,maxH=(ROOT.innerHeight||800)-12;let width=resize.width+(east?dx:west?-dx:0),height=resize.height+(south?dy:north?-dy:0),left=resize.left+(west?dx:0),top=resize.top+(north?dy:0);width=Math.max(minW,Math.min(maxW,width));height=Math.max(minH,Math.min(maxH,height));if(west)left=resize.left+resize.width-width;if(north)top=resize.top+resize.height-height;left=Math.max(6,Math.min((ROOT.innerWidth||1200)-width-6,left));top=Math.max(6,Math.min((ROOT.innerHeight||800)-height-6,top));el.style.setProperty('left',`${left}px`,'important');el.style.setProperty('top',`${top}px`,'important');el.style.setProperty('right','auto','important');el.style.setProperty('bottom','auto','important');el.style.setProperty('width',`${width}px`,'important');el.style.setProperty('height',`${height}px`,'important');e.preventDefault();};const finish=()=>{if(!resize)return;const rect=el.getBoundingClientRect();settings.windowSize={width:Math.round(rect.width),height:Math.round(rect.height)};settings.position={right:Math.max(0,Math.round((ROOT.innerWidth||0)-rect.right)),bottom:Math.max(0,Math.round((ROOT.innerHeight||0)-rect.bottom))};resize=null;save();};handle.onpointerup=finish;handle.onpointercancel=finish;});}
@@ -10577,6 +10598,7 @@ ${latest.slice(-1500)}
       menuEnabled:!EXTENSION_MODE||settings.menuEnabled!==false,
       audioSessionMode:settings.audioSessionMode==='mix'?'mix':'priority',
       audioSessionSupported:!!audioSession,
+      audioModeStatus:audioModeStatus(),keepAliveStatus:keepAliveStatus(),
       backgroundJobs:settings.backgroundJobs===true,backgroundStatus,
       protectionMode:protectionMode(),serverAvailable:!!backgroundJobs?.available,
       keepAlive:!!settings.keepAlive,
@@ -10684,8 +10706,7 @@ ${latest.slice(-1500)}
     if(settings.keepAlive||playbackWanted)applyAudioSessionMode();
     clearInterruptionRetry();
     handleAudioSessionState();
-    const input=DOC.querySelector(`#${ID} .settings-panel [name=audioSessionMode]`);
-    if(input)input.value=settings.audioSessionMode;
+    updateKeepAliveUI();
     save();emitPublicState();return publicState();
   }
   function resetPublicPosition(){

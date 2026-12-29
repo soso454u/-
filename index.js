@@ -7,12 +7,12 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.11.24';
+const PLAYER_MODULE_VERSION = '2.11.25';
 const INSTALL_COMMAND = `node -e "fetch('https://raw.githubusercontent.com/soso454u/-/v2.11.24/install-background.cjs').then(r=>r.text()).then(s=>{require('assert').strictEqual(require('crypto').createHash('sha256').update(s).digest('hex'),'e68eee6428efc531830eca92b73a24803eb2c027965328e8e55c64efa15467db');require('child_process').execFileSync(process.execPath,['-'],{input:s,stdio:['pipe','inherit','inherit']})})"`;
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.11.25', '同时播放和静音保活改为两个独立开关，下方显示当前状态，原来的选择会保留。'],
   ['2.11.24', '加强优先播放和混播的中断恢复，静音保活可叠加服务端托管，说明书下方新增一键安装。'],
-  ['2.11.23', '支持播放进度恢复和聊天断线续传，可用 Selene 独立服务端或云月。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -98,12 +98,8 @@ function syncPanel() {
   $('#selene_auto_show').prop('checked', state.autoShow);
   $('#selene_menu_enabled').prop('checked', state.menuEnabled);
   $('#selene_keep_alive').prop('checked', state.protectionMode !== 'off');
-  $('#selene_audio_session_mode').val(state.audioSessionMode || 'priority');
-  const audioPolicyNote = DOC.querySelector(`#${PANEL_ID} [data-selene-audio-policy-note]`);
-  if (audioPolicyNote) audioPolicyNote.textContent = state.audioSessionMode === 'mix'
-    ? (state.audioSessionSupported ? '尝试让音乐和视频一起出声，能否同时播放由系统决定。'
-      : '已选同时播放。当前浏览器无法控制混音，视频仍可能让音乐暂停。')
-    : '优先占用系统音频通道，音乐被打断后会尝试恢复。想两边都听，选「允许同时播放」。';
+  $('#selene_audio_session_mode').prop('checked', state.audioSessionMode === 'mix');
+  mountedPanel.querySelector('[data-selene-audio-policy-note]').textContent = state.audioModeStatus;
   const method = mountedPanel.querySelector('[data-selene-method]');
   method.hidden = state.protectionMode === 'off' || (!state.serverAvailable && !state.backgroundJobs);
   method.querySelector('select').value = state.protectionMode;
@@ -115,18 +111,7 @@ function syncPanel() {
   resume.hidden = !state.keepAlive || state.keepAliveActive;
   resume.textContent = state.keepAliveSuspended ? '暂停歌曲，切到静音保活' : '启动静音保活';
   if (keepAliveStatus) {
-    keepAliveStatus.textContent = state.keepAliveActive
-      ? state.keepAliveManualTakeover
-        ? '已手动回到静音保活'
-        : '未选歌曲，静音保活运行中'
-      : state.keepAliveSuspended
-        ? '已选歌曲，静音保活已暂停'
-      : state.keepAliveError
-        ? `启动失败：${state.keepAliveError}`
-      : state.keepAlive
-        ? '等待启动静音音频'
-        : state.backgroundJobs ? '仅服务端托管，不播放无声轨。' : '已关闭，仍会记住播放进度。';
-    keepAliveStatus.dataset.state = state.keepAliveActive ? 'active' : state.keepAliveError ? 'error' : state.keepAlive ? 'pending' : 'off';
+    keepAliveStatus.textContent = state.keepAliveStatus;
   }
   if (keepAliveNative) keepAliveNative.hidden = !state.keepAlive || state.keepAliveActive || state.keepAliveSuspended;
   setStatus(state.visible ? '播放器窗口已显示' : '播放器窗口已隐藏', state.visible ? 'visible' : 'hidden');
@@ -195,21 +180,18 @@ function mountPanel() {
         </div>
         <div class="selene-background-options">
           <section>
-            <label class="selene-audio-policy" for="selene_audio_session_mode">
-              <b>听歌时播放视频</b>
-              <select id="selene_audio_session_mode">
-                <option value="priority">优先播放（推荐）</option>
-                <option value="mix">允许同时播放</option>
-              </select>
+            <label class="checkbox_label" for="selene_audio_session_mode">
+              <input id="selene_audio_session_mode" type="checkbox" role="switch" aria-describedby="selene_audio_mode_status">
+              <b>允许与其他应用同时播放</b>
             </label>
-            <small data-selene-audio-policy-note></small>
+            <small id="selene_audio_mode_status" data-selene-audio-policy-note role="status"></small>
           </section>
           <section>
             <label class="checkbox_label" for="selene_keep_alive">
-              <input id="selene_keep_alive" type="checkbox">
+              <input id="selene_keep_alive" type="checkbox" role="switch" aria-describedby="selene_keep_alive_status">
               <b>静音保活</b>
             </label>
-            <small>没选歌时循环播放无声轨，开始听歌后自动让给歌曲。无需服务端，手机仍可能暂停网页。</small>
+            <small id="selene_keep_alive_status" data-selene-keepalive-status role="status"></small>
             <label class="selene-audio-policy" data-selene-method hidden>
               <span>保活方式</span>
               <select id="selene_protection_mode">
@@ -218,7 +200,6 @@ function mountPanel() {
                 <option value="server">仅服务端，不用无声轨</option>
               </select>
             </label>
-            <small data-selene-keepalive-status data-state="off"></small>
             <div data-selene-hosting hidden>
               <small data-selene-background-status role="status"></small>
               <small>服务器可在断线后继续生成回复，仍可能计费。取回和停止请到播放器设置 → 后台播放与保活。</small>
@@ -240,7 +221,7 @@ function mountPanel() {
             <div class="selene-quick-guide">
               <section>
                 <h4>没装服务端，能边刷视频边等回复吗？</h4>
-                <p>开启「静音保活」，选「允许同时播放」。手机会尝试保留播放通道。浏览器还在运行且连接正常时，酒馆可以继续接收回复。系统挂起网页或断网后，手机无法保证继续生成。</p>
+                <p>开启「静音保活」和「允许与其他应用同时播放」。手机会尝试保留播放通道。浏览器还在运行且连接正常时，酒馆可以继续接收回复。系统挂起网页或断网后，手机无法保证继续生成。</p>
               </section>
               <section>
                 <h4>有服务端，怎样保留原来的音频？</h4>
@@ -255,7 +236,7 @@ function mountPanel() {
               </section>
               <section>
                 <h4>听歌和刷视频能一起出声吗？</h4>
-                <p>「优先播放」会争取占用系统音频通道。「允许同时播放」会尝试让音乐和视频都出声，遇到打断时等系统允许再恢复。有些浏览器无法控制混音，回到页面后才可能续播。</p>
+                <p>打开「允许与其他应用同时播放」会尝试让音乐和视频都出声。关闭后恢复原来的「优先播放」。这不会改变「静音保活」的选择。有些浏览器无法控制混音，回到页面后才可能续播。</p>
               </section>
               <section>
                 <h4>无声轨和歌曲怎么切换？</h4>
@@ -333,10 +314,7 @@ function mountPanel() {
     void api()?.setProtectionMode(this.value);
   });
   bindSwitch('#selene_keep_alive', (controls, value) => controls.setKeepAlive(value));
-  $('#selene_audio_session_mode').on('change', function () {
-    api()?.setAudioSessionMode?.(this.value);
-    syncPanel();
-  });
+  bindSwitch('#selene_audio_session_mode', (controls, value) => controls.setAudioSessionMode(value ? 'mix' : 'priority'));
 
   $(`#${PANEL_ID} [data-selene-retry]`).on('click', () => {
     if (ownsPanel() && startupError) void activateRuntime();
