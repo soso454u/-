@@ -7,11 +7,11 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.11.22';
+const PLAYER_MODULE_VERSION = '2.11.23';
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.11.23', '新增无媒体恢复与可选的独立后台生成，兼容云月。'],
   ['2.11.22', '脚本版刷新酒馆时自动检查更新，无需手动清缓存。'],
-  ['2.11.21', '手动选择巡回寺时为网关重试和网络传输留足时间。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');
@@ -32,6 +32,7 @@ let lifecycleActive = true;
 let lifecycleEpoch = 0;
 function configureRuntimeAssets() {
   ROOT.__SELENE_EXTENSION_MODE__ = true;
+  ROOT.__SELENE_BACKGROUND_URL__ = extensionAsset('background.mjs').href;
   ROOT.__SELENE_KEEPALIVE_URL__ = extensionAsset('keepalive.m4a').href;
   ROOT.__SELENE_KEEPALIVE_ARTWORK_URL__ = extensionAsset('keepalive-cover.png').href;
   ROOT.__SELENE_WINTER_ASSET_BASE__ = extensionAsset('winter-notebook/').href;
@@ -101,6 +102,9 @@ function syncPanel() {
   if (audioPolicyNote) audioPolicyNote.textContent = state.audioSessionSupported
     ? '允许同时播放会请求与其他应用混音，实际效果由系统与浏览器决定。'
     : '当前浏览器未提供 Audio Session；已保存偏好，同时播放效果由系统与浏览器决定。';
+  $('#selene_background').prop('checked', state.backgroundJobs === true);
+  const jobStatus = DOC.querySelector(`#${PANEL_ID} [data-selene-background-status]`);
+  if (jobStatus) jobStatus.textContent = state.backgroundStatus || '未开启';
   const keepAliveStatus = DOC.querySelector(`#${PANEL_ID} [data-selene-keepalive-status]`);
   const keepAliveNative = DOC.querySelector(`#${PANEL_ID} [data-selene-keepalive-native]`);
   if (keepAliveStatus) {
@@ -114,7 +118,7 @@ function syncPanel() {
         ? `启动失败：${state.keepAliveError}`
       : state.keepAlive
         ? '系统媒体尚未开始播放'
-        : '未启动';
+        : '无媒体恢复 · 返回时检查播放状态';
     keepAliveStatus.dataset.state = state.keepAliveActive ? 'active' : state.keepAliveError ? 'error' : state.keepAlive ? 'pending' : 'off';
   }
   if (keepAliveNative) keepAliveNative.hidden = !state.keepAlive || state.keepAliveActive || state.keepAliveSuspended;
@@ -186,7 +190,13 @@ function mountPanel() {
             <span>系统媒体保活</span>
           </label>
         </div>
-        <small data-selene-keepalive-status data-state="off">未启动</small>
+        <small data-selene-keepalive-status data-state="off">无媒体恢复</small>
+        <label class="checkbox_label" for="selene_background">
+          <input id="selene_background" type="checkbox">
+          <span>酒馆后台生成</span>
+        </label>
+        <small data-selene-background-status role="status">未开启</small>
+        <small class="selene-keepalive-note">需 Selene 服务端或云月。断线仍可能计费。取回或停止请到播放器设置 → 后台播放与保活。</small>
         <div class="selene-keepalive-native" data-selene-keepalive-native hidden></div>
         <label class="selene-audio-policy" for="selene_audio_session_mode">
           <span>与其他应用播放</span>
@@ -266,6 +276,7 @@ function mountPanel() {
   bindSwitch('#selene_companion_visible', (controls, value) => controls.setCompanionVisible(value));
   bindSwitch('#selene_auto_show', (controls, value) => controls.setAutoShow(value));
   bindSwitch('#selene_menu_enabled', (controls, value) => controls.setMenuEnabled(value));
+  bindSwitch('#selene_background', (controls, value) => controls.setBackground(value));
   bindSwitch('#selene_keep_alive', (controls, value) => controls.setKeepAlive(value));
   $('#selene_audio_session_mode').on('change', function () {
     api()?.setAudioSessionMode?.(this.value);

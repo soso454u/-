@@ -1,0 +1,7 @@
+{
+  "name": "selene-background",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "license": "AGPL-3.0-only"
+}

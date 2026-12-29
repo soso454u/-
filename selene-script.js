@@ -6,7 +6,7 @@ const ROOT = (() => {
   return root;
 })();
 
-const SCRIPT_ASSET_VERSION = '2.11.22';
+const SCRIPT_ASSET_VERSION = '2.11.23';
 const entryUrl = new URL(import.meta.url);
 // 分支上的入口只负责选版本，播放器和皮肤从同一个发布标签加载。
 const assetBase = new URL('.', entryUrl);
@@ -19,6 +19,7 @@ const scriptAsset = file => {
 
 function loadPlayer() {
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__) return;
+  ROOT.__SELENE_BACKGROUND_URL__ = scriptAsset('background.mjs').href;
   ROOT.__SELENE_WINTER_ASSET_BASE__ = scriptAsset('winter-notebook/').href;
   ROOT.__SELENE_MUSICBOX_ASSET_BASE__ = scriptAsset('musicbox/').href;
   ROOT.__SELENE_MINT_ASSET_BASE__ = scriptAsset('mint-keys/').href;
