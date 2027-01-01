@@ -7,12 +7,12 @@ const ROOT = (() => {
 
 // Every local runtime asset inherits the hot reload token, including lazy reloads.
 // This fulfils extension_hot_reload.self_managed_modules in manifest.json.
-const PLAYER_MODULE_VERSION = '2.11.25';
+const PLAYER_MODULE_VERSION = '2.11.26';
 const INSTALL_COMMAND = `node -e "fetch('https://raw.githubusercontent.com/soso454u/-/v2.11.24/install-background.cjs').then(r=>r.text()).then(s=>{require('assert').strictEqual(require('crypto').createHash('sha256').update(s).digest('hex'),'e68eee6428efc531830eca92b73a24803eb2c027965328e8e55c64efa15467db');require('child_process').execFileSync(process.execPath,['-'],{input:s,stdio:['pipe','inherit','inherit']})})"`;
 // Keep only the two newest versions, with one short sentence per release.
 const RELEASE_NOTES = [
+  ['2.11.26', '短暂断网时尝试恢复播放，可在播放源与音质中复制连接诊断。'],
   ['2.11.25', '同时播放和静音保活改为两个独立开关，下方显示当前状态，原来的选择会保留。'],
-  ['2.11.24', '加强优先播放和混播的中断恢复，静音保活可叠加服务端托管，说明书下方新增一键安装。'],
 ];
 const entryUrl = new URL(import.meta.url);
 const hotReloadToken = entryUrl.searchParams.get('st_hot_reload');

@@ -84,7 +84,7 @@ function fixture({ reply = '听这首吧\nSELENE_SONG: 新歌 | 周杰伦', pick
   const make=new Function('deps',`
     const {generateCompanionReply,companionCharacter,companionWasPicked,companionExplicitlyRequestedChoice,
       searchCompanionChoice,play,markCompanionPicked,companionMessages,console,offlineKey}=deps;
-    let companionRequest=0,companionBusy=false;
+    let playRequest=0,companionRequest=0,companionBusy=false;
     const disposed=false,current=null,companionMessageQueue=[],settings={companionApiKey:'test-key'};
     const renderCompanionDialog=()=>{},companionConversationKey=()=> 'contact',companionRecommendationTask=options=>options;
     const normalizeCompanionReply=text=>text,save=()=>{},setCompanionMessages=()=>{},speakCompanionReply=async()=>{};
@@ -94,6 +94,7 @@ function fixture({ reply = '听这首吧\nSELENE_SONG: 新歌 | 周杰伦', pick
     ${section('async function runCompanionTask','async function createCompanionTicket')}
     ${section('function companionSongField','function companionLatestRoundText')}
     ${section('function reportCompanionPick','function fulfillCompanionSongRequest')}
+    uniqueCompanionRecommendation.changeTrack=()=>++playRequest;
     return uniqueCompanionRecommendation;
   `);
   return {generated,played,marked,messages,reports,notices,request:make({
@@ -174,4 +175,15 @@ test('recommendations use the current contact card and the actual group particip
   assert.match(single,/selected-card:独立联系人/);assert.doesNotMatch(single,/selected-card:主角色/);
   const group=prompt({info:{isGroup:true,targetMembers:[{name:'甲'},{name:'乙'}]}});
   assert.match(group,/group-cards:甲,乙/);assert.match(group,/SELENE_SONG: 官方歌名 \| 官方歌手或作曲者/);
+});
+
+test('a late companion selection cannot replace a new track or resume after pause',async()=>{
+  const result=Promise.withResolvers();
+  const api=fixture({lookup:()=>result.promise});
+  const pending=api.request({});
+  await Promise.resolve();
+  api.request.changeTrack();
+  result.resolve({title:'Late',artist:'Fixture'});
+  await pending;
+  assert.deepEqual(api.played,[]);assert.deepEqual(api.notices,[]);
 });

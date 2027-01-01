@@ -10,7 +10,7 @@ function fixture({transport=async()=>new Response('{"data":[{"id":"ark-code-late
   const ROOT={AbortController,setTimeout,clearTimeout,fetch:async(...args)=>{calls.push(args);return transport(...args);}};
   if(hasST){ROOT.SillyTavern={};ROOT.getRequestHeaders=()=>headers;}
   const context=()=>ctx;
-  const api=new Function('ROOT','settings','context','Headers','fetch',`${section('function companionApiBase','function casualizeCompanionPunctuation')};return{companionApiBase,companionEndpoint,companionModelsEndpoint,requestCompanionApi,companionModelIds,companionCompletionPayload,companionResponseText,companionEmptyReplyError};`)(ROOT,settings,context,Headers,direct||(()=>{throw Error('unexpected browser direct request');}));
+  const api=new Function('ROOT','settings','context','Headers','fetch',`${section('const auxiliaryRequests=','async function fetchCacheBlob')}${section('function companionApiBase','function casualizeCompanionPunctuation')};return{companionApiBase,companionEndpoint,companionModelsEndpoint,requestCompanionApi,companionModelIds,companionCompletionPayload,companionResponseText,companionEmptyReplyError};`)(ROOT,settings,context,Headers,direct||(()=>{throw Error('unexpected browser direct request');}));
   return{...api,ROOT,settings,calls};
 }
 

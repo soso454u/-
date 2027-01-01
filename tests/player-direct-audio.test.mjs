@@ -62,6 +62,7 @@ function importer(settings) {
     const PLAYLIST_SOURCE_LABELS = { netease: '网易云音乐', tencent: 'QQ 音乐', kugou: '酷狗音乐' };
     ${section('function normalizeSongText','function lastLyricTime')}
     ${section('function playlistInputUrl','function playlistShareSource')}
+    ${section('function songArtworkKey','function reuseLibraryCovers')}
     ${importSource}
     return { importPlaylist, playlistSongsFromRows };
   `);

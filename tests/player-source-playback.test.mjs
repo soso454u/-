@@ -459,7 +459,7 @@ test('only Safari unsupported media triggers the online retry and a failed Blob 
 });
 
 test('bounded playback fetch enforces CORS, type, declared and streamed size, and deadline',async()=>{
-  const get=new Function('ROOT','fetch',section('async function fetchCacheBlob','async function cacheSong')+';return fetchCacheBlob;');
+  const get=new Function('ROOT','fetch',section('const auxiliaryRequests=','async function cacheSong')+';return fetchCacheBlob;');
   const run=(reply,timeout=1000)=>get({setTimeout,clearTimeout},(_,options)=>{
     assert.equal(options.mode,'cors');assert.equal(options.credentials,'omit');return reply(options.signal);
   })({audio:'https://cdn.test/song'},timeout,new AbortController(),9000);

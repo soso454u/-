@@ -7,7 +7,7 @@ function section(start,end){const a=source.indexOf(start),b=source.indexOf(end,a
 function harness(playlists=[],rows=[{id:'8',title:'Song',artist:'Artist'}]){
   const requests=[],settings={playlists};
   const api=new Function('settings','requests','rows',`
-    const PLAYLIST_SOURCE_LABELS={netease:'N',tencent:'Q',kugou:'K'},PLAYLIST_IMPORT_LIMIT=1000;
+    const disposed=false,PLAYLIST_SOURCE_LABELS={netease:'N',tencent:'Q',kugou:'K'},PLAYLIST_IMPORT_LIMIT=1000;
     const gatewayRequest=async(op,b)=>{requests.push(b);return rows;};
     const context=()=>null,setStatus=()=>{},toast=()=>{},save=()=>{},showPlaylists=()=>{},console={warn(){}};
     const getSongTitle=s=>s.name||s.title||'',getSongArtist=s=>s.artist,getSongAlbum=()=>'',songDuration=()=>0,getResponseUrl=()=>'',strip=s=>({...s}),offlineKey=s=>s.title+'::'+s.artist,lyricVersion=()=>'';

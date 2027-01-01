@@ -309,6 +309,7 @@ test('public playback shares enrollment, keeps the credential out of import and 
     assert.equal(headers.Authorization,url.endsWith('/resolve')?'Selene '+credential:undefined);
     assert.ok(!body.includes(credential));
     if(disabled)return {ok:false,status:403,json:async()=>({error:'INSTALL_DISABLED'})};
+    if(url.endsWith('/resolve'))return resolved('A');
     return {ok:true,json:async()=>({data:[]})};
   },{base:'https://gateway.test',public:true,installationMode:'auto'});
   await Promise.all([api.gatewayRequest('resolve',{}),api.gatewayRequest('resolve',{})]);
@@ -443,4 +444,132 @@ test('XQ and XW default to standard, honor quality overrides and keep QQ MID sep
   assert.equal(seen[0].song.id,track.songmid);
   await resolve(track,'auto',[]);
   assert.deepEqual(seen[1].qualities,{XQ:'standard',XW:'high'});
+});
+
+function networkHarness(fetch,options={}){
+  const connection={base:'https://fixture.test',public:true,...options};
+  const root=Object.assign(new EventTarget(),{AbortController,setTimeout,clearTimeout,fetch,navigator:{onLine:true}});
+  return new Function('ROOT','connection',`
+    const VERSION='test',channelCode=x=>/^[A-Z]{1,4}$/.test(x),setStatus=()=>{};
+    ${section('const dataRequestControllers=','function managedTrack')}
+    return {root:ROOT,request:gatewayRequest,diagnosticText,cancelGatewayRequests,active:dataRequestControllers};
+  `)(root,connection);
+}
+const turn=()=>new Promise(resolve=>setImmediate(resolve));
+const lookup={source:'AUTO',song};
+test('network recovery is bounded and abortable, credentials and payloads stay out of diagnostics',async()=>{
+  let calls=0;
+  const api=networkHarness(async()=>{
+    if(++calls===1)throw TypeError('private');
+    return Response.json({data:{source:'A',quality:'128',url:'https://cdn.test/secret'}},{headers:{'X-Request-ID':'1234567890abcdef'}});
+  });
+  await api.request('resolve',lookup);
+  assert.equal(calls,2);assert.equal(api.active.size,0);
+  assert.match(api.diagnosticText(),/重试 1 次/);assert.match(api.diagnosticText(),/1234567890abcdef/);
+  assert.doesNotMatch(api.diagnosticText(),/secret|Fixture|https|private/);
+  calls=0;
+  api.root.fetch=async()=>{calls++;throw TypeError('private');};
+  await assert.rejects(api.request('resolve',lookup),{code:'NETWORK'});assert.equal(calls,2);
+  const owner={},next=api.request('resolve',lookup,undefined,owner);
+  await turn();owner.cancelLookup('切歌');await assert.rejects(next,{cancelled:true});
+  await turn();assert.equal(calls,3);assert.equal(api.active.size,0);
+  for(const action of ['activate','install'])await assert.rejects(api.request(action,{}),{code:'NETWORK'});
+  assert.equal(calls,5);
+});
+
+test('HTTP policies, proxy errors, invalid JSON and schema errors are distinct',async()=>{
+  for(const [status,reason,code] of [[401,'UNAUTHORIZED'],[403,'ORIGIN_DENIED'],[404,'NOT_FOUND'],[429,'RATE_LIMIT'],
+    [500,null,'HTTP_500'],[502,'UPSTREAM_ERROR'],[503,'BUSY'],[504,'TIMEOUT'],[200,null,'NON_JSON'],[200,'broken','INVALID_RESPONSE']]){
+    let count=0;
+    const api=networkHarness(async()=>{
+      count++;
+      return new Response(reason?JSON.stringify({error:reason}):'<html>private</html>',{status,headers:{'Retry-After':'60'}});
+    });
+    await assert.rejects(api.request('resolve',lookup),{status,code:code||reason});
+    if(status===429)await assert.rejects(api.request('resolve',lookup),e=>e.retryAt>Date.now());
+    assert.equal(count,1);assert.doesNotMatch(api.diagnosticText(),/private|broken/);
+  }
+  let calls=0;
+  const api=networkHarness(async()=>++calls===1?new Response('<html/>',{status:503}):resolved('A'));
+  await api.request('resolve',lookup);assert.equal(calls,2);
+});
+
+test('install sharing detaches one waiter, keeps sessions separate and never replaces rejected credentials',async()=>{
+  const gate=Promise.withResolvers(),issued=[],credential='x'.repeat(43);
+  let denied;
+  const api=networkHarness(async(url,{signal})=>{
+    if(url.endsWith('/install')){issued.push(signal);await gate.promise;return Response.json({data:{credential}});}
+    return denied?channelError(denied,denied==='INSTALL_INVALID'?401:403):resolved('A');
+  },{installationMode:'auto'});
+  const owner={},one=api.request('resolve',lookup,undefined,owner),two=api.request('resolve',lookup);
+  const other=api.request('resolve',lookup,{base:'https://other.test',public:true,installationMode:'approval'});
+  owner.cancelLookup('暂停');await assert.rejects(one,{cancelled:true});
+  assert.equal(issued.length,2);assert.equal(issued[0].aborted,false);
+  gate.resolve();await Promise.all([two,other]);
+  for(denied of ['INSTALL_INVALID','INSTALL_PENDING','INSTALL_DISABLED']){
+    await assert.rejects(api.request('resolve',lookup),{code:denied});
+    assert.match(api.diagnosticText(),/实例授权/);
+  }
+  assert.equal(issued.length,2);assert.equal(api.active.size,0);
+});
+
+test('first play before catalog enrolls only on INSTALL_REQUIRED, shared catalog and failed jobs release',async()=>{
+  let installs=0,catalogs=0,old;
+  const api=networkHarness(async(url,{headers,signal})=>{
+    if(url.endsWith('/install')){
+      if(!installs++){old=signal;return new Promise(()=>{});}
+      return Response.json({data:{credential:'x'.repeat(43)}});
+    }
+    if(url.endsWith('/catalog')){catalogs++;return Response.json({sources:[]});}
+    return headers.Authorization?resolved('A'):channelError('INSTALL_REQUIRED',401);
+  });
+  api.root.setTimeout=(fn,ms)=>setTimeout(fn,ms===10000?15:ms);
+  await assert.rejects(api.request('resolve',lookup),{code:'TIMEOUT'});
+  assert.equal(old.aborted,true);assert.equal(api.active.size,0);
+  await api.request('resolve',lookup);assert.equal(installs,2);
+  await Promise.all([api.request('catalog',{}),api.request('catalog',{})]);assert.equal(catalogs,1);
+  assert.equal(api.active.size,0);
+});
+
+test('offline reconnect serves only active work, unload and a short deadline leave no retries',async()=>{
+  let count=0;
+  const api=networkHarness(async()=>{count++;return resolved('A');});
+  api.root.navigator.onLine=false;
+  const owner={},first=api.request('resolve',lookup,undefined,owner);
+  owner.cancelLookup('暂停');await assert.rejects(first,{cancelled:true});
+  const next=api.request('resolve',lookup);
+  api.root.navigator.onLine=true;api.root.dispatchEvent(new Event('online'));await next;
+  assert.equal(count,1);
+  api.root.fetch=async()=>{count++;throw TypeError();};
+  await assert.rejects(api.request('resolve',lookup,undefined,null,200),{code:'NETWORK'});
+  assert.equal(count,2);
+  const last=api.request('resolve',lookup);await turn();api.cancelGatewayRequests('卸载');
+  await assert.rejects(last,{cancelled:true,reason:'卸载'});assert.equal(api.active.size,0);
+  assert.equal(count,3);
+});
+
+test('an interrupted INSTALL_REQUIRED enrollment cannot be retried as a read',async()=>{
+  const seen=[];
+  const api=networkHarness(async url=>{
+    seen.push(url.split('/').pop());
+    if(url.endsWith('/install'))throw TypeError('offline');
+    return channelError('INSTALL_REQUIRED',401);
+  });
+  await assert.rejects(api.request('resolve',lookup),{code:'NETWORK'});
+  assert.deepEqual(seen,['resolve','install']);assert.equal(api.active.size,0);
+});
+
+test('independent install and resolve clocks still honor the end-to-end deadline',async()=>{
+  const api=networkHarness(async url=>{
+    if(url.endsWith('/install')){
+      await new Promise(done=>setTimeout(done,70));
+      return Response.json({data:{credential:'y'.repeat(43)}});
+    }
+    return resolved('A');
+  },{installationMode:'optional'});
+  assert.equal((await api.request('resolve',lookup,undefined,{},40)).source,'A');
+  const saved={deadline:Date.now()+30};
+  api.root.fetch=()=>new Promise(()=>{});
+  await assert.rejects(api.request('resolve',lookup,undefined,saved),{code:'TIMEOUT'});
+  assert.equal(api.active.size,0);
 });
