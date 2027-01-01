@@ -11,6 +11,7 @@ function harness(fetch,connection=session){
     const SOURCE_CODES=['A','B'],settings={sourceQualities:{A:'128',B:'320'}},sourceRates=new Map([['A',['128','320']],['B',['192','320']]]);
     const channelCode=s=>/^[A-Z]{1,4}$/.test(s)&&s!=='AUTO',playbackSources=new WeakMap();
     const getSongTitle=s=>s.title,getSongArtist=s=>s.artist,getSongAlbum=()=>'',songDuration=()=>10;
+    ${section('const PUBLIC_GATEWAY_ROUTES=','const publicConnection=')}
     ${section('const dataRequestControllers=','function querySongHits')}
     ${section('function playbackSourceChoice','async function managedCover')}
     ${section('function sourceQualityPreference','async function playManaged')}
@@ -451,8 +452,10 @@ function networkHarness(fetch,options={}){
   const root=Object.assign(new EventTarget(),{AbortController,setTimeout,clearTimeout,fetch,navigator:{onLine:true}});
   return new Function('ROOT','connection',`
     const VERSION='test',channelCode=x=>/^[A-Z]{1,4}$/.test(x),setStatus=()=>{};
+    ${section('const PUBLIC_GATEWAY_ROUTES=','const publicConnection=')}
     ${section('const dataRequestControllers=','function managedTrack')}
-    return {root:ROOT,request:gatewayRequest,diagnosticText,cancelGatewayRequests,active:dataRequestControllers};
+    function refreshCatalog(){return gatewayRequest('catalog',{}).catch(()=>{});}
+    return {root:ROOT,connection,routes:publicRoutes(connection),request:gatewayRequest,diagnosticText,cancelGatewayRequests,active:dataRequestControllers};
   `)(root,connection);
 }
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
@@ -572,4 +575,200 @@ test('independent install and resolve clocks still honor the end-to-end deadline
   api.root.fetch=()=>new Promise(()=>{});
   await assert.rejects(api.request('resolve',lookup,undefined,saved),{code:'TIMEOUT'});
   assert.equal(api.active.size,0);
+});
+
+const direct='https://music.seleneverse.cn',backup='https://music-cdn.seleneverse.cn';
+const catalog=()=>Response.json({sources:[{code:'XQ',qualities:['standard']}],installationMode:'auto'});
+function publicApi(fetch,options={}){
+  const calls=[],storage=new Map();
+  const api=networkHarness((url,init)=>{
+    const u=new URL(url),op=u.pathname.split('/').pop();
+    calls.push([u.origin,op]);
+    return fetch(u.origin,op,init);
+  },{base:direct,...options});
+  api.root.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+  return {...api,calls,storage};
+}
+function clock(t,api){
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:1700000000000});
+  api.root.setTimeout=setTimeout;api.root.clearTimeout=clearTimeout;
+  return async ms=>{await turn();t.mock.timers.tick(ms);await turn();};
+}
+test('healthy built-in requests start synchronously, retain the slow source budget and never probe',async t=>{
+  const pending=Promise.withResolvers();
+  const api=publicApi((_,op)=>op==='catalog'?catalog():pending.promise,{sources:[{code:'YQ',budget:{resolve:80000}}]});
+  const tick=clock(t,api);
+  await api.request('catalog',{});
+  const play=api.request('resolve',{source:'YQ'});
+  assert.deepEqual(api.calls,[[direct,'catalog'],[direct,'resolve']]);
+  await tick(65000);pending.resolve(resolved('YQ'));await play;
+  assert.equal(api.calls.length,2);
+  assert.match(api.diagnosticText(),/备用 未检测/);
+});
+test('cold catalog and pending reads migrate in the same budget, abort old transports and preserve XQ',async t=>{
+  const signals=[],bodies=[],credential='k'.repeat(43);
+  const api=publicApi((host,op,init)=>{
+    if(op==='resolve')bodies.push([init.body,init.headers.Authorization,init.redirect]);
+    if(host===direct){signals.push(init.signal);return new Promise(()=>{});}
+    return op==='catalog'?catalog():op==='resolve'?resolved('XQ'):Response.json({data:op==='match'?{}:[]});
+  },{installationMode:'auto'});
+  api.storage.set('selene-install-v1:'+direct,JSON.stringify({credential}));
+  const tick=clock(t,api),body={source:'XQ',song,qualities:{XQ:'standard'}};
+  const tasks=[api.request('catalog',{}),api.request('catalog',{}),api.request('search',{}),api.request('resolve',body)];
+  await tick(3999);assert.equal(api.calls.length,3);assert.ok(signals.every(s=>!s.aborted));
+  await tick(1);assert.ok(signals.every(s=>s.aborted));
+  await tick(400);
+  assert.equal((await Promise.all(tasks))[3].source,'XQ');
+  assert.equal(api.routes.changes,1);assert.equal(api.calls.length,6);
+  assert.deepEqual(bodies,Array(2).fill([JSON.stringify(body),'Selene '+credential,'error']));
+  assert.equal(api.connection.base,direct);assert.equal(api.storage.has('selene-install-v1:'+backup),false);
+  for(const op of ['search','match','playlist','videos','charts'])await api.request(op,{});
+  assert.ok(api.calls.slice(3).every(([host])=>host===backup));
+  assert.match(api.diagnosticText(),/直连 4000 ms ROUTE_CHANGED → 备用/);
+  assert.doesNotMatch(api.diagnosticText(),/https|Fixture|kkkk|private/);
+  assert.equal(api.routes.waiting.size+api.active.size,0);
+});
+test('proxy failure triggers one alternate attempt, never for policy, provider, auxiliary or write errors',async t=>{
+  const api=publicApi((host,op)=>host===direct?new Response('<html>private</html>',{status:503}):catalog());
+  const tick=clock(t,api);
+  const request=api.request('catalog',{});await tick(400);await request;
+  assert.deepEqual(api.calls,[[direct,'catalog'],[backup,'catalog']]);
+  for(const [op,status,code] of [['resolve',401,'INSTALL_INVALID'],['resolve',403,'INSTALL_DISABLED'],['resolve',403,'INSTALL_PENDING'],
+    ['search',429,'RATE_LIMIT'],['resolve',502,'UPSTREAM_ERROR'],['resolve',503,'BUSY'],['resolve',504,'TIMEOUT'],['resolve',502,'QUOTA_EXHAUSTED'],
+    ['lyrics',0],['cover',0],['install',0],['activate',0]]){
+    const other=publicApi(()=>{if(!status)throw TypeError('secret');return channelError(code,status);});
+    await assert.rejects(other.request(op,{}));
+    assert.equal(other.calls.length,1);assert.equal(other.routes.current,'direct');
+    assert.equal(other.routes.changes,0);
+  }
+});
+test('offline, explicit cancellation, retry cancellation and stale failures cannot move the active route',async t=>{
+  const late=Promise.withResolvers();
+  const api=publicApi((host,op)=>{if(op==='search')return host===direct?late.promise:Response.json({data:[]});if(host===direct)throw TypeError();return catalog();});
+  const tick=clock(t,api);
+  api.root.navigator.onLine=false;
+  const offline=api.request('catalog',{});api.cancelGatewayRequests('卸载');
+  await assert.rejects(offline,{cancelled:true});assert.equal(api.routes.direct.failed,undefined);
+  api.root.navigator.onLine=true;
+  const owner={},read=api.request('resolve',lookup,undefined,owner);
+  await turn();owner.cancelLookup('暂停');await assert.rejects(read,{cancelled:true});
+  await tick(12000);assert.equal(api.calls.length,1);
+  const old=api.request('search',{}),next=api.request('catalog',{});
+  await tick(400);await next;late.reject(TypeError('late'));
+  await tick(400);await old;
+  assert.equal(api.routes.current,'backup');assert.equal(api.routes.changes,1);
+  assert.equal(api.active.size+api.routes.waiting.size,0);
+});
+test('both unreachable stop at the single original deadline, with sanitized diagnostics',async t=>{
+  const api=publicApi(()=>new Promise(()=>{}));
+  const tick=clock(t,api);
+  const done=assert.rejects(api.request('catalog',{}),{code:'TIMEOUT'});
+  await tick(4000);await tick(400);await tick(5600);await done;
+  assert.deepEqual(api.calls,[[direct,'catalog'],[backup,'catalog']]);
+  assert.match(api.diagnosticText(),/10000 ms · 重试 1 次/);
+  assert.match(api.diagnosticText(),/备用 \d+ ms TIMEOUT/);
+  assert.equal(api.active.size,0);
+});
+test('shared visible recovery cools down 5, 10 and 15 minutes, ignores stale backup results',async t=>{
+  let offline=true,slow;
+  const api=publicApi((host,op)=>{
+    if(host===direct&&offline)throw TypeError();
+    if(host===backup&&op==='resolve')return slow.promise;
+    return op==='catalog'?catalog():Response.json({data:[]});
+  });
+  const tick=clock(t,api);
+  const first=api.request('catalog',{});await tick(400);await first;
+  for(const wait of [5,10,15]){
+    await tick(wait*60000);
+    api.root.document={hidden:true};const before=api.calls.length;
+    await api.request('search',{});assert.equal(api.calls.length,before+1);
+    api.root.document.hidden=false;
+    await Promise.all([api.request('search',{}),api.request('search',{})]);await tick(400);
+    assert.equal(api.calls.slice(before).filter(([host])=>host===direct).length,1);
+    assert.equal(api.routes.current,'backup');
+  }
+  slow=Promise.withResolvers();const inFlight=api.request('resolve',lookup);
+  offline=false;api.routes.until=Date.now();api.routes.checkAfter=0;
+  await api.request('catalog',{});assert.equal(api.routes.current,'direct');
+  slow.resolve(resolved('A'));await inFlight;await api.request('search',{});
+  assert.equal(api.calls.at(-1)[0],direct);assert.equal(api.routes.changes,2);
+});
+test('public route failure never replays install and personal credentials cannot target the backup',async t=>{
+  const key='x'.repeat(43);
+  const api=publicApi((host,op)=>{
+    if(host===direct)throw TypeError();
+    return op==='catalog'?catalog():op==='install'?Response.json({data:{credential:key}}):resolved('A');
+  },{installationMode:'auto'});
+  const tick=clock(t,api),first=api.request('catalog',{});
+  await tick(400);await first;
+  await Promise.all([api.request('resolve',lookup),api.request('resolve',lookup)]);
+  assert.equal(api.calls.filter(([,op])=>op==='install').length,1);
+  assert.equal(JSON.parse(api.storage.get('selene-install-v1:'+direct)).credential,key);
+  await assert.rejects(api.request('search',{},{base:backup,credential:key}),{code:'INVALID_GATEWAY'});
+  assert.ok(api.calls.every(([host],i)=>!i||host===backup));
+  api.root.fetch=()=>{throw TypeError('offline');};
+  const count=api.routes.changes;
+  await assert.rejects(api.request('install',{}),{code:'NETWORK'});
+  assert.equal(api.routes.changes,count);
+});
+test('backup can return early to direct and manual pinning never changes host',async t=>{
+  let failed=direct;
+  const api=publicApi(host=>{if(host===failed)throw TypeError();return catalog();});
+  const tick=clock(t,api);
+  const first=api.request('catalog',{});await tick(400);await first;
+  failed=backup;
+  const second=api.request('catalog',{});await tick(400);await second;
+  assert.equal(api.routes.current,'direct');
+  api.routes.mode='backup';
+  const pinned=assert.rejects(api.request('catalog',{}),{code:'NETWORK'});await tick(400);await pinned;
+  assert.deepEqual(api.calls.slice(-2),[[backup,'catalog'],[backup,'catalog']]);
+});
+
+test('a concurrent Retry-After also blocks an already scheduled failover',async t=>{
+  const denied=Promise.withResolvers();
+  let count=0;
+  const api=publicApi(()=>{if(++count===1)return denied.promise;throw TypeError();});
+  const tick=clock(t,api);
+  const first=assert.rejects(api.request('search',{}),{code:'RATE_LIMIT'});
+  const second=assert.rejects(api.request('search',{}),{code:'RATE_LIMIT'});
+  await turn();
+  denied.resolve(Response.json({error:'RATE_LIMIT'},{status:429,headers:{'Retry-After':'60'}}));
+  await tick(400);await Promise.all([first,second]);
+  assert.deepEqual(api.calls,[[direct,'search'],[direct,'search']]);
+});
+test('stalled catalog body can fail over but an in-flight install is never duplicated',async t=>{
+  const api=publicApi((host,op)=>{
+    if(op==='install')throw TypeError('private');
+    return host===direct?{ok:true,status:200,json:()=>new Promise(()=>{})}:catalog();
+  },{installationMode:'auto'});
+  const tick=clock(t,api),directory=api.request('catalog',{});
+  await tick(4000);await tick(400);await directory;
+  await assert.rejects(api.request('resolve',lookup),{code:'NETWORK'});
+  assert.deepEqual(api.calls,[[direct,'catalog'],[backup,'catalog'],[backup,'install']]);
+  assert.match(api.diagnosticText(),/线路尝试 备用 0 ms NETWORK/);
+  assert.equal(api.active.size,0);
+});
+test('an unreachable second transport never blacklists the preferred channel',async t=>{
+  const api=publicApi(host=>{if(host===direct)throw TypeError();return new Promise(()=>{});});
+  const tick=clock(t,api);
+  const done=assert.rejects(api.request('resolve',{source:'XQ'},undefined,{},12000),
+    e=>e.code==='TIMEOUT'&&!e.channelFailure);
+  await tick(400);await tick(11600);await done;
+  assert.equal(api.calls.length,2);
+});
+test('cancelled lookups never migrate and stale responses cannot change routing',async t=>{
+  const late=Promise.withResolvers();
+  const api=publicApi((host,op)=>{
+    if(op==='search')return late.promise;
+    if(host===direct)throw TypeError();
+    return catalog();
+  });
+  const tick=clock(t,api),owner={},old=api.request('search',{},undefined,owner);
+  owner.cancelLookup('切歌');await assert.rejects(old,{cancelled:true});
+  assert.equal(api.routes.direct.failed,undefined);
+  const next=api.request('catalog',{});await tick(400);await next;
+  late.resolve(Response.json({data:[]}));await turn();
+  assert.equal(api.routes.current,'backup');
+  assert.equal(api.routes.changes,1);assert.equal(api.calls.length,3);
+  assert.equal(api.active.size+api.routes.waiting.size,0);
 });

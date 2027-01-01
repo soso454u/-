@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const ROOT = (() => { let root=window;try{while(root.parent!==root&&root.parent.document)root=root.parent;}catch{}return root; })();
-  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.26';
+  const DOC = ROOT.document, ID = 'safe-music-player', KEY = 'safe-music-player-v1', VERSION = '2.11.27';
   // A late script iframe must not replace the extension's API or own its pagehide cleanup.
   if (ROOT.__SELENE_EXTENSION_PANEL_OWNER__ && ROOT.__SELENE_EXTENSION_IMPORT__?.host !== window) return;
   // A superseded extension import must not tear down its successor.
@@ -22,7 +22,8 @@
   const GATEWAY_KEY='selene-gateway-v1';
   const SOURCE_CODES=[],SEARCH_CODES=[],SOURCE_UI_NAMES={auto:'自动'},sourceRates=new Map();
   const channelCode=value=>typeof value==='string'&&/^[A-Z]{1,4}$/.test(value)&&value!=='AUTO';
-  const publicConnection=()=>({base:'https://music.seleneverse.cn',public:true,sources:[]});
+  const PUBLIC_GATEWAY_ROUTES=Object.freeze({direct:'https://music.seleneverse.cn',backup:'https://music-cdn.seleneverse.cn'});
+  const publicConnection=()=>({base:PUBLIC_GATEWAY_ROUTES.direct,public:true,sources:[]});
   let connection=null;
   try{connection=JSON.parse(ROOT.localStorage.getItem(GATEWAY_KEY)||'null');}catch{}
   const platformNames=new Map([['tx','QQ'],['wy','网易'],['kg','酷狗'],['kw','酷我'],['mg','咪咕'],['joox','JOOX'],['qs','汽水']]);
@@ -1800,16 +1801,94 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(!diagnostics.has(session))diagnostics.set(session,{catalog:'未查询'});
     return diagnostics.get(session);
   }
+  // A route changes only the transport. Identity, catalog, quotas and enrollment stay on session.base.
+  const routeName={direct:'直连',backup:'备用',auto:'自动'};
+  const otherRoute=route=>route==='direct'?'backup':'direct';
+  const routeMemory='selene-public-route-v1';
+  function publicRoutes(session){
+    if(!session.public||session.base!==PUBLIC_GATEWAY_ROUTES.direct)return null;
+    const info=connectionInfo(session);
+    if(info.routes)return info.routes;
+    const routes={mode:'auto',current:'direct',direct:{},backup:{},changes:0,revision:0,sequence:0,
+      failures:0,until:0,waiting:new Set()};
+    try{
+      const saved=JSON.parse(ROOT.localStorage.getItem(routeMemory));
+      if(saved?.route==='backup'&&Number.isSafeInteger(saved.until)&&saved.until>Date.now()&&saved.until<=Date.now()+900000){
+        routes.current='backup';routes.until=saved.until;
+        routes.failures=Math.ceil((saved.until-Date.now())/300000);
+      }
+    }catch{}
+    return info.routes=routes;
+  }
+  function rememberRoute(routes){
+    try{
+      if(routes.current==='backup')ROOT.localStorage.setItem(routeMemory,JSON.stringify({route:'backup',until:routes.until}));
+      else ROOT.localStorage.removeItem(routeMemory);
+    }catch{}
+  }
+  function selectRoute(routes,action){
+    if(routes.mode!=='auto')return routes.mode;
+    // A regular catalog refresh doubles as the one shared recovery probe.
+    if(routes.current==='backup'&&action==='catalog'&&Date.now()>=routes.until&&!ROOT.document?.hidden)return 'direct';
+    const route=routes.current,failed=routes[route].failed;
+    if(failed&&Date.now()-failed<10000&&!routes[otherRoute(route)].failed)return otherRoute(route);
+    return route;
+  }
+  function routeOutcome(routes,attempt,action,error){
+    if(!routes||!attempt||attempt.revision!==routes.revision||ROOT.navigator?.onLine===false)return;
+    const route=attempt.route,state=routes[route],now=Date.now();
+    const auxiliary=action==='cover'||action==='lyrics';
+    if(auxiliary||attempt.sequence<state.sequence)return;
+    state.sequence=attempt.sequence;
+    if(error){
+      state.failed=now;
+      state.issue=['TIMEOUT','ROUTE_TIMEOUT'].includes(error.code)?'目录超时':error.code==='NETWORK'?'连接失败':'代理响应异常';
+      if(routes.mode!=='auto')return;
+      if(route==='direct'&&routes.current==='backup'&&action==='catalog'){
+        routes.until=now+Math.min(3,++routes.failures)*300000;
+        rememberRoute(routes);
+      }
+      // Only a failed light catalog can interrupt reads that have not received headers.
+      if(action==='catalog'&&route===routes.current&&!(state.success&&now-state.success<300000)){
+        for(const notify of routes.waiting)notify(route);
+      }
+      return;
+    }
+    state.success=now;state.failed=0;state.issue='';
+    if(routes.mode!=='auto'||routes.current===route)return;
+    const previous=routes[routes.current];
+    if(route==='backup'&&!previous.failed)return;
+    routes.reason=route==='direct'&&action==='catalog'?'直连目录恢复':routeName[routes.current]+(previous.issue||'不可用');
+    routes.current=route;routes.changes++;routes.revision++;
+    routes.failures=route==='backup'?1:0;
+    routes.until=route==='backup'?now+300000:0;
+    rememberRoute(routes);
+  }
+  function routeDiagnostics(routes){
+    const time=at=>at?new Date(at).toLocaleString():'暂无';
+    const status=state=>state.issue||(state.success?'正常':'未检测');
+    const current=routes.mode==='auto'?routes.current:routes.mode;
+    return ['线路模式 '+routeName[routes.mode]+' · 当前线路 '+routeName[current],
+      '直连 '+status(routes.direct)+' · 备用 '+status(routes.backup),
+      '当前线路最近成功 '+time(routes[current].success),
+      '最近切换 '+(routes.reason||'暂无')+' · 自动切换 '+routes.changes+' 次',
+      routes.mode!=='auto'?'手动指定线路，暂停自动恢复':routes.current==='backup'?
+        (routes.until>Date.now()?'直连冷却中 · 下次检测不早于 '+time(routes.until):'直连冷却结束，等待目录检测'):'直连未冷却'];
+  }
   function diagnosticText(){
     const info=connectionInfo(connection);
     const stage={install:'实例授权',activate:'激活',catalog:'目录',resolve:'播放解析',search:'搜索',lyrics:'歌词',cover:'封面',playlist:'歌单',charts:'榜单',videos:'视频'};
     const lines=['Selene '+VERSION+' · '+(connection.public?'公共':'个人')+'音源',
       '浏览器 '+(ROOT.navigator.onLine===false?'离线':'在线')+' · 目录 '+info.catalog,
       '最近连接成功 '+(info.success?new Date(info.success).toLocaleString():'暂无')];
+    const routes=publicRoutes(connection);
+    if(routes)lines.push(...routeDiagnostics(routes));
     for(const [label,item] of [['最近请求',info.last],['最近播放',info.playback]]){
       if(!item||label==='最近播放'&&item===info.last)continue;
       lines.push(label+' '+item.action+' · '+item.ms+' ms · 重试 '+item.retries+' 次',
         [stage[item.stage]||item.stage,item.code,item.status&&item.code!=='HTTP_'+item.status&&'HTTP '+item.status].filter(Boolean).join(' · '));
+      if(item.attempts?.length)lines.push('线路尝试 '+item.attempts.map(a=>
+        routeName[a.route]+' '+a.ms+' ms '+(a.status?'HTTP '+a.status+' ':'')+a.code).join(' → '));
       if(item.id)lines.push('请求 ID '+item.id);
     }
     return lines.join('\n');
@@ -1989,6 +2068,9 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
   async function requestGatewayData(action,body,session,owner,limit){
     const base=gatewayOrigin(session.base),started=Date.now();
     const resolving=action==='resolve',identify=session.public&&resolving;
+    const routes=publicRoutes(session);
+    if(!session.public&&new URL(base).hostname.replace(/\.$/,'')===new URL(PUBLIC_GATEWAY_ROUTES.backup).hostname)
+      throw gatewayError('公共备用线路不能用于个人授权','INVALID_GATEWAY');
     const headers={'Content-Type':'application/json'};
     if(!session.public&&action!=='activate')headers.Authorization='Bearer '+session.credential;
     const timeout=Math.min(gatewayTimeout(action,body,session),limit);
@@ -1997,15 +2079,19 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     const total=Math.min(started+timeout+(identify&&session.installationMode!=='off'?5000:0),resolving&&owner?.deadline||Infinity);
     const info=connectionInfo(session),record={action,retries:0,stage:action,code:'OK'};
     const controller=new ROOT.AbortController(),signal=controller.signal;
-    let deadline=total,timer,slow,stop,interrupted;
+    if(routes)record.attempts=[];
+    let deadline=total,timer,slow,stop,interrupted,abortAttempt,endAttempt;
     const stopped=new Promise((_,reject)=>{stop=reject;});
     const cancel=(reason='主动取消')=>{
       if(signal.aborted)return;
       const timed=reason==='超时';
       interrupted=timed?gatewayError(record.stage==='install'?'实例授权请求超时，请稍后重试':resolving?'渠道响应超时，请重试或切换音源':'网关请求超时，请稍后重试','TIMEOUT'):
         Object.assign(gatewayError('请求已取消','CANCELED'),{cancelled:true,reason});
-      if(timed&&resolving&&record.stage==='resolve'&&limit<Infinity)interrupted.channelFailure=true;
-      stop(interrupted);controller.abort();
+      if(timed&&resolving&&record.stage==='resolve'&&limit<Infinity){
+        if(routes&&record.retries)interrupted.message='网关请求超时，请稍后重试';
+        else interrupted.channelFailure=true;
+      }
+      stop(interrupted);abortAttempt?.(interrupted);endAttempt?.(interrupted.code);controller.abort();
     };
     const check=()=>{
       if(Date.now()>=deadline)cancel('超时');
@@ -2021,9 +2107,12 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       headers.Authorization='Selene '+await playbackCredential(base,session,signal);
       check();record.stage=action;
     };
-    const run=async()=>{
+    const checkCooldown=()=>{
       const cooling=cooldowns.get(session)?.get(action);
       if(cooling?.retryAt>Date.now()){record.status=429;record.id=cooling.requestId;throw cooling;}
+    };
+    const run=async()=>{
+      checkCooldown();
       arm(total);
       if(identify&&['optional','auto','approval'].includes(session.installationMode)){
         // Wait before the first non-idempotent install if WebKit already reports offline.
@@ -2034,20 +2123,65 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       }
       check();
       arm(Math.min(total,Date.now()+timeout));
-      const retryable=['resolve','search','match','catalog'].includes(action);
+      const retryable=['resolve','search','match','catalog'].includes(action)||routes&&['playlist','charts','videos'].includes(action);
+      let nextRoute;
       for(;;){
         check();
-        let response,result,nonJson=false;
+        // A concurrent 429 also applies while we are authorizing or backing off on the other route.
+        if(record.retries||headers.Authorization)checkCooldown();
+        let response,result,nonJson=false,attempt,interrupt,probeTimer,transport;
         record.status=record.id=undefined;
+        const canRetry=retryable&&!record.retries&&!(resolving&&owner?.retried);
+        const route=routes&&(routes.mode==='auto'&&nextRoute||selectRoute(routes,action));
+        nextRoute=null;
+        const finishAttempt=code=>{
+          if(!attempt||attempt.code)return;
+          attempt.ms=Date.now()-attempt.start;attempt.code=code;attempt.status=record.status;
+          ROOT.clearTimeout(probeTimer);
+          if(interrupt)routes.waiting.delete(interrupt);
+          abortAttempt=endAttempt=null;
+          if(interrupted?.code==='TIMEOUT'&&action==='catalog'&&(!response||response.ok))routeOutcome(routes,attempt,action,interrupted);
+        };
         try{
           if(ROOT.navigator?.onLine===false)throw gatewayError('网络已离线，请恢复连接后重试','OFFLINE');
-          response=await ROOT.fetch(base+(session.public?'/public/v1/':'/v1/')+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal});
+          let interruptedRead;
+          if(routes){
+            attempt={route,start:Date.now(),sequence:++routes.sequence,revision:routes.revision};
+            record.attempts.push(attempt);
+            endAttempt=finishAttempt;
+            const catalog=action==='catalog';
+            if(canRetry&&routes.mode==='auto'&&deadline-Date.now()>1500){
+              const child=new ROOT.AbortController();
+              transport=child.signal;
+              interruptedRead=new Promise((_,reject)=>{
+                abortAttempt=error=>{reject(error);child.abort();};
+              });
+              const stopAttempt=abortAttempt;
+              interrupt=failed=>{
+                if(failed!==route||signal.aborted||ROOT.navigator?.onLine===false||routes.mode!=='auto')return;
+                if(response&&(!catalog||!response.ok))return;
+                if(attempt.revision!==routes.revision&&!(catalog&&route==='direct'&&routes.current==='backup'))return;
+                stopAttempt(gatewayError('网关线路连接超时，请稍后重试',catalog?'ROUTE_TIMEOUT':'ROUTE_CHANGED'));
+              };
+              if(catalog){
+                const warm=routes[route].success&&Date.now()-routes[route].success<300000;
+                probeTimer=ROOT.setTimeout(()=>interrupt(route),Math.min(warm?6000:4000,deadline-Date.now()-1200));
+              }else routes.waiting.add(interrupt);
+            }
+          }
+          const target=route?PUBLIC_GATEWAY_ROUTES[route]:base;
+          const request=ROOT.fetch(target+(session.public?'/public/v1/':'/v1/')+action,{method:'POST',headers,body:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:transport||signal});
+          response=await (interruptedRead?Promise.race([request,interruptedRead]):request);
           check();
           record.status=response.status;
           const id=response.headers?.get('X-Request-ID');
           if(/^[a-f0-9]{16}$/i.test(id))record.id=id;
-          try{result=await response.json();}
+          try{
+            const json=response.json();
+            result=await (action==='catalog'&&interruptedRead?Promise.race([json,interruptedRead]):json);
+          }
           catch(e){
+            check();
             nonJson=e.name==='SyntaxError';
             if(response.ok){
               if(e.name!=='SyntaxError'&&typeof response.json==='function')throw e;
@@ -2055,15 +2189,21 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
             }
           }
           check();
-          if(response.ok)return gatewayData(action,result,body);
+          if(response.ok){
+            const data=gatewayData(action,result,body);
+            finishAttempt('OK');
+            routeOutcome(routes,attempt,action);
+            return data;
+          }
           const reason=result?.error;
           if(identify&&response.status===401&&!headers.Authorization&&reason==='INSTALL_REQUIRED'){
+            finishAttempt(reason);
             await authorize();
             if(!session.installationMode||session.installationMode==='off')session.installationMode='auto';
             arm(Math.min(total,Date.now()+timeout));
             continue;
           }
-          if(action==='lyrics'&&['NO_MATCH','NO_RESULTS'].includes(reason))return {};
+          if(action==='lyrics'&&['NO_MATCH','NO_RESULTS'].includes(reason)){finishAttempt(reason);return {};}
           const error=gatewayFailure(action,body,response.status,reason,response.headers?.get('Retry-After'));
           if(nonJson&&[502,503,504].includes(response.status)){
             error.message='网关返回 HTTP '+response.status+'，响应不是 JSON，请检查网关或反向代理';
@@ -2074,20 +2214,30 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
             cooldowns.get(session).set(action,error);
           }
           // Retry only transient proxy errors. A provider or policy error already went through routing.
-          error.transient=[502,503,504].includes(response.status)&&!reason;
+          error.transient=([502,503,504].includes(response.status)||routes&&[520,521,522,523,524,525,526].includes(response.status))&&!reason;
           throw error;
         }catch(e){
           check();
           const error=e.gateway?e:ROOT.navigator?.onLine===false?gatewayError('网络已离线，请恢复连接后重试','OFFLINE'):
             gatewayError('网络请求失败，未能连接音乐网关，请稍后重试','NETWORK');
-          const transient=error.transient||['NETWORK','OFFLINE'].includes(error.code);
-          if(record.stage==='install'||!retryable||!transient||record.retries||resolving&&owner?.retried||deadline-Date.now()<1200)throw error;
+          finishAttempt(error.code);
+          if(record.stage==='install'||!retryable||response&&[401,403,429].includes(response.status))throw error;
+          const failure=error.transient||error.code==='NETWORK'||error.code==='ROUTE_TIMEOUT'||
+            routes&&error.code==='NON_JSON'&&response?.ok;
+          if(failure)routeOutcome(routes,attempt,action,error);
+          if(!canRetry||!(failure||error.code==='OFFLINE'||error.code==='ROUTE_CHANGED')||deadline-Date.now()<1200)throw error;
+          if(routes?.mode==='auto'&&error.code!=='OFFLINE'){
+            nextRoute=otherRoute(route);
+            if(attempt.revision!==routes.revision&&routes.current===route)throw error;
+          }
           await networkDelay(signal,deadline);
           check();
           if(ROOT.navigator?.onLine===false)throw gatewayError('网络已离线，请恢复连接后重试','OFFLINE');
           if(deadline-Date.now()<500)throw error;
           record.retries++;
           if(resolving&&owner)owner.retried=true;
+        }finally{
+          finishAttempt(interrupted?.code||'CANCELED');
         }
       }
     };
@@ -2096,11 +2246,18 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
     if(owner&&resolving)slow=ROOT.setTimeout(()=>{
       if(owner.cancelLookup===cancel&&!signal.aborted)setStatus(record.stage==='install'?'正在验证播放授权…':body.source==='AUTO'?'正在匹配同曲的可用音源…':'正在等待 '+body.source+' 返回播放地址…');
     },5000);
-    if(action==='catalog')info.catalog='连接中';
+    if(action==='catalog'){
+      info.catalog='连接中';
+      if(routes?.current==='backup'&&Date.now()>=routes.until)routes.checkAfter=Date.now()+60000;
+    }
     try{
       const result=await Promise.race([run(),stopped]);
       if(interrupted)throw interrupted;
       info.success=Date.now();
+      if(session===connection&&routes?.mode==='auto'&&routes.current==='backup'&&['resolve','search','match'].includes(action)&&
+        !ROOT.document?.hidden&&Date.now()>=Math.max(routes.until,routes.checkAfter||0)&&!catalogJobs.has(session)){
+        void refreshCatalog(true);
+      }
       if(action==='catalog')info.catalog=result.sources.length?'已连接':'已连接，无可用渠道';
       return result;
     }catch(e){
@@ -2111,6 +2268,8 @@ FINAL: Would a real person type this unchanged? Is any phrase trying to sound pr
       if(record.stage==='install'&&resolving&&!error.cancelled&&!record.status){
         record.status=error.status;record.id=error.requestId;
       }
+      if(routes&&action==='install')error.installAttempts=record.attempts;
+      if(routes&&resolving&&error.installAttempts)record.attempts.push(...error.installAttempts);
       throw Object.assign(error,{status:record.status,requestId:record.id});
     }finally{
       ROOT.clearTimeout(timer);ROOT.clearTimeout(slow);dataRequestControllers.delete(cancel);
@@ -5210,6 +5369,15 @@ ${latest.slice(-1500)}
     refresh.onclick=()=>refreshCatalog();
     const details=f.querySelector('[data-diagnostics]'),output=details.querySelector('small');
     const showInfo=()=>{output.textContent=diagnosticText();};
+    const selector=f.querySelector('[data-network-route]'),routes=publicRoutes(connection);
+    selector.parentElement.style.setProperty('display',routes?'':'none',routes?'':'important');
+    if(routes){
+      selector.value=routes.mode;
+      selector.onchange=()=>{
+        if(!['auto','direct','backup'].includes(selector.value))return;
+        routes.mode=selector.value;routes.revision++;showInfo();
+      };
+    }else selector.onchange=null;
     details.ontoggle=showInfo;if(details.open)showInfo();
     details.querySelector('button').onclick=async()=>{
       showInfo();
@@ -5275,6 +5443,7 @@ ${latest.slice(-1500)}
               <div data-channel-rows></div>
               <small data-gateway-status role="status"></small>
               <button type="button" data-refresh-catalog>刷新音源</button>
+              <label class="setting-field"><span>网络线路</span><select data-network-route><option value="auto">自动（直连优先）</option><option value="direct">直连线路</option><option value="backup">备用线路</option></select></label>
               <details data-diagnostics>
                 <summary>连接诊断</summary>
                 <small style="display:block!important;margin:6px 0;white-space:pre-wrap!important;overflow-wrap:anywhere;user-select:text!important;-webkit-user-select:text!important"></small>
